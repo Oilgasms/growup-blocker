@@ -448,7 +448,7 @@ function simplifyEmailHtml(raw, bigImages) {
       const w = parseInt(attr('width'), 10), ht = parseInt(attr('height'), 10), src = attr('src');
       const min = bigImages ? 40 : 60;
       if (!/^https?:/i.test(src) || (w && w < min) || (ht && ht < min)) return '';  // icons, tracking pixels
-      if (/\/(static|icons?|avatars?|award|snoo)/i.test(src)) return '';            // site chrome, not content
+      if (/redditstatic\.com|substack\.com\/img|logo|\/(static|icons?|avatars?|award|snoo)/i.test(src)) return '';  // site chrome, not content
       const video = /(v\.redd\.it|video|\.mp4|play)/i.test(src + ' ' + attr('alt'));
       const style = bigImages ? 'width:100%;max-width:100%;height:auto' : 'max-width:100%;height:auto';
       return (video ? '<span style="font-size:13px;color:#666">▶ video (still frame)</span><br>' : '') +
