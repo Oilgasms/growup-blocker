@@ -179,6 +179,13 @@ public class BlockerService extends AccessibilityService {
                 if ((hit = firstMatch(text, fbWords)) != null
                         || (hit = firstMatch(desc, fbWords)) != null) {
                     result = "Facebook in browser (" + hit + ")";
+                } else {
+                    for (String t : Prefs.FB_TITLES) {
+                        if (t.equals(shortText) || t.equals(desc.trim())) {
+                            result = "Facebook in browser (title: " + t + ")";
+                            break;
+                        }
+                    }
                 }
             }
 

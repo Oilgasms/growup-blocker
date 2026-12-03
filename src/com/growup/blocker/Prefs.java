@@ -14,7 +14,7 @@ import java.util.Locale;
 final class Prefs {
     static final String KEY_REEL_WORDS = "reel_words";
     static final String KEY_LABEL_WORDS = "label_words";
-    static final String KEY_FB_WORDS = "fb_words";
+    static final String KEY_FB_WORDS = "fb_words2"; // renamed so old saved lists get the new defaults
     static final String KEY_APPS = "apps";
     static final String KEY_TEXT_WORDS = "text_words";
     static final String KEY_INSPECTOR = "inspector";
@@ -25,8 +25,14 @@ final class Prefs {
     static final String DEFAULT_REEL_WORDS = "reel, clips, shorts, videohome, fbwatch";
     /** Matched against accessibility labels (what a screen reader would say). */
     static final String DEFAULT_LABEL_WORDS = "reel by, like reel, share reel, more reels, reels tab";
-    /** Matched against page text, but only inside Messenger's built-in browser. */
-    static final String DEFAULT_FB_WORDS = "facebook.com, fb.watch, fb.com";
+    /**
+     * Matched against page text and labels, but only inside Messenger's built-in browser
+     * (that's how Messenger's "Also from Meta > Facebook Reels" opens Facebook).
+     */
+    static final String DEFAULT_FB_WORDS = "facebook.com, fb.watch, facebook logo, search facebook, "
+            + "facebook menu, reel by, scroll to next video, navigate to your reels profile";
+    /** Browser page titles that mean the page is Facebook (must match exactly). */
+    static final String[] FB_TITLES = {"facebook", "facebook reels", "reels"};
 
     /** Apps whose screens get checked for Reels / Facebook (internal package names). */
     static final String DEFAULT_APPS = "com.facebook.orca, com.facebook.mlite";
