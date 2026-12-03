@@ -16,7 +16,7 @@
   ],
 
   "newsletters": [
-    { "name": "The Line", "feed": "https://www.thelinepaper.ca/feed" }
+    { "name": "The Line", "feed": "https://www.readtheline.ca/feed" }
   ],
 
   "newsletter_lookback_hours": 26
