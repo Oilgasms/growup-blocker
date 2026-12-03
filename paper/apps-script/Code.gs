@@ -61,6 +61,7 @@ const CONFIG = {
         ' -subject:"receipt" -subject:"payment" -subject:"password"',
     archive: true,
     maxPerPaper: 25,       // all of them: every issue that's arrived since the last paper
+    asHeadlines: true,     // clickable headline + opening line, not the whole issue
   },
 
   // Reddit's Daily Digest email: same treatment, with its pictures shown full-width.
@@ -472,6 +473,10 @@ function emailSection(cfg) {
     PENDING_THREADS.push({ thread: t, archive: cfg.archive });
     const msgs = t.getMessages(), m = msgs[msgs.length - 1];
     const from = m.getFrom().replace(/\s*<[^>]*>\s*$/, '').replace(/"/g, '');
+    if (cfg.asHeadlines) {
+      const html = m.getBody();
+      return story({ title: m.getSubject(), link: findPostLink(html), author: from, summary: openingLine(html, m.getSubject()) });
+    }
     let body = simplifyEmailHtml(m.getBody(), cfg.bigImages);
     // Gmail cuts off emails over ~100 KB. Once the paper is getting big, later issues show
     // their opening only; the full issue is kept under the label.
@@ -485,6 +490,39 @@ function emailSection(cfg) {
         esc(m.getSubject()) + '</p>' +
         '<div style="font-family:' + SERIF + ';font-size:16px;line-height:1.55">' + body + '</div></div>';
   }).join('');
+}
+
+/**
+ * The web address of the post a newsletter email is about. Substack emails link the post
+ * several ways; prefer the plain web page, then Substack's own links to it.
+ */
+function findPostLink(html) {
+  const hrefs = (String(html).match(/href="[^"]+"/gi) || []).map(function (h) {
+    return unescapeHtml(h.slice(6, -1));
+  });
+  const prefs = [
+    /^https?:\/\/[^\/]+\/p\/[^\/?#"]+/i,                         // https://name.substack.com/p/post-title
+    /^https?:\/\/open\.substack\.com\/pub\/[^\/]+\/p\/[^?#"]+/i,  // open.substack.com/pub/name/p/post-title
+    /^https?:\/\/substack\.com\/app-link\/post\?/i,                // opens the post in the Substack app
+    /^https?:\/\/substack\.com\/redirect\//i,                      // Substack's tracked link
+  ];
+  for (let i = 0; i < prefs.length; i++) {
+    for (let j = 0; j < hrefs.length; j++) {
+      if (/unsubscribe|\/subscribe|\/comments?\b|action=|\/account/i.test(hrefs[j])) continue;
+      const m = hrefs[j].match(prefs[i]);
+      if (m) return i === 0 ? m[0] : hrefs[j];
+    }
+  }
+  return '';
+}
+
+/** First couple of sentences of a newsletter email, as a teaser under its headline. */
+function openingLine(html, subject) {
+  let text = stripTags(simplifyEmailHtml(html).replace(/<\/(p|h4|li|blockquote)>/g, ' '))
+      .replace(/\s+/g, ' ').trim();
+  if (subject && text.indexOf(subject) === 0) text = text.slice(subject.length).trim();
+  text = text.replace(/^(read in app|view in browser|open in app|listen now)[^a-z0-9]*/i, '');
+  return shorten(text, 260);
 }
 
 /** After sending: label (and archive) the newsletter emails that went into the paper. */

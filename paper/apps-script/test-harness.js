@@ -96,11 +96,13 @@ vm.runInContext(fs.readFileSync(__dirname + '/Code.gs', 'utf8'), ctx);
 vm.runInContext('previewPaper()', ctx);
 const ed1 = vm.runInContext('toText(buildPaper())', ctx);
 const nl = (ed1.split('Newsletters')[1] || '').split(/\nReddit\n/)[0];  // just the Newsletters section
-for (const want of ['A test column', 'First paragraph of the issue', 'A quote', '[image]']) {
-  if (!nl.includes(want)) { console.error('Newsletter email missing: ' + want); process.exit(1); }
+const ed1html = vm.runInContext('buildPaper()', ctx);
+if (!/href="https:\/\/www\.readtheline\.ca\/p\/test"[^>]*>A test column</.test(ed1html)) {
+  console.error('Newsletter headline is not a link to the post'); process.exit(1);
 }
-if (/unsubscribe|© 2026/i.test(nl)) { console.error('Newsletter footer not removed'); process.exit(1); }
-if ((nl.match(/\[image\]/g) || []).length !== 1) { console.error('Icons/pixels not removed'); process.exit(1); }
+if (!nl.includes('First paragraph of the issue')) { console.error('Newsletter teaser missing'); process.exit(1); }
+if ((nl.match(/Filler paragraph/g) || []).length > 3) { console.error('Whole newsletter printed, not a teaser'); process.exit(1); }
+if (/\[image\]|unsubscribe/i.test(nl)) { console.error('Newsletter teaser should be text only'); process.exit(1); }
 console.log('Newsletter from Gmail: OK');
 const rd = vm.runInContext('simplifyEmailHtml(' + JSON.stringify(REDDIT_EMAIL) + ', true)', ctx);
 if (!/preview\.redd\.it\/abc\.jpg[^>]*width:100%/.test(rd)) { console.error('Reddit picture not shown full width: ' + rd); process.exit(1); }
