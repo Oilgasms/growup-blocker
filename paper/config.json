@@ -1,0 +1,23 @@
+{
+  "title": "The Morning Paper",
+  "timezone": "America/Whitehorse",
+
+  "weather": { "place": "Whitehorse", "latitude": 60.7212, "longitude": -135.0568 },
+
+  "nhl_team": "EDM",
+
+  "reddit": [
+    { "sub": "hockey", "posts": 6, "comments": 3, "note": "Videos and highlight clips are left out on purpose." },
+    { "sub": "PoliticalCompassMemes", "posts": 6, "comments": 0 }
+  ],
+
+  "headlines": [
+    { "name": "The New York Times", "feed": "https://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml", "count": 5 }
+  ],
+
+  "newsletters": [
+    { "name": "The Line", "feed": "https://www.thelinepaper.ca/feed" }
+  ],
+
+  "newsletter_lookback_hours": 26
+}
