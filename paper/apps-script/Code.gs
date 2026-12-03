@@ -96,7 +96,10 @@ function esc(s) {
 }
 function unescapeHtml(s) {
   return String(s || '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')
-      .replace(/&#39;/g, "'").replace(/&#x27;/g, "'").replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
+      .replace(/&nbsp;/g, ' ')
+      .replace(/&#x([0-9a-f]+);/gi, function (_, h) { return String.fromCodePoint(parseInt(h, 16)); })
+      .replace(/&#(\d+);/g, function (_, d) { return String.fromCodePoint(Number(d)); })
+      .replace(/&amp;/g, '&');
 }
 function stripTags(s) { return unescapeHtml(String(s || '').replace(/<[^>]+>/g, '')).trim(); }
 function shorten(s, n) { return s.length <= n ? s : s.slice(0, n).replace(/\s+\S*$/, '') + '…'; }
