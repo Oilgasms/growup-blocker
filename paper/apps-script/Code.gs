@@ -41,6 +41,11 @@ const CONFIG = {
     // Yukon News also carries other B.C./Alberta papers' stories, tagged "Regional News": skip those.
     // onlyNew: a story is shown once, so slow news days don't repeat yesterday's headlines.
     { name: 'Yukon News', feed: 'https://www.yukon-news.com/feed/', count: 5, skipCategories: ['Regional News'], onlyNew: true },
+    // CBC North covers Yukon, N.W.T. and Nunavut: keep only stories that mention Yukon places.
+    { name: 'CBC North (Yukon)', feed: 'https://www.cbc.ca/webfeed/rss/rss-canada-north', count: 5, onlyNew: true,
+      mustMention: ['Yukon', 'Whitehorse', 'Dawson', 'Watson Lake', 'Haines Junction', 'Carcross', 'Carmacks',
+        'Faro', 'Mayo', 'Old Crow', 'Teslin', 'Ross River', 'Pelly Crossing', 'Beaver Creek', 'Klondike',
+        'Tagish', 'Atlin', 'Skagway', 'Alaska Highway', 'Kluane', 'Burwash', 'Destruction Bay', 'Keno'] },
     { name: 'The New York Times', feed: 'https://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml', count: 5 },
     { name: 'NYT Opinion', feed: 'https://rss.nytimes.com/services/xml/rss/nyt/Opinion.xml', count: 4 },
   ],
@@ -307,10 +312,24 @@ function parseFeed(url) {
   });
 }
 
+/** Stories/posts already sent are remembered (per feed) so each appears exactly once. */
+function seenList(feed) {
+  const raw = PropertiesService.getScriptProperties().getProperty('seen:' + feed);
+  return raw ? JSON.parse(raw) : null;
+}
+function commitSeen() {
+  const props = PropertiesService.getScriptProperties();
+  Object.keys(PENDING_SEEN).forEach(function (feed) {
+    props.setProperty('seen:' + feed, JSON.stringify(PENDING_SEEN[feed].slice(0, 60)));
+  });
+}
+
 function headlines(cfg) {
   const skip = cfg.skipCategories || [];
+  const must = cfg.mustMention ? new RegExp('\\b(' + cfg.mustMention.join('|') + ')\\b', 'i') : null;
   let items = parseFeed(cfg.feed).filter(function (i) {
-    return !i.categories.some(function (c) { return skip.indexOf(c) >= 0; });
+    if (i.categories.some(function (c) { return skip.indexOf(c) >= 0; })) return false;
+    return !must || must.test(i.title + ' ' + stripTags(i.summary));
   });
   if (cfg.onlyNew) {
     const seen = seenList(cfg.feed) || [];
