@@ -113,15 +113,16 @@ function checkEmails() {
   [CONFIG.emailNewsletters, CONFIG.redditDigest].forEach(function (cfg) {
     if (!cfg) return;
     [
-      ['Any time', '(' + cfg.search + ')'],
-      ['Last 7 days', '(' + cfg.search + ') newer_than:7d'],
-      ['Last 7 days, not yet in a paper', '(' + cfg.search + ') newer_than:7d -label:' + PAPER_LABEL.toLowerCase().replace(/ /g, '-')],
+      ['Any time (incl. Trash)', 'in:anywhere (' + cfg.search + ')'],
+      ['Last 7 days', 'in:anywhere (' + cfg.search + ') newer_than:7d'],
+      ['Last 7 days, not yet in a paper', 'in:anywhere (' + cfg.search + ') newer_than:7d -label:' + PAPER_LABEL.toLowerCase().replace(/ /g, '-')],
     ].forEach(function (q) {
       const found = GmailApp.search(q[1], 0, 5);
       Logger.log('%s | %s: %s found', cfg.title, q[0], found.length === 5 ? '5+' : String(found.length));
-      if (q[0] === 'Any time') {
+      if (q[0] === 'Last 7 days') {
         found.forEach(function (t) {
-          Logger.log('    %s | %s | %s', fmt(t.getLastMessageDate(), 'MMM d'), t.getMessages()[0].getFrom(), t.getFirstMessageSubject());
+          Logger.log('    %s | %s | %s%s', fmt(t.getLastMessageDate(), 'MMM d'), t.getMessages()[0].getFrom(),
+              t.getFirstMessageSubject(), t.isInTrash() ? '  (in Trash)' : '');
         });
       }
     });
@@ -420,7 +421,9 @@ function paperLabel() {
 
 function emailSection(cfg) {
   paperLabel();
-  const query = '(' + cfg.search + ') newer_than:7d -label:' + PAPER_LABEL.toLowerCase().replace(/ /g, '-');
+  // in:anywhere also looks in Trash: a filter that trashes emails mentioning "subscribe" catches
+  // almost every newsletter. Used ones are moved out of Trash and kept under the label.
+  const query = 'in:anywhere (' + cfg.search + ') newer_than:7d -label:' + PAPER_LABEL.toLowerCase().replace(/ /g, '-');
   const threads = GmailApp.search(query, 0, cfg.maxPerPaper || 5);
   if (!threads.length) return section(cfg.title, '<p style="color:#666">Nothing new today.</p>');
   // Oldest first, so a series reads in order.
@@ -446,6 +449,7 @@ function fileNewsletterEmails() {
   if (!PENDING_THREADS.length) return;
   const label = paperLabel();
   PENDING_THREADS.forEach(function (p) {
+    if (p.thread.isInTrash()) p.thread.moveToArchive();  // rescue it from Trash; it lives under the label now
     p.thread.addLabel(label);
     p.thread.markRead();
     if (p.archive) p.thread.moveToArchive();

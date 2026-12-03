@@ -27,11 +27,13 @@ const REDDIT_EMAIL = `<html><body><table><tr><td>
 ${'<p>more</p>'.repeat(20)}<p><a href="https://reddit.com/unsub">Unsubscribe</a></p></td></tr></table></body></html>`;
 function fakeRedditThread() {
   const msg = { getFrom: () => 'Reddit <noreply@redditmail.com>', getSubject: () => '"Oilers win in a shootout"', getBody: () => REDDIT_EMAIL };
-  return { getMessages: () => [msg], addLabel: () => {}, markRead: () => {}, moveToArchive: () => {} };
+  return { getMessages: () => [msg], isInTrash: () => false, addLabel: () => {}, markRead: () => {}, moveToArchive: () => {} };
 }
 function fakeThread() {
   const msg = { getFrom: () => '"The Line" <readtheline@substack.com>', getSubject: () => 'A test column', getBody: () => SAMPLE_EMAIL };
-  return { getMessages: () => [msg], addLabel: () => FILED.push('label'), markRead: () => {}, moveToArchive: () => FILED.push('archive') };
+  // This one sits in Trash (a "subscribe" filter put it there): it must be found and rescued.
+  return { getMessages: () => [msg], isInTrash: () => !FILED.includes('archive'), addLabel: () => FILED.push('label'),
+    markRead: () => {}, moveToArchive: () => FILED.push('archive') };
 }
 
 function formatDate(d, tz, pattern) {
@@ -79,7 +81,7 @@ const ctx = {
     },
   },
   GmailApp: {
-    search: (q) => (/-label:morning-paper/.test(q) && !FILED.length
+    search: (q) => (/^in:anywhere /.test(q) && /-label:morning-paper/.test(q) && !FILED.length
         ? (/substack/.test(q) ? [fakeThread()] : /redditmail/.test(q) ? [fakeRedditThread()] : []) : []),
     getUserLabelByName: () => null, createLabel: (n) => ({ name: n }),
     // checkEmails() runs too, to make sure it doesn't crash
@@ -107,7 +109,7 @@ if (/redditstatic/.test(rd)) { console.error('Reddit logo not removed'); process
 console.log('Reddit digest images: OK');
 // Second edition after "sending": nothing may repeat.
 vm.runInContext('commitSeen(); fileNewsletterEmails(); PROBLEMS.length = 0', ctx);
-if (FILED.join() !== 'label,archive') { console.error('Email not filed: ' + FILED); process.exit(1); }
+if (FILED.join() !== 'archive,label,archive') { console.error('Email not filed: ' + FILED); process.exit(1); }
 const second = vm.runInContext('toText(buildPaper())', ctx);
 if (!/Newsletters\s*\n\s*Nothing new today/.test(second)) { console.error('Newsletter post repeated in the next paper'); process.exit(1); }
 console.log('Newsletter de-duplication: OK');
