@@ -35,18 +35,20 @@ const CONFIG = {
   // (see redditDigest below). These direct sections only work if you add Reddit API keys.
   reddit: [],
 
-  // Each becomes a section of clickable headlines with a one-line summary.
+  // Clickable headlines with a short summary. "section" is where they go in the paper.
+  // sinceHours: everything published in that many hours (instead of a fixed count).
   headlines: [
+    { name: 'The New York Times', section: 'Front Page', feed: 'https://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml', count: 6, lead: true },
     // Yukon News also carries other B.C./Alberta papers' stories, tagged "Regional News": skip those.
     // onlyNew: a story is shown once, so slow news days don't repeat yesterday's headlines.
-    { name: 'Yukon News', feed: 'https://www.yukon-news.com/feed/', count: 5, skipCategories: ['Regional News'], onlyNew: true },
+    { name: 'Yukon News', section: 'The North', feed: 'https://www.yukon-news.com/feed/', count: 5, skipCategories: ['Regional News'], onlyNew: true },
     // CBC North covers Yukon, N.W.T. and Nunavut: keep only stories that mention Yukon places.
-    { name: 'CBC North (Yukon)', feed: 'https://www.cbc.ca/webfeed/rss/rss-canada-north', count: 5, onlyNew: true,
+    { name: 'CBC North', section: 'The North', feed: 'https://www.cbc.ca/webfeed/rss/rss-canada-north', count: 5, onlyNew: true,
       mustMention: ['Yukon', 'Whitehorse', 'Dawson', 'Watson Lake', 'Haines Junction', 'Carcross', 'Carmacks',
         'Faro', 'Mayo', 'Old Crow', 'Teslin', 'Ross River', 'Pelly Crossing', 'Beaver Creek', 'Klondike',
         'Tagish', 'Atlin', 'Skagway', 'Alaska Highway', 'Kluane', 'Burwash', 'Destruction Bay', 'Keno'] },
-    { name: 'The New York Times', feed: 'https://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml', count: 5 },
-    { name: 'NYT Opinion', feed: 'https://rss.nytimes.com/services/xml/rss/nyt/Opinion.xml', count: 4 },
+    // The Times' own top opinion pieces, in its order.
+    { name: 'The New York Times', section: 'Opinion', feed: 'https://rss.nytimes.com/services/xml/rss/nyt/Opinion.xml', count: 4 },
   ],
 
   // Newsletters you get by email (all Substacks, including The Line): each new issue in your
@@ -58,7 +60,7 @@ const CONFIG = {
     search: '(from:substack.com OR from:readtheline.ca) -subject:"verification code" -subject:"sign in"' +
         ' -subject:"receipt" -subject:"payment" -subject:"password"',
     archive: true,
-    maxPerPaper: 5,
+    maxPerPaper: 25,       // all of them: every issue that's arrived since the last paper
   },
 
   // Reddit's Daily Digest email: same treatment, with its pictures shown full-width.
@@ -73,6 +75,9 @@ const CONFIG = {
   // Newsletters by web feed (only works for sites that don't block Google's servers;
   // Substack does, which is why the email route above exists).
   newsletters: [],
+
+  // Order of sections in the paper.
+  sections: ['Front Page', 'The North', 'Sports', 'Opinion', 'Newsletters', 'Reddit'],
 };
 
 // ======================================================================= entry points
@@ -100,6 +105,7 @@ function sendPaperNow() {
   GmailApp.sendEmail(to, subject, toText(page), { htmlBody: page, name: CONFIG.title });
   commitSeen();
   fileNewsletterEmails();
+  PropertiesService.getScriptProperties().setProperty('edition', String(EDITION.n));
   Logger.log('Sent to %s. Problems: %s', to, PROBLEMS.length ? PROBLEMS.join('; ') : 'none');
 }
 
@@ -140,6 +146,8 @@ const UA = 'MorningPaper/1.0 (personal daily digest)';
 const PROBLEMS = [];
 const PENDING_SEEN = {};  // feed -> ids to remember once the paper is sent
 const PENDING_THREADS = []; // newsletter emails to label/archive once the paper is sent
+const EDITION = { n: 1 };    // running issue number, saved once the paper is sent
+let NEWSLETTER_BUDGET = 0;   // characters left before Gmail would clip the email
 
 function TZ() { return Session.getScriptTimeZone(); }
 function fmt(d, pattern) { return Utilities.formatDate(d, TZ(), pattern); }
@@ -171,14 +179,43 @@ function unescapeHtml(s) {
 /** A headline that opens the article when tapped (plain text if there's no link). */
 function link(url, text) {
   if (!/^https?:\/\//.test(url || '')) return esc(text);
-  return '<a href="' + esc(url) + '" style="color:#111;text-decoration:underline">' + esc(text) + '</a>';
+  return '<a href="' + esc(url) + '" style="color:#111;text-decoration:none">' + esc(text) + '</a>';
 }
 function stripTags(s) { return unescapeHtml(String(s || '').replace(/<[^>]+>/g, '')).trim(); }
 function shorten(s, n) { return s.length <= n ? s : s.slice(0, n).replace(/\s+\S*$/, '') + '…'; }
 
+// ---- newspaper styles (inline: email apps ignore most stylesheets)
+const SERIF = "Georgia,'Times New Roman',Times,serif";
+const SANS = "'Helvetica Neue',Arial,sans-serif";
+
+/** Section header: heavy rule above, thin rule below, spaced capitals. */
 function section(title, body) {
-  return '<h2 style="font-family:Georgia,serif;font-size:20px;border-bottom:2px solid #222;' +
-      'margin:28px 0 10px;padding-bottom:3px">' + esc(title) + '</h2>' + body;
+  return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:30px 0 6px">' +
+      '<tr><td style="border-top:3px solid #111;border-bottom:1px solid #111;padding:5px 0;text-align:center;' +
+      'font-family:' + SERIF + ';font-size:13px;font-weight:bold;letter-spacing:4px;text-transform:uppercase">' +
+      esc(title) + '</td></tr></table>' + body;
+}
+
+/** Small label naming the source inside a section ("YUKON NEWS"). */
+function kicker(text) {
+  return '<p style="margin:14px 0 2px;font-family:' + SANS + ';font-size:10px;font-weight:bold;letter-spacing:1.5px;' +
+      'text-transform:uppercase;color:#8a1c1c">' + esc(text) + '</p>';
+}
+
+/** One story: headline, optional byline, summary, thin rule under it. */
+function story(i, big) {
+  return '<div style="padding:6px 0 10px;border-bottom:1px solid #ddd">' +
+      '<p style="margin:0 0 3px;font-family:' + SERIF + ';font-weight:bold;line-height:1.2;font-size:' +
+      (big ? '25px' : '18px') + '">' + link(i.link, i.title) + '</p>' +
+      (i.author ? '<p style="margin:0 0 3px;font-family:' + SANS + ';font-size:10px;letter-spacing:1px;' +
+          'text-transform:uppercase;color:#555">By ' + esc(i.author) + '</p>' : '') +
+      (i.summary ? '<p style="margin:0;font-family:' + SERIF + ';font-size:' + (big ? '16px' : '14px') +
+          ';line-height:1.4;color:#333">' + esc(stripTags(i.summary)) + '</p>' : '') +
+      '</div>';
+}
+
+function quiet(text) {
+  return '<p style="margin:4px 0;font-style:italic;color:#777;font-size:13px">' + esc(text) + '</p>';
 }
 
 /** Runs one section; if it fails, the paper still goes out without it. */
@@ -227,11 +264,12 @@ function weather() {
   const rise = day.sunrise[0].slice(-5), set = day.sunset[0].slice(-5);
   const light = (day.daylight_duration[0] / 3600).toFixed(1);
   const pop = day.precipitation_probability_max[0] || 0;
-  return section('Weather',
-      '<p style="font-size:17px;margin:4px 0"><b>' + esc(w.place) + ': ' + Math.round(c.temperature_2m) + '°C now</b> ' +
-      '(feels like ' + Math.round(c.apparent_temperature) + '°C), ' + esc(sky) + ' today. High ' + hi + '°, low ' + lo + '°' +
-      (pop >= 20 ? ', ' + pop + '% chance of precipitation' : '') + '.</p>' +
-      '<p style="margin:4px 0">Sunrise ' + rise + ' · sunset ' + set + ' · ' + light + ' h of daylight.</p>');
+  // Shown as a strip under the masthead, like a newspaper's weather "ear".
+  return '<p style="margin:6px 0 0;text-align:center;font-family:' + SERIF + ';font-size:14px">' +
+      '<b>' + esc(w.place) + ' ' + Math.round(c.temperature_2m) + '°C</b> (feels ' + Math.round(c.apparent_temperature) +
+      '°), ' + esc(sky) + ' · High ' + hi + '° Low ' + lo + '°' + (pop >= 20 ? ' · ' + pop + '% precip.' : '') + '</p>' +
+      '<p style="margin:2px 0 0;text-align:center;font-family:' + SANS + ';font-size:11px;color:#555">' +
+      'Sunrise ' + rise + ' · Sunset ' + set + ' · ' + light + ' h of daylight</p>';
 }
 
 // ======================================================================= hockey
@@ -251,7 +289,8 @@ function nhl() {
     const usHome = g.homeTeam.abbrev === abbr;
     const us = usHome ? g.homeTeam : g.awayTeam, them = usHome ? g.awayTeam : g.homeTeam;
     const how = { OT: ' (OT)', SO: ' (shootout)' }[(g.gameOutcome || {}).lastPeriodType] || '';
-    out += '<p style="font-size:17px;margin:4px 0"><b>' + (us.score > them.score ? 'WIN' : 'LOSS') + '</b> ' +
+    out += '<p style="font-family:' + SERIF + ';font-size:19px;font-weight:bold;margin:2px 0 4px">' + (us.score > them.score ? 'Oilers win' : 'Oilers lose') + '</p>' +
+        '<p style="font-size:15px;margin:0 0 4px">' +
         esc(teamName(us)) + ' ' + us.score + ', ' + esc(teamName(them)) + ' ' + them.score + how +
         ' <span style="color:#666">(' + fmt(new Date(g.startTimeUTC), 'EEE MMM d') + ')</span></p>';
   }
@@ -271,7 +310,7 @@ function nhl() {
       }
     });
   } catch (e) { PROBLEMS.push('Standings: ' + e.message); }
-  return section('Oilers', out || '<p>No games found.</p>');
+  return kicker('Edmonton Oilers') + (out || quiet('No games found.'));
 }
 
 // ======================================================================= reddit
@@ -337,7 +376,7 @@ function redditSub(cfg) {
     }
   }
   const note = cfg.note ? '<p style="color:#666;font-size:13px;margin:0">' + esc(cfg.note) + '</p>' : '';
-  return section('r/' + cfg.sub + ": today's top " + n, note + out);
+  return kicker('r/' + cfg.sub) + note + out;
 }
 
 // ======================================================================= feeds
@@ -387,12 +426,13 @@ function headlines(cfg) {
     PENDING_SEEN[cfg.feed] = items.map(function (i) { return i.id; }).concat(seen).slice(0, 60);
     items = items.filter(function (i) { return seen.indexOf(i.id) < 0; });
   }
+  if (cfg.sinceHours) {
+    const cutoff = new Date(Date.now() - cfg.sinceHours * 3600 * 1000);
+    items = items.filter(function (i) { return !i.when || isNaN(i.when) || i.when >= cutoff; });
+  }
   items = items.slice(0, cfg.count || 5);
-  if (!items.length) return section(cfg.name, '<p style="color:#666">Nothing new since the last paper.</p>');
-  return section(cfg.name, items.map(function (i) {
-    return '<p style="margin:10px 0 2px"><b>' + link(i.link, i.title) + '</b></p>' +
-        '<p style="margin:0 0 6px;color:#333">' + esc(stripTags(i.summary)) + '</p>';
-  }).join(''));
+  if (!items.length) return kicker(cfg.name) + quiet('Nothing new since the last paper.');
+  return kicker(cfg.name) + items.map(function (i, n) { return story(i, cfg.lead && n === 0); }).join('');
 }
 
 function newsletter(cfg) {
@@ -402,8 +442,8 @@ function newsletter(cfg) {
   const fresh = seen === null ? items.slice(0, 1)
       : items.filter(function (i) { return seen.indexOf(i.id) < 0; }).slice(0, 5);
   PENDING_SEEN[cfg.feed] = items.map(function (i) { return i.id; });
-  if (!fresh.length) return section(cfg.name, '<p style="color:#666">Nothing new since the last paper.</p>');
-  return section(cfg.name, fresh.map(function (i) {
+  if (!fresh.length) return kicker(cfg.name) + quiet('Nothing new since the last paper.');
+  return kicker(cfg.name) + (fresh.map(function (i) {
     const by = i.author ? '<span style="color:#666">by ' + esc(i.author) + '</span>' : '';
     const body = i.content ? cleanHtml(i.content) : '<p>' + esc(stripTags(i.summary)) + '</p>';
     return '<h3 style="font-family:Georgia,serif;margin:14px 0 4px">' + link(i.link, i.title) + '</h3>' +
@@ -425,23 +465,26 @@ function emailSection(cfg) {
   // almost every newsletter. Used ones are moved out of Trash and kept under the label.
   const query = 'in:anywhere (' + cfg.search + ') newer_than:7d -label:' + PAPER_LABEL.toLowerCase().replace(/ /g, '-');
   const threads = GmailApp.search(query, 0, cfg.maxPerPaper || 5);
-  if (!threads.length) return section(cfg.title, '<p style="color:#666">Nothing new today.</p>');
+  if (!threads.length) return quiet('Nothing new today.');
   // Oldest first, so a series reads in order.
   threads.reverse();
-  return section(cfg.title, threads.map(function (t) {
+  return threads.map(function (t) {
     PENDING_THREADS.push({ thread: t, archive: cfg.archive });
     const msgs = t.getMessages(), m = msgs[msgs.length - 1];
     const from = m.getFrom().replace(/\s*<[^>]*>\s*$/, '').replace(/"/g, '');
     let body = simplifyEmailHtml(m.getBody(), cfg.bigImages);
-    const LIMIT = 30000;  // Gmail cuts off emails over ~100 KB, so keep each issue to a sensible size
-    if (body.length > LIMIT) {
-      body = body.slice(0, LIMIT).replace(/<[^>]*$/, '') +
-          '<p style="color:#666"><i>(Cut short to fit. The full issue is in Gmail under the "' + PAPER_LABEL + '" label.)</i></p>';
+    // Gmail cuts off emails over ~100 KB. Once the paper is getting big, later issues show
+    // their opening only; the full issue is kept under the label.
+    if (body.length > NEWSLETTER_BUDGET) {
+      const opening = shorten(stripTags(body.replace(/<\/p>/g, '</p> ')), 700);
+      body = '<p>' + esc(opening) + '</p>' + quiet('Continued in Gmail under the "' + PAPER_LABEL + '" label.');
     }
-    return '<h3 style="font-family:Georgia,serif;margin:14px 0 2px">' + esc(m.getSubject()) + '</h3>' +
-        '<p style="margin:0 0 8px;color:#666">' + esc(from) + '</p>' +
-        '<div style="font-size:16px;line-height:1.5">' + body + '</div>';
-  }).join('<hr>'));
+    NEWSLETTER_BUDGET -= body.length;
+    return '<div style="padding:4px 0 14px;border-bottom:1px solid #ddd">' + kicker(from) +
+        '<p style="margin:0 0 8px;font-family:' + SERIF + ';font-size:22px;font-weight:bold;line-height:1.2">' +
+        esc(m.getSubject()) + '</p>' +
+        '<div style="font-family:' + SERIF + ';font-size:16px;line-height:1.55">' + body + '</div></div>';
+  }).join('');
 }
 
 /** After sending: label (and archive) the newsletter emails that went into the paper. */
@@ -504,32 +547,52 @@ function simplifyEmailHtml(raw, bigImages) {
 function buildPaper() {
   PROBLEMS.length = 0;
   PENDING_THREADS.length = 0;
-  const parts = [safe('Weather', weather), safe('Oilers', nhl)];
-  CONFIG.reddit.forEach(function (r) { parts.push(safe('r/' + r.sub, function () { return redditSub(r); })); });
-  CONFIG.headlines.forEach(function (h) { parts.push(safe(h.name, function () { return headlines(h); })); });
-  if (CONFIG.redditDigest) parts.push(safe('Reddit digest', function () { return emailSection(CONFIG.redditDigest); }));
-  if (CONFIG.emailNewsletters) parts.push(safe('Newsletters', function () { return emailSection(CONFIG.emailNewsletters); }));
-  CONFIG.newsletters.forEach(function (n) { parts.push(safe(n.name, function () { return newsletter(n); })); });
-  let footer = '<p style="text-align:center;font-family:Georgia,serif;font-size:20px;margin:36px 0 8px">' +
-      "<b>That's everything.</b></p>";
+  NEWSLETTER_BUDGET = 70000;
+  EDITION.n = Number(PropertiesService.getScriptProperties().getProperty('edition') || 0) + 1;
+
+  const groups = {};
+  const add = function (name, html) { if (html) groups[name] = (groups[name] || '') + html; };
+
+  const ear = safe('Weather', weather);
+  CONFIG.headlines.forEach(function (h) { add(h.section || h.name, safe(h.name, function () { return headlines(h); })); });
+  add('Sports', safe('Oilers', nhl));
+  CONFIG.reddit.forEach(function (r) { add('Reddit', safe('r/' + r.sub, function () { return redditSub(r); })); });
+  if (CONFIG.emailNewsletters) add(CONFIG.emailNewsletters.title, safe('Newsletters', function () { return emailSection(CONFIG.emailNewsletters); }));
+  CONFIG.newsletters.forEach(function (n) { add('Newsletters', safe(n.name, function () { return newsletter(n); })); });
+  if (CONFIG.redditDigest) add(CONFIG.redditDigest.title, safe('Reddit digest', function () { return emailSection(CONFIG.redditDigest); }));
+
+  const order = CONFIG.sections.concat(Object.keys(groups).filter(function (k) { return CONFIG.sections.indexOf(k) < 0; }));
+  const body = order.filter(function (k) { return groups[k]; })
+      .map(function (k) { return section(k, groups[k]); }).join('');
+
+  let footer = '<p style="text-align:center;font-family:' + SERIF + ';font-size:16px;letter-spacing:2px;margin:34px 0 10px">— 30 —</p>';
   if (PROBLEMS.length) {
-    footer += '<p style="color:#777;font-size:12px;border-top:1px solid #ddd;padding-top:6px">Couldn\'t load today:<br>' +
-        PROBLEMS.map(esc).join('<br>') + '</p>';
+    footer += '<p style="color:#777;font-size:11px;font-family:' + SANS + ';border-top:1px solid #ddd;padding-top:6px">' +
+        'Couldn\'t load today:<br>' + PROBLEMS.map(esc).join('<br>') + '</p>';
   }
+  const masthead =
+      '<p style="margin:0;text-align:center;font-family:' + SANS + ';font-size:10px;letter-spacing:2px;' +
+      'text-transform:uppercase;color:#555">' + esc(CONFIG.weather.place) + ' · Yukon</p>' +
+      '<p style="margin:4px 0 6px;text-align:center;font-family:\'Old English Text MT\',\'UnifrakturMaguntia\',' + SERIF +
+      ';font-size:38px;font-weight:bold;line-height:1.05">' + esc(CONFIG.title) + '</p>' +
+      '<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>' +
+      '<td style="border-top:1px solid #111;border-bottom:3px double #111;padding:4px 0;font-family:' + SANS +
+      ';font-size:10px;letter-spacing:1px;text-transform:uppercase">' +
+      '<span style="float:left">Vol. 1 · No. ' + EDITION.n + ' </span>' +
+      '<span style="float:right"> One edition</span>' +
+      '<div style="text-align:center">' + esc(fmt(new Date(), 'EEEE, MMMM d, yyyy')) + '</div>' +
+      '</td></tr></table>' + (ear || '');
   return '<!DOCTYPE html><html><head><meta charset="utf-8">' +
       '<meta name="viewport" content="width=device-width,initial-scale=1"></head>' +
-      '<body style="margin:0;background:#f4f1ea"><div style="max-width:640px;margin:0 auto;padding:14px;' +
-      'background:#fffdf8;color:#111;font-family:Georgia,\'Times New Roman\',serif;font-size:15px;line-height:1.4">' +
-      '<h1 style="text-align:center;font-size:30px;margin:6px 0 0;letter-spacing:1px">' + esc(CONFIG.title) + '</h1>' +
-      '<p style="text-align:center;margin:2px 0 6px;border-top:1px solid #111;border-bottom:3px double #111;' +
-      'padding:3px 0;font-size:13px">' + esc(fmt(new Date(), 'EEEE, MMMM d, yyyy')) + ' · One edition. No refills.</p>' +
-      parts.filter(function (p) { return p; }).join('') + footer + '</div></body></html>';
+      '<body style="margin:0;background:#ffffff"><div style="max-width:640px;margin:0 auto;padding:12px 14px;' +
+      'background:#ffffff;color:#111;font-family:' + SERIF + ';font-size:15px;line-height:1.4">' +
+      masthead + body + footer + '</div></body></html>';
 }
 
 function toText(page) {
   return unescapeHtml(page
       .replace(/<(style|script)\b[\s\S]*?<\/\1>/gi, '')
-      .replace(/<br\s*\/?>|<\/p>|<\/h[1-4]>|<\/li>|<\/blockquote>|<hr>/gi, '\n')
+      .replace(/<br\s*\/?>|<\/p>|<\/h[1-4]>|<\/li>|<\/blockquote>|<hr>|<\/td>|<\/div>/gi, '\n')
       .replace(/<img [^>]*>/gi, '[image]\n')
       .replace(/<[^>]+>/g, ''))
       .replace(/\n{3,}/g, '\n\n').trim();
