@@ -5,7 +5,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
-          curl -s -A 'MorningPaper/1.0' https://www.yukon-news.com/feed/ -o y.xml
+          curl -s -L -A 'MorningPaper/1.0' https://www.yukon-news.com/feed/ -o y.xml
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
           r = ET.parse('y.xml').getroot()
