@@ -101,6 +101,31 @@ function sendPaperNow() {
   Logger.log('Sent to %s. Problems: %s', to, PROBLEMS.length ? PROBLEMS.join('; ') : 'none');
 }
 
+/**
+ * Troubleshooting: run this and read the Execution log. It shows what Gmail finds for the
+ * newsletter and Reddit searches, step by step, without sending or filing anything.
+ */
+function checkEmails() {
+  Logger.log('This script runs in: %s', Session.getEffectiveUser().getEmail());
+  paperLabel();
+  [CONFIG.emailNewsletters, CONFIG.redditDigest].forEach(function (cfg) {
+    if (!cfg) return;
+    [
+      ['Any time', '(' + cfg.search + ')'],
+      ['Last 7 days', '(' + cfg.search + ') newer_than:7d'],
+      ['Last 7 days, not yet in a paper', '(' + cfg.search + ') newer_than:7d -label:' + PAPER_LABEL.toLowerCase().replace(/ /g, '-')],
+    ].forEach(function (q) {
+      const found = GmailApp.search(q[1], 0, 5);
+      Logger.log('%s | %s: %s found', cfg.title, q[0], found.length === 5 ? '5+' : found.length);
+      if (q[0] === 'Any time') {
+        found.forEach(function (t) {
+          Logger.log('    %s | %s | %s', fmt(t.getLastMessageDate(), 'MMM d'), t.getMessages()[0].getFrom(), t.getFirstMessageSubject());
+        });
+      }
+    });
+  });
+}
+
 /** Builds the paper and logs a text version, without emailing. Handy for testing. */
 function previewPaper() {
   Logger.log(toText(buildPaper()));
@@ -386,7 +411,13 @@ function newsletter(cfg) {
 // ======================================================================= newsletters from Gmail
 const PAPER_LABEL = 'Morning Paper';
 
+function paperLabel() {
+  // Made up front: Gmail searches that mention a label that doesn't exist can come back empty.
+  return GmailApp.getUserLabelByName(PAPER_LABEL) || GmailApp.createLabel(PAPER_LABEL);
+}
+
 function emailSection(cfg) {
+  paperLabel();
   const query = '(' + cfg.search + ') newer_than:7d -label:' + PAPER_LABEL.toLowerCase().replace(/ /g, '-');
   const threads = GmailApp.search(query, 0, cfg.maxPerPaper || 5);
   if (!threads.length) return section(cfg.title, '<p style="color:#666">Nothing new today.</p>');
@@ -411,7 +442,7 @@ function emailSection(cfg) {
 /** After sending: label (and archive) the newsletter emails that went into the paper. */
 function fileNewsletterEmails() {
   if (!PENDING_THREADS.length) return;
-  const label = GmailApp.getUserLabelByName(PAPER_LABEL) || GmailApp.createLabel(PAPER_LABEL);
+  const label = paperLabel();
   PENDING_THREADS.forEach(function (p) {
     p.thread.addLabel(label);
     p.thread.markRead();

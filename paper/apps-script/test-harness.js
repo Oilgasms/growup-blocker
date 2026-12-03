@@ -82,6 +82,7 @@ const ctx = {
     search: (q) => (/-label:morning-paper/.test(q) && !FILED.length
         ? (/substack/.test(q) ? [fakeThread()] : /redditmail/.test(q) ? [fakeRedditThread()] : []) : []),
     getUserLabelByName: () => null, createLabel: (n) => ({ name: n }),
+    // checkEmails() runs too, to make sure it doesn't crash
   },
   XmlService: {
     parse: (text) => { const doc = new DOMParser().parseFromString(text, 'text/xml'); return { getRootElement: () => wrap(doc.documentElement) }; },
@@ -118,4 +119,5 @@ console.log('Yukon News filter: OK');
 const problems = vm.runInContext('PROBLEMS', ctx);
 const unexpected = problems.filter((p) => !/^r\//.test(p)); // Reddit may block CI servers; everything else must work
 if (unexpected.length) { console.error('UNEXPECTED PROBLEMS:', unexpected); process.exit(1); }
+vm.runInContext('checkEmails()', ctx);
 console.log('Harness OK');
