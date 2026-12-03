@@ -42,3 +42,15 @@ jobs:
           name: paper
           path: paper.html
           retention-days: 3
+
+  apps-script:
+    # Checks the Google Apps Script version with stand-ins for Google's services.
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save @xmldom/xmldom@0.9
+      - run: node paper/apps-script/test-harness.js

@@ -1,0 +1,348 @@
+/**
+ * THE MORNING PAPER (Google Apps Script version)
+ * One finite email a day instead of endless feeds. Runs inside your own Google account,
+ * sends from your own Gmail. No passwords, keys or 2-step verification needed.
+ *
+ * SETUP (once, on a computer):
+ *   1. Go to script.google.com and click "New project". Name it "Morning Paper".
+ *   2. Delete what's in the editor, paste this whole file in, and press Save (the disk icon).
+ *   3. Project Settings (gear icon, left): set Time zone to "(GMT-07:00) Whitehorse".
+ *   4. Back in the editor, pick "setup" in the function dropdown at the top and press Run.
+ *      Google asks for permission: Review permissions, choose your account. If it says
+ *      "Google hasn't verified this app": Advanced, then "Go to Morning Paper (unsafe)".
+ *      (It's "unverified" only because you wrote it yourself; it's your own script.)
+ *      setup() schedules the daily paper and sends today's edition straight away.
+ *
+ * To change what's in it, edit CONFIG below and Save. To send one now: run "sendPaperNow".
+ * To stop it: run "stopPaper".
+ */
+
+const CONFIG = {
+  title: 'The Morning Paper',
+  sendTo: '',            // blank = your own Gmail address. Or put another address in quotes.
+  sendHour: 7,           // Google runs daily jobs within a window; 7 + nearMinute 50 lands ~7:35-8:05.
+  sendMinute: 50,
+
+  weather: { place: 'Whitehorse', latitude: 60.7212, longitude: -135.0568 },
+
+  nhlTeam: 'EDM',
+
+  reddit: [
+    { sub: 'hockey', posts: 6, comments: 3, note: 'Videos and highlight clips are left out on purpose.' },
+    { sub: 'PoliticalCompassMemes', posts: 6, comments: 0 },
+  ],
+
+  headlines: [
+    { name: 'The New York Times', feed: 'https://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml', count: 5 },
+  ],
+
+  newsletters: [
+    { name: 'The Line', feed: 'https://www.readtheline.ca/feed' },
+  ],
+  newsletterLookbackHours: 26,
+};
+
+// ======================================================================= entry points
+function setup() {
+  stopPaper();
+  ScriptApp.newTrigger('dailyPaper').timeBased()
+      .atHour(CONFIG.sendHour).nearMinute(CONFIG.sendMinute).everyDays(1)
+      .inTimezone(Session.getScriptTimeZone()).create();
+  Logger.log('Scheduled daily at about %s:%s (%s).', CONFIG.sendHour, CONFIG.sendMinute, Session.getScriptTimeZone());
+  sendPaperNow();
+}
+
+function stopPaper() {
+  ScriptApp.getProjectTriggers()
+      .filter(function (t) { return t.getHandlerFunction() === 'dailyPaper'; })
+      .forEach(function (t) { ScriptApp.deleteTrigger(t); });
+}
+
+function dailyPaper() { sendPaperNow(); }
+
+function sendPaperNow() {
+  const page = buildPaper();
+  const to = CONFIG.sendTo || Session.getEffectiveUser().getEmail();
+  const subject = CONFIG.title + ': ' + fmt(new Date(), 'EEE MMM d');
+  GmailApp.sendEmail(to, subject, toText(page), { htmlBody: page, name: CONFIG.title });
+  Logger.log('Sent to %s. Problems: %s', to, PROBLEMS.length ? PROBLEMS.join('; ') : 'none');
+}
+
+/** Builds the paper and logs a text version, without emailing. Handy for testing. */
+function previewPaper() {
+  Logger.log(toText(buildPaper()));
+  Logger.log('Problems: %s', PROBLEMS.length ? PROBLEMS.join('; ') : 'none');
+}
+
+// ======================================================================= helpers
+const UA = 'MorningPaper/1.0 (personal daily digest)';
+const PROBLEMS = [];
+
+function TZ() { return Session.getScriptTimeZone(); }
+function fmt(d, pattern) { return Utilities.formatDate(d, TZ(), pattern); }
+
+function fetchText(url, opts) {
+  const o = Object.assign({ muteHttpExceptions: true, headers: { 'User-Agent': UA } }, opts || {});
+  const r = UrlFetchApp.fetch(url, o);
+  const code = r.getResponseCode();
+  if (code >= 400) throw new Error('HTTP ' + code + ' from ' + url.split('/')[2]);
+  return r.getContentText('UTF-8');
+}
+function fetchJson(url, opts) { return JSON.parse(fetchText(url, opts)); }
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function unescapeHtml(s) {
+  return String(s || '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')
+      .replace(/&#39;/g, "'").replace(/&#x27;/g, "'").replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
+}
+function stripTags(s) { return unescapeHtml(String(s || '').replace(/<[^>]+>/g, '')).trim(); }
+function shorten(s, n) { return s.length <= n ? s : s.slice(0, n).replace(/\s+\S*$/, '') + '…'; }
+
+function section(title, body) {
+  return '<h2 style="font-family:Georgia,serif;font-size:20px;border-bottom:2px solid #222;' +
+      'margin:28px 0 10px;padding-bottom:3px">' + esc(title) + '</h2>' + body;
+}
+
+/** Runs one section; if it fails, the paper still goes out without it. */
+function safe(name, fn) {
+  try { return fn(); } catch (e) {
+    PROBLEMS.push(name + ': ' + e.message);
+    Logger.log('%s failed: %s', name, e.stack || e);
+    return '';
+  }
+}
+
+function cleanHtml(raw) {
+  return String(raw || '')
+      .replace(/<(script|style|iframe|svg|form|button|video|audio|noscript)\b[\s\S]*?<\/\1>/gi, '')
+      .replace(/<(script|iframe|input|button|source)\b[^>]*>/gi, '')
+      .replace(/\son\w+="[^"]*"/gi, '')
+      .replace(/<a[^>]*>\s*(<span[^>]*>)?\s*Read more\s*(<\/span>)?\s*<\/a>/gi, '')
+      .replace(/<img /gi, '<img style="max-width:100%;height:auto" ');
+}
+
+function ordinal(n) {
+  n = Number(n);
+  if (!isFinite(n)) return String(n);
+  const s = (n % 100 >= 10 && n % 100 <= 20) ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] || 'th');
+  return n + s;
+}
+
+// ======================================================================= weather
+const WMO = { 0: 'clear', 1: 'mostly clear', 2: 'partly cloudy', 3: 'cloudy', 45: 'foggy', 48: 'icy fog',
+  51: 'light drizzle', 53: 'drizzle', 55: 'heavy drizzle', 56: 'freezing drizzle', 57: 'freezing drizzle',
+  61: 'light rain', 63: 'rain', 65: 'heavy rain', 66: 'freezing rain', 67: 'freezing rain',
+  71: 'light snow', 73: 'snow', 75: 'heavy snow', 77: 'snow grains', 80: 'showers', 81: 'showers',
+  82: 'heavy showers', 85: 'snow showers', 86: 'heavy snow showers', 95: 'thunderstorms',
+  96: 'thunderstorms with hail', 99: 'thunderstorms with hail' };
+
+function weather() {
+  const w = CONFIG.weather;
+  const d = fetchJson('https://api.open-meteo.com/v1/forecast?latitude=' + w.latitude + '&longitude=' + w.longitude +
+      '&timezone=' + encodeURIComponent(TZ()) +
+      '&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m' +
+      '&daily=temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max,sunrise,sunset,daylight_duration' +
+      '&forecast_days=1');
+  const c = d.current, day = d.daily;
+  const hi = Math.round(day.temperature_2m_max[0]), lo = Math.round(day.temperature_2m_min[0]);
+  const sky = WMO[day.weather_code[0]] || 'mixed';
+  const rise = day.sunrise[0].slice(-5), set = day.sunset[0].slice(-5);
+  const light = (day.daylight_duration[0] / 3600).toFixed(1);
+  const pop = day.precipitation_probability_max[0] || 0;
+  let nudge;
+  if (hi >= -15 && pop < 50 && c.wind_speed_10m < 25) nudge = 'Decent day to get outside. Daylight runs ' + rise + ' to ' + set + ': use some of it.';
+  else if (hi >= -25) nudge = 'Rough out there, but a short walk at midday still counts.';
+  else nudge = 'Properly cold. Good day for a project indoors (not a screen).';
+  return section('Weather',
+      '<p style="font-size:17px;margin:4px 0"><b>' + esc(w.place) + ': ' + Math.round(c.temperature_2m) + '°C now</b> ' +
+      '(feels like ' + Math.round(c.apparent_temperature) + '°C), ' + esc(sky) + ' today. High ' + hi + '°, low ' + lo + '°' +
+      (pop >= 20 ? ', ' + pop + '% chance of precipitation' : '') + '.</p>' +
+      '<p style="margin:4px 0">Sunrise ' + rise + ' · sunset ' + set + ' · ' + light + ' h of daylight.</p>' +
+      '<p style="margin:4px 0;font-style:italic">' + esc(nudge) + '</p>');
+}
+
+// ======================================================================= hockey
+function teamName(t) {
+  const place = (t.placeName || {}).default || '', common = (t.commonName || {}).default || '';
+  return (place + ' ' + common).trim() || t.abbrev || '?';
+}
+
+function nhl() {
+  const abbr = CONFIG.nhlTeam, now = new Date();
+  const games = fetchJson('https://api-web.nhle.com/v1/club-schedule-season/' + abbr + '/now').games || [];
+  const done = games.filter(function (g) { return g.gameState === 'OFF' || g.gameState === 'FINAL'; });
+  const next = games.filter(function (g) { return ['FUT', 'PRE', 'LIVE', 'CRIT'].indexOf(g.gameState) >= 0; });
+  let out = '';
+  if (done.length) {
+    const g = done[done.length - 1];
+    const usHome = g.homeTeam.abbrev === abbr;
+    const us = usHome ? g.homeTeam : g.awayTeam, them = usHome ? g.awayTeam : g.homeTeam;
+    const how = { OT: ' (OT)', SO: ' (shootout)' }[(g.gameOutcome || {}).lastPeriodType] || '';
+    out += '<p style="font-size:17px;margin:4px 0"><b>' + (us.score > them.score ? 'WIN' : 'LOSS') + '</b> ' +
+        esc(teamName(us)) + ' ' + us.score + ', ' + esc(teamName(them)) + ' ' + them.score + how +
+        ' <span style="color:#666">(' + fmt(new Date(g.startTimeUTC), 'EEE MMM d') + ')</span></p>';
+  }
+  if (next.length) {
+    const g = next[0], home = g.homeTeam.abbrev === abbr, opp = home ? g.awayTeam : g.homeTeam;
+    const when = new Date(g.startTimeUTC);
+    const day = fmt(when, 'yyyy-MM-dd') === fmt(now, 'yyyy-MM-dd') ? 'Tonight' : fmt(when, 'EEEE MMM d');
+    out += '<p style="margin:4px 0">Next: ' + day + ' ' + (home ? 'vs' : 'at') + ' ' + esc(teamName(opp)) +
+        ', ' + fmt(when, 'h:mm a') + '.</p>';
+  }
+  try {
+    const st = fetchJson('https://api-web.nhle.com/v1/standings/now').standings || [];
+    st.forEach(function (t) {
+      if ((t.teamAbbrev || {}).default === abbr) {
+        out += '<p style="margin:4px 0;color:#444">' + t.wins + '-' + t.losses + '-' + t.otLosses + ', ' + t.points +
+            ' pts · ' + ordinal(t.divisionSequence) + ' in the ' + esc(t.divisionName) + '</p>';
+      }
+    });
+  } catch (e) { PROBLEMS.push('Standings: ' + e.message); }
+  return section('Oilers', out || '<p>No games found.</p>');
+}
+
+// ======================================================================= reddit
+function postImage(p) {
+  const url = p.url_overridden_by_dest || p.url || '';
+  if (/\.(jpe?g|png|gif|webp)(\?|$)/i.test(url)) return url;
+  if (p.is_gallery && p.media_metadata) {
+    const first = p.media_metadata[Object.keys(p.media_metadata)[0]];
+    if (first && first.s && first.s.u) return unescapeHtml(first.s.u);
+  }
+  const imgs = (p.preview || {}).images || [];
+  if (imgs.length && !p.is_video) return unescapeHtml(imgs[0].source.url);
+  return null;
+}
+
+function redditSub(cfg) {
+  const want = cfg.posts || 5, ncom = cfg.comments || 0;
+  const data = fetchJson('https://www.reddit.com/r/' + cfg.sub + '/top.json?t=day&limit=' + (want * 3) + '&raw_json=1');
+  let n = 0, out = '';
+  const kids = data.data.children;
+  for (let i = 0; i < kids.length && n < want; i++) {
+    const p = kids[i].data;
+    if (p.stickied || p.is_video || p.over_18) continue;
+    const url = p.url_overridden_by_dest || '';
+    if (/(youtube\.com|youtu\.be|streamable|v\.redd\.it|tiktok|clips?\.|streamja|gfycat)/i.test(url)) continue;
+    n++;
+    out += '<p style="margin:16px 0 4px;font-size:16px"><b>' + n + '. ' + esc(p.title) + '</b> ' +
+        '<span style="color:#666;font-size:13px">▲' + (p.score || 0).toLocaleString() + ' · ' +
+        (p.num_comments || 0).toLocaleString() + ' comments</span></p>';
+    const img = postImage(p);
+    if (img) out += '<img src="' + esc(img) + '" alt="" style="max-width:100%;height:auto;border:1px solid #ccc">';
+    const text = (p.selftext || '').trim();
+    if (text) out += '<p style="margin:4px 0;white-space:pre-wrap">' + esc(shorten(text, 700)) + '</p>';
+    if (ncom) {
+      try {
+        const thread = fetchJson('https://www.reddit.com/comments/' + p.id + '.json?limit=' + (ncom + 2) + '&depth=1&sort=top&raw_json=1');
+        thread[1].data.children
+            .filter(function (c) { return c.kind === 't1' && !c.data.stickied; })
+            .slice(0, ncom)
+            .forEach(function (c) {
+              out += '<p style="margin:4px 0 4px 14px;padding-left:8px;border-left:3px solid #ddd;font-size:14px">' +
+                  esc(shorten(c.data.body || '', 400)) + ' <span style="color:#888">— ' + esc(c.data.author) + '</span></p>';
+            });
+      } catch (e) { PROBLEMS.push('r/' + cfg.sub + ' comments: ' + e.message); }
+    }
+  }
+  const note = cfg.note ? '<p style="color:#666;font-size:13px;margin:0">' + esc(cfg.note) + '</p>' : '';
+  return section('r/' + cfg.sub + ": today's top " + n, note + out);
+}
+
+// ======================================================================= feeds
+function parseFeed(url) {
+  const doc = XmlService.parse(fetchText(url));
+  const channel = doc.getRootElement().getChild('channel');
+  const contentNs = XmlService.getNamespace('content', 'http://purl.org/rss/1.0/modules/content/');
+  const dcNs = XmlService.getNamespace('dc', 'http://purl.org/dc/elements/1.1/');
+  return channel.getChildren('item').map(function (it) {
+    const pub = it.getChildText('pubDate');
+    const enc = it.getChild('encoded', contentNs);
+    const by = it.getChild('creator', dcNs);
+    return {
+      title: it.getChildText('title') || '',
+      summary: it.getChildText('description') || '',
+      content: enc ? enc.getText() : '',
+      author: by ? by.getText() : '',
+      when: pub ? new Date(pub) : null,
+    };
+  });
+}
+
+function headlines(cfg) {
+  const items = parseFeed(cfg.feed).slice(0, cfg.count || 5);
+  return section(cfg.name, items.map(function (i) {
+    return '<p style="margin:10px 0 2px"><b>' + esc(i.title) + '</b></p>' +
+        '<p style="margin:0 0 6px;color:#333">' + esc(stripTags(i.summary)) + '</p>';
+  }).join(''));
+}
+
+function newsletter(cfg) {
+  const cutoff = new Date(Date.now() - CONFIG.newsletterLookbackHours * 3600 * 1000);
+  const fresh = parseFeed(cfg.feed).filter(function (i) { return i.when && !isNaN(i.when) && i.when >= cutoff; });
+  if (!fresh.length) return section(cfg.name, '<p style="color:#666">Nothing new today.</p>');
+  return section(cfg.name, fresh.map(function (i) {
+    const by = i.author ? '<span style="color:#666">by ' + esc(i.author) + '</span>' : '';
+    const body = i.content ? cleanHtml(i.content) : '<p>' + esc(stripTags(i.summary)) + '</p>';
+    return '<h3 style="font-family:Georgia,serif;margin:14px 0 4px">' + esc(i.title) + '</h3>' +
+        '<p style="margin:0 0 8px">' + by + '</p><div style="font-size:16px;line-height:1.5">' + body + '</div>';
+  }).join('<hr>'));
+}
+
+// ======================================================================= challenge
+const CHALLENGES = [
+  "Cook something you've never made before.", "Call someone you haven't talked to in a month.",
+  "Go for a walk with no phone. Notice three things you've never noticed.", 'Read 20 pages of a real book.',
+  "Fix one small thing in the house you've been ignoring.", 'Write a letter (on paper) to someone.',
+  'Do 50 pushups, spread through the day.', 'Learn one card trick or one chord.',
+  "Go somewhere in Whitehorse you've never been, even just a different trail.",
+  'Make breakfast for someone else.', "Sit outside for 10 minutes. That's it.",
+  'Clean out one drawer.', 'Play a board game or cards tonight.', 'Sharpen the knives. Then use them.',
+  'Plan a weekend trip with no screens involved.', 'Write down three things that went well yesterday.',
+  'Go to bed 30 minutes early with a book.', 'Teach someone something you know.',
+  'Skate, ski, or snowshoe for an hour (season permitting).', "Bake bread. It takes all day; that's the point.",
+  'Visit the library and take out one thing at random.', 'Fix or build something with your hands.',
+  'Have a meal with no screens anywhere in the room.', 'Do a crossword or sudoku on paper.',
+  'Get to know one neighbour a little better.', 'Go to a local game, show, or event in person.',
+  'Stretch for 15 minutes.', "Look at the stars tonight (or the northern lights, if you're lucky).",
+];
+
+function challenge() {
+  const key = fmt(new Date(), 'yyyyMMdd');
+  let h = 0;
+  for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) % 100003;
+  return section("Today's offline challenge", '<p style="font-size:17px">' + esc(CHALLENGES[h % CHALLENGES.length]) + '</p>');
+}
+
+// ======================================================================= assemble
+function buildPaper() {
+  PROBLEMS.length = 0;
+  const parts = [safe('Weather', weather), safe('Oilers', nhl)];
+  CONFIG.reddit.forEach(function (r) { parts.push(safe('r/' + r.sub, function () { return redditSub(r); })); });
+  CONFIG.headlines.forEach(function (h) { parts.push(safe(h.name, function () { return headlines(h); })); });
+  CONFIG.newsletters.forEach(function (n) { parts.push(safe(n.name, function () { return newsletter(n); })); });
+  parts.push(challenge());
+  let footer = '<p style="text-align:center;font-family:Georgia,serif;font-size:20px;margin:36px 0 8px">' +
+      "<b>That's everything.</b></p><p style=\"text-align:center;margin:0 0 20px\">Go outside.</p>";
+  if (PROBLEMS.length) footer += '<p style="color:#999;font-size:12px">Couldn\'t load today: ' + esc(PROBLEMS.join('; ')) + '</p>';
+  return '<!DOCTYPE html><html><head><meta charset="utf-8">' +
+      '<meta name="viewport" content="width=device-width,initial-scale=1"></head>' +
+      '<body style="margin:0;background:#f4f1ea"><div style="max-width:640px;margin:0 auto;padding:14px;' +
+      'background:#fffdf8;color:#111;font-family:Georgia,\'Times New Roman\',serif;font-size:15px;line-height:1.4">' +
+      '<h1 style="text-align:center;font-size:30px;margin:6px 0 0;letter-spacing:1px">' + esc(CONFIG.title) + '</h1>' +
+      '<p style="text-align:center;margin:2px 0 6px;border-top:1px solid #111;border-bottom:3px double #111;' +
+      'padding:3px 0;font-size:13px">' + esc(fmt(new Date(), 'EEEE, MMMM d, yyyy')) + ' · One edition. No refills.</p>' +
+      parts.filter(function (p) { return p; }).join('') + footer + '</div></body></html>';
+}
+
+function toText(page) {
+  return unescapeHtml(page
+      .replace(/<(style|script)\b[\s\S]*?<\/\1>/gi, '')
+      .replace(/<br\s*\/?>|<\/p>|<\/h[1-3]>|<hr>/gi, '\n')
+      .replace(/<img [^>]*>/gi, '[image]\n')
+      .replace(/<[^>]+>/g, ''))
+      .replace(/\n{3,}/g, '\n\n').trim();
+}
