@@ -95,7 +95,7 @@ vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(__dirname + '/Code.gs', 'utf8'), ctx);
 vm.runInContext('previewPaper()', ctx);
 const ed1 = vm.runInContext('toText(buildPaper())', ctx);
-const nl = ed1.split('Newsletters')[1] || '';
+const nl = (ed1.split('Newsletters')[1] || '').split(/\nReddit\n/)[0];  // just the Newsletters section
 for (const want of ['A test column', 'First paragraph of the issue', 'A quote', '[image]']) {
   if (!nl.includes(want)) { console.error('Newsletter email missing: ' + want); process.exit(1); }
 }
