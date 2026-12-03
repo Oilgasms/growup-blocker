@@ -27,7 +27,7 @@ echo "Using $BT"
 rm -rf build && mkdir -p build/compiled build/classes build/dex
 "$BT/aapt2" compile --dir res -o build/compiled
 "$BT/aapt2" link -o build/base.apk -I "$JAR" --manifest AndroidManifest.xml build/compiled/*.flat
-javac -source 8 -target 8 -bootclasspath "$JAR" -cp "$JAR" -d build/classes \
+javac --release 8 -cp "$JAR" -d build/classes \
   -Xlint:-options src/com/growup/blocker/*.java
 "$BT/d8" --release --min-api 26 --lib "$JAR" --output build/dex $(find build/classes -name '*.class')
 cp build/base.apk build/unsigned.apk
