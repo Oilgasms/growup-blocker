@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Grow Up</string>
+    <string name="service_name">Grow Up blocker</string>
+    <string name="service_description">Watches Messenger and Facebook only. Kicks you out of Reels and Facebook with a popup. Has no internet access and stores nothing except its own settings.</string>
+</resources>
