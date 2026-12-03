@@ -15,6 +15,8 @@ final class Prefs {
     static final String KEY_REEL_WORDS = "reel_words";
     static final String KEY_LABEL_WORDS = "label_words";
     static final String KEY_FB_WORDS = "fb_words";
+    static final String KEY_APPS = "apps";
+    static final String KEY_TEXT_WORDS = "text_words";
     static final String KEY_INSPECTOR = "inspector";
     static final String KEY_LOG = "log";
     static final String KEY_SCREEN = "screen";
@@ -25,6 +27,11 @@ final class Prefs {
     static final String DEFAULT_LABEL_WORDS = "reel by, like reel, share reel, more reels, reels tab";
     /** Matched against page text, but only inside Messenger's built-in browser. */
     static final String DEFAULT_FB_WORDS = "facebook.com, fb.watch, fb.com";
+
+    /** Apps whose screens get checked for Reels / Facebook (internal package names). */
+    static final String DEFAULT_APPS = "com.facebook.orca, com.facebook.mlite";
+    /** Short on-screen text that, if it appears exactly, means Reels. Empty until tuned. */
+    static final String DEFAULT_TEXT_WORDS = "";
 
     private Prefs() {}
 
@@ -55,15 +62,34 @@ final class Prefs {
         p.edit().putString(KEY_LOG, sb.toString()).apply();
     }
 
-    /** Inspector mode: remember what was on the most recent Messenger screen. */
-    static void logScreen(Context c, List<String> items) {
+    /**
+     * Inspector mode: remember the last 4 screens of the watched app. A new snapshot starts
+     * each time the screen changes; updates while you stay on a screen replace the newest one.
+     */
+    static void logScreen(Context c, List<String> items, boolean newScreen) {
         LinkedHashSet<String> unique = new LinkedHashSet<>(items);
         StringBuilder sb = new StringBuilder();
         int n = 0;
         for (String s : unique) {
-            if (n++ >= 50) break;
+            if (n++ >= 120) break;
             sb.append(s).append('\n');
         }
-        get(c).edit().putString(KEY_SCREEN, sb.toString()).apply();
+        String snap = sb.toString();
+        SharedPreferences p = get(c);
+        String[] old = p.getString(KEY_SCREEN, "").split(SEP);
+        StringBuilder out = new StringBuilder(snap);
+        int kept = 0;
+        boolean first = true;
+        for (String o : old) {
+            if (o.trim().isEmpty()) continue;
+            // Same screen as last time (just scrolling/updating): replace it instead of adding.
+            if (first && !newScreen) { first = false; continue; }
+            first = false;
+            if (++kept > 3) break;
+            out.append(SEP).append(o);
+        }
+        p.edit().putString(KEY_SCREEN, out.toString()).apply();
     }
+
+    static final String SEP = "\n=========\n";
 }

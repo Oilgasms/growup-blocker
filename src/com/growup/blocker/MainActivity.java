@@ -19,7 +19,7 @@ import android.widget.Toast;
 public class MainActivity extends Activity {
 
     private TextView status, log;
-    private EditText reelWords, labelWords, fbWords;
+    private EditText reelWords, labelWords, fbWords, apps, textWords;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -54,12 +54,18 @@ public class MainActivity extends Activity {
                 Prefs.get(this).edit().putBoolean(Prefs.KEY_INSPECTOR, on).apply());
         col.addView(inspector);
 
+        col.addView(text("Apps to watch (internal names, comma separated):", 12));
+        apps = edit(p.getString(Prefs.KEY_APPS, Prefs.DEFAULT_APPS));
+        col.addView(apps);
         col.addView(text("Words in screen/view names that mean Reels:", 12));
         reelWords = edit(p.getString(Prefs.KEY_REEL_WORDS, Prefs.DEFAULT_REEL_WORDS));
         col.addView(reelWords);
         col.addView(text("Words in button labels that mean Reels:", 12));
         labelWords = edit(p.getString(Prefs.KEY_LABEL_WORDS, Prefs.DEFAULT_LABEL_WORDS));
         col.addView(labelWords);
+        col.addView(text("Exact on-screen text that means Reels:", 12));
+        textWords = edit(p.getString(Prefs.KEY_TEXT_WORDS, Prefs.DEFAULT_TEXT_WORDS));
+        col.addView(textWords);
         col.addView(text("Web addresses that mean Facebook (Messenger's browser only):", 12));
         fbWords = edit(p.getString(Prefs.KEY_FB_WORDS, Prefs.DEFAULT_FB_WORDS));
         col.addView(fbWords);
@@ -69,6 +75,8 @@ public class MainActivity extends Activity {
                     .putString(Prefs.KEY_REEL_WORDS, reelWords.getText().toString())
                     .putString(Prefs.KEY_LABEL_WORDS, labelWords.getText().toString())
                     .putString(Prefs.KEY_FB_WORDS, fbWords.getText().toString())
+                    .putString(Prefs.KEY_APPS, apps.getText().toString())
+                    .putString(Prefs.KEY_TEXT_WORDS, textWords.getText().toString())
                     .apply();
             toast("Saved");
         }));
@@ -76,6 +84,8 @@ public class MainActivity extends Activity {
             reelWords.setText(Prefs.DEFAULT_REEL_WORDS);
             labelWords.setText(Prefs.DEFAULT_LABEL_WORDS);
             fbWords.setText(Prefs.DEFAULT_FB_WORDS);
+            apps.setText(Prefs.DEFAULT_APPS);
+            textWords.setText(Prefs.DEFAULT_TEXT_WORDS);
             toast("Reset (press Save to keep)");
         }));
 
@@ -107,7 +117,7 @@ public class MainActivity extends Activity {
         SharedPreferences p = Prefs.get(this);
         String screen = p.getString(Prefs.KEY_SCREEN, "");
         log.setText("-- Log --\n" + p.getString(Prefs.KEY_LOG, "")
-                + (screen.isEmpty() ? "" : "\n-- Last Messenger screen (inspector) --\n" + screen));
+                + (screen.isEmpty() ? "" : "\n-- Last Messenger screens, newest first (inspector) --\n" + screen));
     }
 
     private TextView text(String s, int sp) {

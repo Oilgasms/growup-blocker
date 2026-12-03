@@ -38,6 +38,9 @@ public class BlockerService extends AccessibilityService {
     private long lastScanAt;
     private long popupClosedAt;
     private String currentWindowClass = "";
+    private String lastLoggedScreen = "";
+    private String watchedPkg = MESSENGER;
+    private boolean newScreen = true;
     private final Runnable autoHide = this::hidePopup;
 
     // Screens in Messenger whose class name contains one of these count as an in-app browser.
@@ -66,6 +69,15 @@ public class BlockerService extends AccessibilityService {
     public void onAccessibilityEvent(AccessibilityEvent event) {
         if (event == null || event.getPackageName() == null) return;
         String pkg = event.getPackageName().toString();
+        boolean stateChange = event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED;
+
+        if (stateChange && Prefs.inspector(this) && !pkg.equals(getPackageName())) {
+            String line = "app: " + pkg + " | " + event.getClassName();
+            if (!line.equals(lastLoggedScreen)) {
+                lastLoggedScreen = line;
+                Prefs.log(this, line);
+            }
+        }
 
         // The Facebook app itself: never allowed.
         for (String fb : FACEBOOK_APPS) {
@@ -74,12 +86,12 @@ public class BlockerService extends AccessibilityService {
                 return;
             }
         }
-        if (!MESSENGER.equals(pkg)) return;
+        List<String> apps = Prefs.words(Prefs.get(this), Prefs.KEY_APPS, Prefs.DEFAULT_APPS);
+        if (!apps.contains(pkg)) return;
+        watchedPkg = pkg;
 
-        if (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
-                && event.getClassName() != null) {
+        if (stateChange && event.getClassName() != null) {
             currentWindowClass = event.getClassName().toString();
-            if (Prefs.inspector(this)) Prefs.log(this, "screen: " + currentWindowClass);
         }
 
         // Don't scan the screen more than ~3 times a second; it keeps the phone fast.
@@ -88,6 +100,7 @@ public class BlockerService extends AccessibilityService {
                 && now - lastScanAt < 350) return;
         lastScanAt = now;
 
+        newScreen |= stateChange;
         String reason = check();
         if (reason != null) trigger(reason);
     }
@@ -105,17 +118,36 @@ public class BlockerService extends AccessibilityService {
 
         boolean inBrowser = firstMatch(cls, java.util.Arrays.asList(BROWSER_CLASS_HINTS)) != null;
 
-        AccessibilityNodeInfo root = getRootInActiveWindow();
-        if (root == null) return null;
-        if (root.getPackageName() == null || !MESSENGER.equals(root.getPackageName().toString())) {
-            return null;
+        List<String> textWords = Prefs.words(p, Prefs.KEY_TEXT_WORDS, Prefs.DEFAULT_TEXT_WORDS);
+
+        // Look at every window on screen that belongs to the watched app
+        // (Reels or the browser can sit in a separate window from the chats).
+        ArrayDeque<AccessibilityNodeInfo> queue = new ArrayDeque<>();
+        try {
+            for (android.view.accessibility.AccessibilityWindowInfo w : getWindows()) {
+                AccessibilityNodeInfo r = w.getRoot();
+                if (r != null && r.getPackageName() != null
+                        && watchedPkg.equals(r.getPackageName().toString())) {
+                    queue.add(r);
+                    String t = lower(w.getTitle());
+                    if (firstMatch(t, reelWords) != null) return "Reels window (" + t + ")";
+                    if (firstMatch(t, java.util.Arrays.asList(BROWSER_CLASS_HINTS)) != null) inBrowser = true;
+                }
+            }
+        } catch (RuntimeException ignored) {
+        }
+        if (queue.isEmpty()) {
+            AccessibilityNodeInfo root = getRootInActiveWindow();
+            if (root == null || root.getPackageName() == null
+                    || !watchedPkg.equals(root.getPackageName().toString())) {
+                return null;
+            }
+            queue.add(root);
         }
 
         boolean inspect = Prefs.inspector(this);
         ArrayList<String> seen = inspect ? new ArrayList<>() : null;
 
-        ArrayDeque<AccessibilityNodeInfo> queue = new ArrayDeque<>();
-        queue.add(root);
         int count = 0;
         String result = null;
         while (!queue.isEmpty() && count < MAX_NODES && result == null) {
@@ -130,11 +162,16 @@ public class BlockerService extends AccessibilityService {
             if (inspect) {
                 if (!id.isEmpty()) seen.add("id: " + id);
                 if (!desc.isEmpty() && desc.length() < 60) seen.add("label: " + desc);
+                String tx = lower(n.getText());
+                if (!tx.isEmpty() && tx.length() <= 30) seen.add("text: " + tx);
+                if (!cname.startsWith("android.")) seen.add("view: " + cname);
             }
+            String shortText = lower(n.getText()).trim();
 
             if ((hit = firstMatch(id, reelWords)) != null) result = "Reels view id (" + hit + ")";
             else if ((hit = firstMatch(cname, reelWords)) != null) result = "Reels view (" + hit + ")";
             else if ((hit = firstMatch(desc, labelWords)) != null) result = "Reels label (" + hit + ")";
+            else if (!shortText.isEmpty() && textWords.contains(shortText)) result = "Reels text (" + shortText + ")";
             else if (inBrowser) {
                 // Only inside Messenger's built-in browser do we read page text/URLs,
                 // so a facebook.com link sent in a chat won't set it off.
@@ -151,7 +188,11 @@ public class BlockerService extends AccessibilityService {
             }
         }
 
-        if (inspect && seen != null && !seen.isEmpty()) Prefs.logScreen(this, seen);
+        if (inspect && seen != null && !seen.isEmpty()) {
+            seen.add(0, "screen: " + currentWindowClass);
+            Prefs.logScreen(this, seen, newScreen);
+            newScreen = false;
+        }
         return result;
     }
 
