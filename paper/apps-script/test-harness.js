@@ -66,6 +66,11 @@ vm.runInContext('commitSeen(); PROBLEMS.length = 0', ctx);
 const second = vm.runInContext('toText(buildPaper())', ctx);
 if (!/Nothing new since the last paper/.test(second)) { console.error('Newsletter post repeated in the next paper'); process.exit(1); }
 console.log('Newsletter de-duplication: OK');
+const first = vm.runInContext('toText(buildPaper())', ctx);  // rebuilt only to read the Yukon section of edition 1
+if (/Regional News|Okanagan|Alberta teen/.test(second.split('Yukon News')[1].split('The New York Times')[0])) {
+  console.error('Regional stories leaked into Yukon News'); process.exit(1);
+}
+console.log('Yukon News filter: OK');
 const problems = vm.runInContext('PROBLEMS', ctx);
 const unexpected = problems.filter((p) => !/^r\//.test(p)); // Reddit may block CI servers; everything else must work
 if (unexpected.length) { console.error('UNEXPECTED PROBLEMS:', unexpected); process.exit(1); }

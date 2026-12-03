@@ -38,7 +38,9 @@ const CONFIG = {
 
   // Each becomes a section of clickable headlines with a one-line summary.
   headlines: [
-    { name: 'Yukon News', feed: 'https://www.yukon-news.com/feed/', count: 5 },
+    // Yukon News also carries other B.C./Alberta papers' stories, tagged "Regional News": skip those.
+    // onlyNew: a story is shown once, so slow news days don't repeat yesterday's headlines.
+    { name: 'Yukon News', feed: 'https://www.yukon-news.com/feed/', count: 5, skipCategories: ['Regional News'], onlyNew: true },
     { name: 'The New York Times', feed: 'https://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml', count: 5 },
     { name: 'NYT Opinion', feed: 'https://rss.nytimes.com/services/xml/rss/nyt/Opinion.xml', count: 4 },
   ],
@@ -85,6 +87,7 @@ function previewPaper() {
 // ======================================================================= helpers
 const UA = 'MorningPaper/1.0 (personal daily digest)';
 const PROBLEMS = [];
+const PENDING_SEEN = {};  // feed -> ids to remember once the paper is sent
 
 function TZ() { return Session.getScriptTimeZone(); }
 function fmt(d, pattern) { return Utilities.formatDate(d, TZ(), pattern); }
@@ -298,31 +301,28 @@ function parseFeed(url) {
       summary: it.getChildText('description') || '',
       content: enc ? enc.getText() : '',
       author: by ? by.getText() : '',
+      categories: it.getChildren('category').map(function (c) { return c.getText().trim(); }),
       when: pub ? new Date(pub) : null,
     };
   });
 }
 
 function headlines(cfg) {
-  const items = parseFeed(cfg.feed).slice(0, cfg.count || 5);
+  const skip = cfg.skipCategories || [];
+  let items = parseFeed(cfg.feed).filter(function (i) {
+    return !i.categories.some(function (c) { return skip.indexOf(c) >= 0; });
+  });
+  if (cfg.onlyNew) {
+    const seen = seenList(cfg.feed) || [];
+    PENDING_SEEN[cfg.feed] = items.map(function (i) { return i.id; }).concat(seen).slice(0, 60);
+    items = items.filter(function (i) { return seen.indexOf(i.id) < 0; });
+  }
+  items = items.slice(0, cfg.count || 5);
+  if (!items.length) return section(cfg.name, '<p style="color:#666">Nothing new since the last paper.</p>');
   return section(cfg.name, items.map(function (i) {
     return '<p style="margin:10px 0 2px"><b>' + link(i.link, i.title) + '</b></p>' +
         '<p style="margin:0 0 6px;color:#333">' + esc(stripTags(i.summary)) + '</p>';
   }).join(''));
-}
-
-const PENDING_SEEN = {};
-
-/** Posts already sent are remembered (by feed) so each one appears exactly once. */
-function seenList(feed) {
-  const raw = PropertiesService.getScriptProperties().getProperty('seen:' + feed);
-  return raw ? JSON.parse(raw) : null;
-}
-function commitSeen() {
-  const props = PropertiesService.getScriptProperties();
-  Object.keys(PENDING_SEEN).forEach(function (feed) {
-    props.setProperty('seen:' + feed, JSON.stringify(PENDING_SEEN[feed].slice(0, 60)));
-  });
 }
 
 function newsletter(cfg) {
