@@ -31,10 +31,9 @@ const CONFIG = {
 
   nhlTeam: 'EDM',
 
-  reddit: [
-    { sub: 'hockey', posts: 6, comments: 3, note: 'Videos and highlight clips are left out on purpose.' },
-    { sub: 'PoliticalCompassMemes', posts: 6, comments: 0 },
-  ],
+  // Reddit blocks Google's servers, so Reddit comes in through its Daily Digest email instead
+  // (see redditDigest below). These direct sections only work if you add Reddit API keys.
+  reddit: [],
 
   // Each becomes a section of clickable headlines with a one-line summary.
   headlines: [
@@ -54,9 +53,19 @@ const CONFIG = {
   // Gmail goes into the paper, then gets the label "Morning Paper" (and is archived, if archive
   // is true) so it's only included once and your inbox stays quiet. Find them under that label.
   emailNewsletters: {
+    title: 'Newsletters',
     search: 'from:substack.com OR from:readtheline.ca',
     archive: true,
     maxPerPaper: 5,
+  },
+
+  // Reddit's Daily Digest email: same treatment, with its pictures shown full-width.
+  redditDigest: {
+    title: 'Reddit',
+    search: 'from:redditmail.com',
+    archive: true,
+    maxPerPaper: 2,
+    bigImages: true,
   },
 
   // Newsletters by web feed (only works for sites that don't block Google's servers;
@@ -377,18 +386,17 @@ function newsletter(cfg) {
 // ======================================================================= newsletters from Gmail
 const PAPER_LABEL = 'Morning Paper';
 
-function emailNewsletters() {
-  const cfg = CONFIG.emailNewsletters;
+function emailSection(cfg) {
   const query = '(' + cfg.search + ') newer_than:7d -label:' + PAPER_LABEL.toLowerCase().replace(/ /g, '-');
   const threads = GmailApp.search(query, 0, cfg.maxPerPaper || 5);
-  if (!threads.length) return section('Newsletters', '<p style="color:#666">No new newsletter emails.</p>');
+  if (!threads.length) return section(cfg.title, '<p style="color:#666">Nothing new today.</p>');
   // Oldest first, so a series reads in order.
   threads.reverse();
-  return section('Newsletters', threads.map(function (t) {
-    PENDING_THREADS.push(t);
+  return section(cfg.title, threads.map(function (t) {
+    PENDING_THREADS.push({ thread: t, archive: cfg.archive });
     const msgs = t.getMessages(), m = msgs[msgs.length - 1];
     const from = m.getFrom().replace(/\s*<[^>]*>\s*$/, '').replace(/"/g, '');
-    let body = simplifyEmailHtml(m.getBody());
+    let body = simplifyEmailHtml(m.getBody(), cfg.bigImages);
     const LIMIT = 30000;  // Gmail cuts off emails over ~100 KB, so keep each issue to a sensible size
     if (body.length > LIMIT) {
       body = body.slice(0, LIMIT).replace(/<[^>]*$/, '') +
@@ -404,10 +412,10 @@ function emailNewsletters() {
 function fileNewsletterEmails() {
   if (!PENDING_THREADS.length) return;
   const label = GmailApp.getUserLabelByName(PAPER_LABEL) || GmailApp.createLabel(PAPER_LABEL);
-  PENDING_THREADS.forEach(function (t) {
-    t.addLabel(label);
-    t.markRead();
-    if (CONFIG.emailNewsletters.archive) t.moveToArchive();
+  PENDING_THREADS.forEach(function (p) {
+    p.thread.addLabel(label);
+    p.thread.markRead();
+    if (p.archive) p.thread.moveToArchive();
   });
 }
 
@@ -415,7 +423,7 @@ function fileNewsletterEmails() {
  * Newsletter emails are huge nests of layout tables. Keep just the reading parts
  * (paragraphs, headings, quotes, lists, links, real images) so they fit a small screen.
  */
-function simplifyEmailHtml(raw) {
+function simplifyEmailHtml(raw, bigImages) {
   let h = String(raw || '')
       .replace(/<(head|style|script|title|noscript)\b[\s\S]*?<\/\1>/gi, '')
       .replace(/<!--[\s\S]*?-->/g, '');
@@ -438,8 +446,13 @@ function simplifyEmailHtml(raw) {
     }
     if (name === 'img') {
       const w = parseInt(attr('width'), 10), ht = parseInt(attr('height'), 10), src = attr('src');
-      if (!/^https?:/i.test(src) || (w && w < 60) || (ht && ht < 60)) return '';  // icons, tracking pixels
-      return '<img src="' + src + '" alt="" style="max-width:100%;height:auto">';
+      const min = bigImages ? 40 : 60;
+      if (!/^https?:/i.test(src) || (w && w < min) || (ht && ht < min)) return '';  // icons, tracking pixels
+      if (/\/(static|icons?|avatars?|award|snoo)/i.test(src)) return '';            // site chrome, not content
+      const video = /(v\.redd\.it|video|\.mp4|play)/i.test(src + ' ' + attr('alt'));
+      const style = bigImages ? 'width:100%;max-width:100%;height:auto' : 'max-width:100%;height:auto';
+      return (video ? '<span style="font-size:13px;color:#666">▶ video (still frame)</span><br>' : '') +
+          '<img src="' + src + '" alt="" style="' + style + '">';
     }
     if (name === 'h1' || name === 'h2') return '<h4 style="font-family:Georgia,serif;margin:14px 0 4px">';
     return '<' + name + '>';
@@ -457,7 +470,8 @@ function buildPaper() {
   const parts = [safe('Weather', weather), safe('Oilers', nhl)];
   CONFIG.reddit.forEach(function (r) { parts.push(safe('r/' + r.sub, function () { return redditSub(r); })); });
   CONFIG.headlines.forEach(function (h) { parts.push(safe(h.name, function () { return headlines(h); })); });
-  if (CONFIG.emailNewsletters) parts.push(safe('Newsletters', emailNewsletters));
+  if (CONFIG.redditDigest) parts.push(safe('Reddit digest', function () { return emailSection(CONFIG.redditDigest); }));
+  if (CONFIG.emailNewsletters) parts.push(safe('Newsletters', function () { return emailSection(CONFIG.emailNewsletters); }));
   CONFIG.newsletters.forEach(function (n) { parts.push(safe(n.name, function () { return newsletter(n); })); });
   let footer = '<p style="text-align:center;font-family:Georgia,serif;font-size:20px;margin:36px 0 8px">' +
       "<b>That's everything.</b></p>";

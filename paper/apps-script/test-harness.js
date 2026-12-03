@@ -18,6 +18,17 @@ const SAMPLE_EMAIL = `<html><head><style>.x{}</style><title>t</title></head><bod
 ${'<p>Filler paragraph so the footer sits near the end.</p>'.repeat(30)}
 <p>You can <a href="https://substack.com/unsub">unsubscribe</a> any time.</p><p>© 2026 The Line</p>
 </td></tr></table></body></html>`;
+const REDDIT_EMAIL = `<html><body><table><tr><td>
+<img src="https://www.redditstatic.com/emaildigest/logo.png" width="120" height="40">
+<p><a href="https://click.redditmail.com/x">r/hockey</a></p><p><a href="https://click.redditmail.com/y">Oilers win in a shootout</a></p>
+<img src="https://preview.redd.it/abc.jpg?width=140&s=123" width="140" height="140">
+<p><a href="https://click.redditmail.com/z">Look at this save</a></p>
+<img src="https://external-preview.redd.it/v.redd.it-thumb.jpg?s=9" alt="video thumbnail" width="140" height="140">
+${'<p>more</p>'.repeat(20)}<p><a href="https://reddit.com/unsub">Unsubscribe</a></p></td></tr></table></body></html>`;
+function fakeRedditThread() {
+  const msg = { getFrom: () => 'Reddit <noreply@redditmail.com>', getSubject: () => '"Oilers win in a shootout"', getBody: () => REDDIT_EMAIL };
+  return { getMessages: () => [msg], addLabel: () => {}, markRead: () => {}, moveToArchive: () => {} };
+}
 function fakeThread() {
   const msg = { getFrom: () => '"The Line" <readtheline@substack.com>', getSubject: () => 'A test column', getBody: () => SAMPLE_EMAIL };
   return { getMessages: () => [msg], addLabel: () => FILED.push('label'), markRead: () => {}, moveToArchive: () => FILED.push('archive') };
@@ -68,7 +79,8 @@ const ctx = {
     },
   },
   GmailApp: {
-    search: (q) => (/-label:morning-paper/.test(q) && !FILED.length ? [fakeThread()] : []),
+    search: (q) => (/-label:morning-paper/.test(q) && !FILED.length
+        ? (/substack/.test(q) ? [fakeThread()] : /redditmail/.test(q) ? [fakeRedditThread()] : []) : []),
     getUserLabelByName: () => null, createLabel: (n) => ({ name: n }),
   },
   XmlService: {
@@ -87,11 +99,16 @@ for (const want of ['A test column', 'First paragraph of the issue', 'A quote', 
 if (/unsubscribe|© 2026/i.test(nl)) { console.error('Newsletter footer not removed'); process.exit(1); }
 if ((nl.match(/\[image\]/g) || []).length !== 1) { console.error('Icons/pixels not removed'); process.exit(1); }
 console.log('Newsletter from Gmail: OK');
+const rd = vm.runInContext('simplifyEmailHtml(' + JSON.stringify(REDDIT_EMAIL) + ', true)', ctx);
+if (!/preview\.redd\.it\/abc\.jpg[^>]*width:100%/.test(rd)) { console.error('Reddit picture not shown full width: ' + rd); process.exit(1); }
+if (!/▶ video/.test(rd)) { console.error('Video not marked'); process.exit(1); }
+if (/redditstatic/.test(rd)) { console.error('Reddit logo not removed'); process.exit(1); }
+console.log('Reddit digest images: OK');
 // Second edition after "sending": nothing may repeat.
 vm.runInContext('commitSeen(); fileNewsletterEmails(); PROBLEMS.length = 0', ctx);
 if (FILED.join() !== 'label,archive') { console.error('Email not filed: ' + FILED); process.exit(1); }
 const second = vm.runInContext('toText(buildPaper())', ctx);
-if (!/No new newsletter emails/.test(second)) { console.error('Newsletter post repeated in the next paper'); process.exit(1); }
+if (!/Newsletters\s*\n\s*Nothing new today/.test(second)) { console.error('Newsletter post repeated in the next paper'); process.exit(1); }
 console.log('Newsletter de-duplication: OK');
 const first = vm.runInContext('toText(buildPaper())', ctx);  // rebuilt only to read the Yukon section of edition 1
 if (/Regional News|Okanagan|Alberta teen/.test(first.split('Yukon News')[1].split('CBC North')[0])) {
