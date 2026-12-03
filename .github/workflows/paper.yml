@@ -1,8 +1,10 @@
 name: Morning Paper
 
 on:
-  schedule:
-    - cron: '43 14 * * *'   # 7:43am Whitehorse (UTC-7 all year); GitHub often starts late, so it lands ~8:00
+  # Daily sending now happens in Google Apps Script (paper/apps-script/Code.gs).
+  # To send from GitHub instead, add the secrets and put this back:
+  # schedule:
+  #   - cron: '43 14 * * *'   # 7:43am Whitehorse (UTC-7 all year); GitHub often starts late, so it lands ~8:00
   push:
     paths: ['paper/**', '.github/workflows/paper.yml']   # test runs: build it, don't email it
   workflow_dispatch:
