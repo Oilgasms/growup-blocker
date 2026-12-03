@@ -7,7 +7,9 @@ new newsletter posts, builds one email, sends it, and stops. No "load more".
 
 Uses only Python's standard library. Settings live in config.json next to this file.
 Secrets come from environment variables (GitHub Actions secrets):
-  SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, MAIL_TO   - for sending the email
+  MAIL_TO                                                - where the paper goes
+  RESEND_API_KEY                                         - send through Resend (no 2-step login needed), or:
+  SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS             - send through any email account
   REDDIT_CLIENT_ID, REDDIT_CLIENT_SECRET                 - optional, only if Reddit blocks GitHub
 Run with --dry-run to write paper.html without sending anything.
 """
@@ -79,6 +81,7 @@ def clean_html(raw):
     raw = re.sub(r"(?is)<(script|style|iframe|svg|form|button|video|audio|noscript)\b.*?</\1>", "", raw)
     raw = re.sub(r"(?is)<(script|iframe|input|button|source)\b[^>]*>", "", raw)
     raw = re.sub(r'(?i)\son\w+="[^"]*"', "", raw)
+    raw = re.sub(r"(?is)<a[^>]*>\s*(<span[^>]*>)?\s*Read more\s*(</span>)?\s*</a>", "", raw)
     raw = re.sub(r"(?i)<img ", '<img style="max-width:100%;height:auto" ', raw)
     return raw
 
@@ -369,15 +372,31 @@ def to_text(page):
 
 
 def send(page):
+    subject = f'{CONFIG["title"]}: {NOW:%a %b %-d}'
+    to = os.environ["MAIL_TO"]
+    if os.environ.get("RESEND_API_KEY"):
+        # Resend's free tier: without your own domain it sends from onboarding@resend.dev,
+        # and only to the address you signed up with. That's all this paper needs.
+        body = json.dumps({"from": f'{CONFIG["title"]} <onboarding@resend.dev>', "to": [to],
+                           "subject": subject, "html": page, "text": to_text(page)}).encode()
+        res = fetch("https://api.resend.com/emails", data=body, headers={
+            "Authorization": f'Bearer {os.environ["RESEND_API_KEY"]}', "Content-Type": "application/json"})
+        print("Sent via Resend:", res.decode()[:200])
+        return
     msg = MIMEMultipart("alternative")
-    msg["Subject"] = f'{CONFIG["title"]}: {NOW:%a %b %-d}'
+    msg["Subject"] = subject
     msg["From"] = os.environ["SMTP_USER"]
-    msg["To"] = os.environ["MAIL_TO"]
+    msg["To"] = to
     msg.attach(MIMEText(to_text(page), "plain", "utf-8"))
     msg.attach(MIMEText(page, "html", "utf-8"))
-    host = os.environ.get("SMTP_HOST", "smtp.gmail.com")
-    port = int(os.environ.get("SMTP_PORT", "465"))
-    with smtplib.SMTP_SSL(host, port, timeout=60) as s:
+    host = os.environ.get("SMTP_HOST") or "smtp.gmail.com"
+    port = int(os.environ.get("SMTP_PORT") or "465")
+    if port == 465:
+        s = smtplib.SMTP_SSL(host, port, timeout=60)
+    else:
+        s = smtplib.SMTP(host, port, timeout=60)
+        s.starttls()
+    with s:
         s.login(os.environ["SMTP_USER"], os.environ["SMTP_PASS"])
         s.send_message(msg)
     print("Sent.")
@@ -388,7 +407,8 @@ if __name__ == "__main__":
     out = os.path.join(os.getcwd(), "paper.html")
     open(out, "w", encoding="utf-8").write(page)
     print(f"Wrote {out} ({len(page):,} bytes). Problems: {problems or 'none'}")
-    if "--dry-run" in sys.argv or not os.environ.get("SMTP_PASS"):
+    can_send = os.environ.get("MAIL_TO") and (os.environ.get("RESEND_API_KEY") or os.environ.get("SMTP_PASS"))
+    if "--dry-run" in sys.argv or not can_send:
         print("Dry run: not sending. Text version:\n" + "-" * 60)
         print(to_text(page)[:6000])
     else:
