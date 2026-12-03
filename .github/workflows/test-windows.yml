@@ -31,9 +31,11 @@ jobs:
       - name: Reddit is blocked
         run: |
           function Check-Blocked {
-            $ip = [System.Net.Dns]::GetHostAddresses('www.reddit.com') | Select-Object -First 1
-            "www.reddit.com resolves to $ip"
-            if ($ip.ToString() -notin @('0.0.0.0', '::')) { throw 'hosts block not working' }
+            # Windows answers a 0.0.0.0 hosts entry with "no data", or returns 0.0.0.0: both mean blocked.
+            $ip = $null
+            try { $ip = [System.Net.Dns]::GetHostAddresses('www.reddit.com') | Select-Object -First 1 } catch { "lookup refused: $($_.Exception.InnerException.Message)" }
+            "www.reddit.com resolves to: $ip"
+            if ($ip -and $ip.ToString() -notin @('0.0.0.0', '::')) { throw 'hosts block not working' }
             $v = (Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\URLBlocklist').'900'
             if ($v -ne 'reddit.com') { throw "Edge policy missing ($v)" }
             $f = (Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Mozilla\Firefox\WebsiteFilter\Block').'900'
