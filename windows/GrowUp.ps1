@@ -173,6 +173,10 @@ function Set-BrowserPolicies([bool]$on) {
             }
             # Browser's own encrypted DNS would skip the hosts file and the family filter.
             if (Set-Value $k 'DnsOverHttpsMode' 'off' 'String') { $changed = $true }
+            # No guest windows and no new browser profiles: nowhere unmanaged to hide.
+            # (They'd be blocked anyway; this just removes the temptation to try.)
+            if (Set-Value $k 'BrowserGuestModeEnabled' 0 'DWord') { $changed = $true }
+            if (Set-Value $k 'BrowserAddPersonEnabled' 0 'DWord') { $changed = $true }
             if ($BlockAdult) {
                 if (Set-Value $k 'ForceGoogleSafeSearch' 1 'DWord') { $changed = $true }
                 if ($k -like '*Edge') { if (Set-Value $k 'ForceBingSafeSearch' 2 'DWord') { $changed = $true } }
@@ -180,7 +184,8 @@ function Set-BrowserPolicies([bool]$on) {
                 Remove-Value $k 'ForceGoogleSafeSearch'; Remove-Value $k 'ForceBingSafeSearch'
             }
         } else {
-            foreach ($n in 'DnsOverHttpsMode', 'ForceGoogleSafeSearch', 'ForceBingSafeSearch') { Remove-Value $k $n }
+            foreach ($n in 'DnsOverHttpsMode', 'ForceGoogleSafeSearch', 'ForceBingSafeSearch',
+                           'BrowserGuestModeEnabled', 'BrowserAddPersonEnabled') { Remove-Value $k $n }
         }
     }
 
