@@ -19,11 +19,13 @@ jobs:
           java-version: '17'
       - name: Build
         run: ./build.sh
+      - name: Package the Windows blocker
+        run: cd windows && zip -q ../GrowUp-Windows.zip *
       - name: Publish as the "latest" release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete latest --yes --cleanup-tag || true
-          gh release create latest GrowUp.apk \
+          gh release create latest GrowUp.apk GrowUp-Windows.zip \
             --title "Grow Up (latest build)" \
-            --notes "Download GrowUp.apk below and open it on your phone to install."
+            --notes "Phone: download GrowUp.apk and open it on the phone. Windows: download GrowUp-Windows.zip, extract it, and double-click 1 - Install.cmd."

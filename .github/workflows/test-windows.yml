@@ -1,0 +1,87 @@
+name: Test Windows blocker
+
+on:
+  push:
+    paths: ['windows/**', '.github/workflows/test-windows.yml']
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: powershell   # Windows PowerShell 5.1, what a normal PC has
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Script parses
+        run: |
+          $t = $null; $e = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile("$PWD\windows\GrowUp.ps1", [ref]$t, [ref]$e)
+          if ($e) { $e | ForEach-Object { "$($_.Extent.StartLineNumber): $($_.Message)" }; exit 1 }
+          'Parse OK'
+
+      - name: Install (adult DNS filter off, so the test machine keeps its own DNS)
+        run: |
+          $s = Get-Content windows\GrowUp.ps1 -Raw
+          $s = $s.Replace('$BlockAdult = $true', '$BlockAdult = $false')
+          Set-Content -Path $env:RUNNER_TEMP\GrowUp.ps1 -Value $s -Encoding UTF8
+          & "$env:RUNNER_TEMP\GrowUp.ps1" -Install
+
+      - name: Reddit is blocked
+        run: |
+          function Check-Blocked {
+            $ip = [System.Net.Dns]::GetHostAddresses('www.reddit.com') | Select-Object -First 1
+            "www.reddit.com resolves to $ip"
+            if ($ip.ToString() -notin @('0.0.0.0', '::')) { throw 'hosts block not working' }
+            $v = (Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\URLBlocklist').'900'
+            if ($v -ne 'reddit.com') { throw "Edge policy missing ($v)" }
+            $f = (Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Mozilla\Firefox\WebsiteFilter\Block').'900'
+            if ($f -ne '*://reddit.com/*') { throw "Firefox policy missing ($f)" }
+            if (-not (Get-ScheduledTask -TaskName 'GrowUp Enforcer' -ErrorAction SilentlyContinue)) { throw 'task missing' }
+            'Blocked: OK'
+          }
+          Check-Blocked
+          Set-Content $env:RUNNER_TEMP\check.ps1 ${function:Check-Blocked}
+
+      - name: Removing the block by hand gets undone by the background task
+        run: |
+          $hosts = "$env:SystemRoot\System32\drivers\etc\hosts"
+          (Get-Content $hosts) | Where-Object { $_ -notmatch 'reddit|redd\.it|GrowUp' } | Set-Content $hosts -Encoding ASCII
+          Remove-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\URLBlocklist' -Name '900'
+          Clear-DnsClientCache
+          Start-ScheduledTask -TaskName 'GrowUp Enforcer'
+          Start-Sleep -Seconds 20
+          Get-Content "$env:ProgramData\GrowUp\requests\growup.log"
+          & $env:RUNNER_TEMP\check.ps1
+
+      - name: Unlock request starts a timer but keeps the block
+        run: |
+          & "$env:ProgramData\GrowUp\GrowUp.ps1" -RequestUnlock
+          Start-Sleep -Seconds 15
+          if (-not (Test-Path "$env:ProgramData\GrowUp\unlock-clock.txt")) { throw 'timer did not start' }
+          & $env:RUNNER_TEMP\check.ps1
+
+      - name: Admin cannot backdate the timer
+        run: |
+          try {
+            '2000-01-01T00:00:00.0000000Z' | Set-Content "$env:ProgramData\GrowUp\unlock-clock.txt" -ErrorAction Stop
+            throw 'admin was able to edit the timer'
+          } catch [System.UnauthorizedAccessException] { 'Timer is protected: OK' }
+          catch { if ($_.Exception.Message -like '*able to edit*') { throw }; "Timer is protected: OK ($($_.Exception.GetType().Name))" }
+
+      - name: After the delay, everything is removed
+        run: |
+          # Test only: take the folder back and pretend 25 hours have passed.
+          icacls "$env:ProgramData\GrowUp" /reset /T /Q | Out-Null
+          [DateTime]::UtcNow.AddHours(-25).ToString('o') | Set-Content "$env:ProgramData\GrowUp\unlock-clock.txt" -Encoding ASCII
+          Start-ScheduledTask -TaskName 'GrowUp Enforcer'
+          Start-Sleep -Seconds 20
+          Get-Content "$env:ProgramData\GrowUp\requests\growup.log"
+          Clear-DnsClientCache
+          $ip = [System.Net.Dns]::GetHostAddresses('www.reddit.com') | Select-Object -First 1
+          "www.reddit.com resolves to $ip"
+          if ($ip.ToString() -in @('0.0.0.0', '::')) { throw 'still blocked after unlock' }
+          if (Get-ScheduledTask -TaskName 'GrowUp Enforcer' -ErrorAction SilentlyContinue) { throw 'task still there' }
+          if ((Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\URLBlocklist' -ErrorAction SilentlyContinue).'900') { throw 'policy still there' }
+          'Unlocked cleanly: OK'

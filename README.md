@@ -21,3 +21,22 @@ No internet permission. It only watches Facebook's apps and stores only its own 
 GitHub builds it automatically on every push (see `.github/workflows/build.yml`).
 Locally: `./build.sh` (needs Java 17+; downloads the Android SDK on first run).
 `growup.keystore` is the signing key: keep it, or future builds won't install over old ones.
+
+---
+
+# Grow Up for Windows (hard Reddit block)
+
+In the `windows` folder, and as `GrowUp-Windows.zip` on the Releases page.
+
+- **Install:** extract the zip, double-click **`1 - Install.cmd`**, and say Yes to the admin prompt. Restart browsers.
+- **What it does:** blocks Reddit with the hosts file and browser policies (Edge, Chrome, Brave, Firefox),
+  switches off the browsers' own encrypted DNS so they can't go around it, and (on by default) sets the PC's
+  DNS to Cloudflare for Families + forces SafeSearch to filter adult sites on any Wi-Fi.
+- **Stays on:** a background task (as SYSTEM) puts anything removed back within 5 minutes.
+- **Turning it off:** double-click **`Request unlock.cmd`**. 24 hours later everything is removed automatically.
+  **`Cancel unlock.cmd`** stops it. **`Status.cmd`** shows what's going on.
+- **Settings** (sites, adult filter on/off, delay) are at the top of `GrowUp.ps1`. Change them before installing,
+  or edit and run Install again.
+
+Browsers will say they're "managed by your organization": that's the block policy, nothing else.
+An admin who knows Windows well can still take it apart by hand; the point is to stop impulse, not experts.
