@@ -75,6 +75,7 @@ jobs:
       - name: After the delay, everything is removed
         run: |
           # Test only: take the folder back and pretend 25 hours have passed.
+          takeown /f "$env:ProgramData\GrowUp" /r /a /d y | Out-Null
           icacls "$env:ProgramData\GrowUp" /reset /T /Q | Out-Null
           [DateTime]::UtcNow.AddHours(-25).ToString('o') | Set-Content "$env:ProgramData\GrowUp\unlock-clock.txt" -Encoding ASCII
           Start-ScheduledTask -TaskName 'GrowUp Enforcer'
