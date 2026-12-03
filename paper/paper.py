@@ -19,7 +19,6 @@ import email.utils
 import html
 import json
 import os
-import random
 import re
 import smtplib
 import sys
@@ -114,17 +113,10 @@ def weather():
     sset = day["sunset"][0][-5:]
     light = day["daylight_duration"][0] / 3600
     pop = day["precipitation_probability_max"][0] or 0
-    if hi >= -15 and pop < 50 and c["wind_speed_10m"] < 25:
-        nudge = f"Decent day to get outside. Daylight runs {rise} to {sset}: use some of it."
-    elif hi >= -25:
-        nudge = "Rough out there, but a short walk at midday still counts."
-    else:
-        nudge = "Properly cold. Good day for a project indoors (not a screen)."
     body = (f'<p style="font-size:17px;margin:4px 0"><b>{esc(w["place"])}: {round(c["temperature_2m"])}°C now</b> '
             f'(feels like {feels}°C), {esc(sky)} today. High {hi}°, low {lo}°'
             f'{f", {pop}% chance of precipitation" if pop >= 20 else ""}.</p>'
-            f'<p style="margin:4px 0">Sunrise {rise} · sunset {sset} · {light:.1f} h of daylight.</p>'
-            f'<p style="margin:4px 0;font-style:italic">{esc(nudge)}</p>')
+            f'<p style="margin:4px 0">Sunrise {rise} · sunset {sset} · {light:.1f} h of daylight.</p>')
     return section("Weather", body)
 
 
@@ -313,39 +305,14 @@ def newsletter(cfg):
     return section(cfg["name"], "<hr>".join(parts))
 
 
-# ---------------------------------------------------------------- challenge
-CHALLENGES = [
-    "Cook something you've never made before.", "Call someone you haven't talked to in a month.",
-    "Go for a walk with no phone. Notice three things you've never noticed.", "Read 20 pages of a real book.",
-    "Fix one small thing in the house you've been ignoring.", "Write a letter (on paper) to someone.",
-    "Do 50 pushups, spread through the day.", "Learn one card trick or one chord.",
-    "Go somewhere in Whitehorse you've never been, even just a different trail.",
-    "Make breakfast for someone else.", "Sit outside for 10 minutes. That's it.",
-    "Clean out one drawer.", "Play a board game or cards tonight.", "Sharpen the knives. Then use them.",
-    "Plan a weekend trip with no screens involved.", "Write down three things that went well yesterday.",
-    "Go to bed 30 minutes early with a book.", "Teach someone something you know.",
-    "Skate, ski, or snowshoe for an hour (season permitting).", "Bake bread. It takes all day; that's the point.",
-    "Visit the library and take out one thing at random.", "Fix or build something with your hands.",
-    "Have a meal with no screens anywhere in the room.", "Do a crossword or sudoku on paper.",
-    "Get to know one neighbour a little better.", "Go to a local game, show, or event in person.",
-    "Stretch for 15 minutes.", "Look at the stars tonight (or the northern lights, if you're lucky).",
-]
-
-
-def challenge():
-    rnd = random.Random(NOW.strftime("%Y-%m-%d"))
-    return section("Today's offline challenge", f'<p style="font-size:17px">{esc(rnd.choice(CHALLENGES))}</p>')
-
-
 # ---------------------------------------------------------------- assemble
 def build():
     parts = [weather(), nhl()]
     parts += [reddit_sub(r) for r in CONFIG.get("reddit", [])]
     parts += [headlines(h) for h in CONFIG.get("headlines", [])]
     parts += [newsletter(n) for n in CONFIG.get("newsletters", [])]
-    parts.append(challenge())
     footer = ('<p style="text-align:center;font-family:Georgia,serif;font-size:20px;margin:36px 0 8px">'
-              '<b>That\'s everything.</b></p><p style="text-align:center;margin:0 0 20px">Go outside.</p>')
+              '<b>That\'s everything.</b></p>')
     if problems:
         footer += ('<p style="color:#999;font-size:12px">Couldn\'t load today: '
                    + esc("; ".join(problems)) + "</p>")

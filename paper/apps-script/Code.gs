@@ -155,16 +155,11 @@ function weather() {
   const rise = day.sunrise[0].slice(-5), set = day.sunset[0].slice(-5);
   const light = (day.daylight_duration[0] / 3600).toFixed(1);
   const pop = day.precipitation_probability_max[0] || 0;
-  let nudge;
-  if (hi >= -15 && pop < 50 && c.wind_speed_10m < 25) nudge = 'Decent day to get outside. Daylight runs ' + rise + ' to ' + set + ': use some of it.';
-  else if (hi >= -25) nudge = 'Rough out there, but a short walk at midday still counts.';
-  else nudge = 'Properly cold. Good day for a project indoors (not a screen).';
   return section('Weather',
       '<p style="font-size:17px;margin:4px 0"><b>' + esc(w.place) + ': ' + Math.round(c.temperature_2m) + '°C now</b> ' +
       '(feels like ' + Math.round(c.apparent_temperature) + '°C), ' + esc(sky) + ' today. High ' + hi + '°, low ' + lo + '°' +
       (pop >= 20 ? ', ' + pop + '% chance of precipitation' : '') + '.</p>' +
-      '<p style="margin:4px 0">Sunrise ' + rise + ' · sunset ' + set + ' · ' + light + ' h of daylight.</p>' +
-      '<p style="margin:4px 0;font-style:italic">' + esc(nudge) + '</p>');
+      '<p style="margin:4px 0">Sunrise ' + rise + ' · sunset ' + set + ' · ' + light + ' h of daylight.</p>');
 }
 
 // ======================================================================= hockey
@@ -295,31 +290,6 @@ function newsletter(cfg) {
   }).join('<hr>'));
 }
 
-// ======================================================================= challenge
-const CHALLENGES = [
-  "Cook something you've never made before.", "Call someone you haven't talked to in a month.",
-  "Go for a walk with no phone. Notice three things you've never noticed.", 'Read 20 pages of a real book.',
-  "Fix one small thing in the house you've been ignoring.", 'Write a letter (on paper) to someone.',
-  'Do 50 pushups, spread through the day.', 'Learn one card trick or one chord.',
-  "Go somewhere in Whitehorse you've never been, even just a different trail.",
-  'Make breakfast for someone else.', "Sit outside for 10 minutes. That's it.",
-  'Clean out one drawer.', 'Play a board game or cards tonight.', 'Sharpen the knives. Then use them.',
-  'Plan a weekend trip with no screens involved.', 'Write down three things that went well yesterday.',
-  'Go to bed 30 minutes early with a book.', 'Teach someone something you know.',
-  'Skate, ski, or snowshoe for an hour (season permitting).', "Bake bread. It takes all day; that's the point.",
-  'Visit the library and take out one thing at random.', 'Fix or build something with your hands.',
-  'Have a meal with no screens anywhere in the room.', 'Do a crossword or sudoku on paper.',
-  'Get to know one neighbour a little better.', 'Go to a local game, show, or event in person.',
-  'Stretch for 15 minutes.', "Look at the stars tonight (or the northern lights, if you're lucky).",
-];
-
-function challenge() {
-  const key = fmt(new Date(), 'yyyyMMdd');
-  let h = 0;
-  for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) % 100003;
-  return section("Today's offline challenge", '<p style="font-size:17px">' + esc(CHALLENGES[h % CHALLENGES.length]) + '</p>');
-}
-
 // ======================================================================= assemble
 function buildPaper() {
   PROBLEMS.length = 0;
@@ -327,9 +297,8 @@ function buildPaper() {
   CONFIG.reddit.forEach(function (r) { parts.push(safe('r/' + r.sub, function () { return redditSub(r); })); });
   CONFIG.headlines.forEach(function (h) { parts.push(safe(h.name, function () { return headlines(h); })); });
   CONFIG.newsletters.forEach(function (n) { parts.push(safe(n.name, function () { return newsletter(n); })); });
-  parts.push(challenge());
   let footer = '<p style="text-align:center;font-family:Georgia,serif;font-size:20px;margin:36px 0 8px">' +
-      "<b>That's everything.</b></p><p style=\"text-align:center;margin:0 0 20px\">Go outside.</p>";
+      "<b>That's everything.</b></p>";
   if (PROBLEMS.length) footer += '<p style="color:#999;font-size:12px">Couldn\'t load today: ' + esc(PROBLEMS.join('; ')) + '</p>';
   return '<!DOCTYPE html><html><head><meta charset="utf-8">' +
       '<meta name="viewport" content="width=device-width,initial-scale=1"></head>' +
