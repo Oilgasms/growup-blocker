@@ -38,7 +38,9 @@ const CONFIG = {
   // Clickable headlines with a short summary. "section" is where they go in the paper.
   // sinceHours: everything published in that many hours (instead of a fixed count).
   headlines: [
-    { name: 'The New York Times', section: 'Front Page', feed: 'https://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml', count: 6, lead: true },
+    // mix: stories from feeds in the same section are interleaved, each tagged with its source.
+    { name: 'The New York Times', section: 'Front Page', feed: 'https://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml', count: 5, lead: true, mix: true },
+    { name: 'CBC News', section: 'Front Page', feed: 'https://www.cbc.ca/webfeed/rss/rss-topstories', count: 4, mix: true },
     // Yukon News also carries other B.C./Alberta papers' stories, tagged "Regional News": skip those.
     // onlyNew: a story is shown once, so slow news days don't repeat yesterday's headlines.
     { name: 'Yukon News', section: 'The North', feed: 'https://www.yukon-news.com/feed/', count: 5, skipCategories: ['Regional News'], onlyNew: true },
@@ -203,9 +205,20 @@ function kicker(text) {
       'text-transform:uppercase;color:#8a1c1c">' + esc(text) + '</p>';
 }
 
-/** One story: headline, optional byline, summary, thin rule under it. */
-function story(i, big) {
-  return '<div style="padding:6px 0 10px;border-bottom:1px solid #ddd">' +
+/**
+ * One story: picture, source tag, headline, byline, summary, thin rule under it.
+ * The lead story gets a full-width photo; others a small one beside the text.
+ */
+function story(i, big, showSource) {
+  let pic = '';
+  if (i.image) {
+    pic = big
+        ? '<img src="' + esc(i.image) + '" alt="" style="display:block;width:100%;height:auto;margin:4px 0 8px">'
+        : '<img src="' + esc(i.image) + '" alt="" width="96" style="float:right;width:96px;height:auto;margin:2px 0 4px 10px">';
+  }
+  return '<div style="padding:8px 0 10px;border-bottom:1px solid #ddd;overflow:hidden">' + pic +
+      (showSource && i.source ? '<p style="margin:0 0 2px;font-family:' + SANS + ';font-size:9px;font-weight:bold;' +
+          'letter-spacing:1.5px;text-transform:uppercase;color:#8a1c1c">' + esc(i.source) + '</p>' : '') +
       '<p style="margin:0 0 3px;font-family:' + SERIF + ';font-weight:bold;line-height:1.2;font-size:' +
       (big ? '25px' : '18px') + '">' + link(i.link, i.title) + '</p>' +
       (i.author ? '<p style="margin:0 0 3px;font-family:' + SANS + ';font-size:10px;letter-spacing:1px;' +
@@ -213,6 +226,15 @@ function story(i, big) {
       (i.summary ? '<p style="margin:0;font-family:' + SERIF + ';font-size:' + (big ? '16px' : '14px') +
           ';line-height:1.4;color:#333">' + esc(stripTags(i.summary)) + '</p>' : '') +
       '</div>';
+}
+
+/** Interleave several feeds' stories (A1, B1, A2, B2...), each tagged with its source. */
+function mixedStories(lists, lead) {
+  const out = [];
+  for (let n = 0; lists.some(function (l) { return n < l.length; }); n++) {
+    lists.forEach(function (l) { if (n < l.length) out.push(l[n]); });
+  }
+  return out.map(function (i, n) { return story(i, lead && n === 0, true); }).join('');
 }
 
 function quiet(text) {
@@ -386,6 +408,7 @@ function parseFeed(url) {
   const channel = doc.getRootElement().getChild('channel');
   const contentNs = XmlService.getNamespace('content', 'http://purl.org/rss/1.0/modules/content/');
   const dcNs = XmlService.getNamespace('dc', 'http://purl.org/dc/elements/1.1/');
+  const mediaNs = XmlService.getNamespace('media', 'http://search.yahoo.com/mrss/');
   return channel.getChildren('item').map(function (it) {
     const pub = it.getChildText('pubDate');
     const enc = it.getChild('encoded', contentNs);
@@ -398,6 +421,7 @@ function parseFeed(url) {
       content: enc ? enc.getText() : '',
       author: by ? by.getText() : '',
       categories: it.getChildren('category').map(function (c) { return c.getText().trim(); }),
+      image: feedImage(it, mediaNs, (enc ? enc.getText() : '') + ' ' + (it.getChildText('description') || '')),
       when: pub ? new Date(pub) : null,
     };
   });
@@ -415,7 +439,28 @@ function commitSeen() {
   });
 }
 
+/** A story's picture: media:content / media:thumbnail / an image enclosure / the first <img> in its text. */
+function feedImage(it, mediaNs, html) {
+  const attr = function (el, name) { const a = el && el.getAttribute(name); return a ? a.getValue() : ''; };
+  const tries = [it.getChild('content', mediaNs), it.getChild('thumbnail', mediaNs)];
+  const encl = it.getChild('enclosure');
+  if (encl && /^image\//.test(attr(encl, 'type'))) tries.push(encl);
+  for (let i = 0; i < tries.length; i++) {
+    const u = attr(tries[i], 'url');
+    if (/^https?:/.test(u)) return u;
+  }
+  const m = String(html).match(/<img[^>]+src=["']([^"']+)["']/i);
+  return m && /^https?:/.test(m[1]) ? unescapeHtml(m[1]) : '';
+}
+
 function headlines(cfg) {
+  const items = headlineItems(cfg);
+  if (!items.length) return kicker(cfg.name) + quiet('Nothing new since the last paper.');
+  return kicker(cfg.name) + items.map(function (i, n) { return story(i, cfg.lead && n === 0); }).join('');
+}
+
+/** The stories a headline feed contributes today, after its filters. */
+function headlineItems(cfg) {
   const skip = cfg.skipCategories || [];
   const must = cfg.mustMention ? new RegExp('\\b(' + cfg.mustMention.join('|') + ')\\b', 'i') : null;
   let items = parseFeed(cfg.feed).filter(function (i) {
@@ -431,9 +476,7 @@ function headlines(cfg) {
     const cutoff = new Date(Date.now() - cfg.sinceHours * 3600 * 1000);
     items = items.filter(function (i) { return !i.when || isNaN(i.when) || i.when >= cutoff; });
   }
-  items = items.slice(0, cfg.count || 5);
-  if (!items.length) return kicker(cfg.name) + quiet('Nothing new since the last paper.');
-  return kicker(cfg.name) + items.map(function (i, n) { return story(i, cfg.lead && n === 0); }).join('');
+  return items.slice(0, cfg.count || 5).map(function (i) { i.source = cfg.name; return i; });
 }
 
 function newsletter(cfg) {
@@ -475,7 +518,8 @@ function emailSection(cfg) {
     const from = m.getFrom().replace(/\s*<[^>]*>\s*$/, '').replace(/"/g, '');
     if (cfg.asHeadlines) {
       const html = m.getBody();
-      return story({ title: m.getSubject(), link: findPostLink(html), author: from, summary: openingLine(html, m.getSubject()) });
+      return story({ title: m.getSubject(), link: findPostLink(html), author: from,
+        summary: openingLine(html, m.getSubject()), image: emailImage(html) });
     }
     let body = simplifyEmailHtml(m.getBody(), cfg.bigImages);
     // Gmail cuts off emails over ~100 KB. Once the paper is getting big, later issues show
@@ -512,6 +556,20 @@ function findPostLink(html) {
       const m = hrefs[j].match(prefs[i]);
       if (m) return i === 0 ? m[0] : hrefs[j];
     }
+  }
+  return '';
+}
+
+/** The post's main picture in a newsletter email (skips logos, avatars, icons and pixels). */
+function emailImage(html) {
+  const imgs = String(html).match(/<img\b[^>]*>/gi) || [];
+  for (let i = 0; i < imgs.length; i++) {
+    const tag = imgs[i];
+    const src = unescapeHtml((tag.match(/\bsrc="([^"]+)"/i) || [])[1] || '');
+    const w = parseInt((tag.match(/\bwidth="?(\d+)/i) || [])[1], 10);
+    const cdnW = parseInt((src.match(/[\/,]w_(\d+)/) || [])[1], 10);  // Substack's image size in the address
+    if (!/^https?:/.test(src) || /logo|avatar|icon|substack\.com\/img|redditstatic|pixel|open\?/i.test(src)) continue;
+    if ((w && w >= 250) || (!w && cdnW >= 400)) return src;
   }
   return '';
 }
@@ -592,7 +650,21 @@ function buildPaper() {
   const add = function (name, html) { if (html) groups[name] = (groups[name] || '') + html; };
 
   const ear = safe('Weather', weather);
-  CONFIG.headlines.forEach(function (h) { add(h.section || h.name, safe(h.name, function () { return headlines(h); })); });
+  const mixes = {};
+  CONFIG.headlines.forEach(function (h) {
+    const sec = h.section || h.name;
+    if (h.mix) {
+      const items = safe(h.name, function () { return headlineItems(h); });
+      if (!mixes[sec]) { mixes[sec] = { lists: [], lead: false }; add(sec, '%%MIX:' + sec + '%%'); }
+      if (items) mixes[sec].lists.push(items);
+      mixes[sec].lead = mixes[sec].lead || !!h.lead;
+    } else {
+      add(sec, safe(h.name, function () { return headlines(h); }));
+    }
+  });
+  Object.keys(mixes).forEach(function (sec) {
+    groups[sec] = groups[sec].replace('%%MIX:' + sec + '%%', mixedStories(mixes[sec].lists, mixes[sec].lead));
+  });
   add('Sports', safe('Oilers', nhl));
   CONFIG.reddit.forEach(function (r) { add('Reddit', safe('r/' + r.sub, function () { return redditSub(r); })); });
   if (CONFIG.emailNewsletters) add(CONFIG.emailNewsletters.title, safe('Newsletters', function () { return emailSection(CONFIG.emailNewsletters); }));

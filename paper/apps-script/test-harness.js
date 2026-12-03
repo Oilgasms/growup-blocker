@@ -13,7 +13,7 @@ const SAMPLE_EMAIL = `<html><head><style>.x{}</style><title>t</title></head><bod
 <img src="https://substackcdn.com/pixel.gif" width="1" height="1">
 <h1>Matt Gurney: A test column</h1><p>First <a href="https://www.readtheline.ca/p/test">paragraph</a> of the issue.</p>
 <img src="https://substackcdn.com/icon.png" width="18" height="18"><p></p>
-<div><img src="https://substackcdn.com/image/real.jpg" width="1200" height="800"></div>
+<div><img src="https://substackcdn.com/image/fetch/w_1456,c_limit/real.jpg" width="1200" height="800"></div>
 <blockquote><p>A quote.</p></blockquote>
 ${'<p>Filler paragraph so the footer sits near the end.</p>'.repeat(30)}
 <p>You can <a href="https://substack.com/unsub">unsubscribe</a> any time.</p><p>© 2026 The Line</p>
@@ -61,6 +61,7 @@ function wrap(el) {
     getChildren: (name, ns) => kids().filter((n) => match(n, name, ns)).map(wrap),
     getChildText: (name, ns) => { const c = kids().find((n) => match(n, name, ns)); return c ? c.textContent : null; },
     getText: () => el.textContent,
+    getAttribute: (name) => (el.hasAttribute(name) ? { getValue: () => el.getAttribute(name) } : null),
   };
 }
 
@@ -101,9 +102,15 @@ if (!/href="https:\/\/www\.readtheline\.ca\/p\/test"[^>]*>A test column</.test(e
   console.error('Newsletter headline is not a link to the post'); process.exit(1);
 }
 if (!nl.includes('First paragraph of the issue')) { console.error('Newsletter teaser missing'); process.exit(1); }
-if ((nl.match(/Filler paragraph/g) || []).length > 3) { console.error('Whole newsletter printed, not a teaser'); process.exit(1); }
-if (/\[image\]|unsubscribe/i.test(nl)) { console.error('Newsletter teaser should be text only'); process.exit(1); }
+if (nl.replace(/\s+/g, ' ').length > 600) { console.error('Whole newsletter printed, not a teaser'); process.exit(1); }
+if (/unsubscribe/i.test(nl)) { console.error('Newsletter footer leaked into teaser'); process.exit(1); }
+if (!/real\.jpg/.test(ed1html)) { console.error('Substack picture missing'); process.exit(1); }
 console.log('Newsletter from Gmail: OK');
+const front = ed1html.split('Front Page')[1].split('The North')[0];
+if (!/>The New York Times</.test(front) || !/>CBC News</.test(front)) { console.error('Front page not mixed NYT + CBC'); process.exit(1); }
+const pics = (front.match(/<img /g) || []).length;
+if (pics < 3) { console.error('Too few front-page pictures: ' + pics); process.exit(1); }
+console.log('Front page mix + ' + pics + ' pictures: OK');
 const rd = vm.runInContext('simplifyEmailHtml(' + JSON.stringify(REDDIT_EMAIL) + ', true)', ctx);
 if (!/preview\.redd\.it\/abc\.jpg[^>]*width:100%/.test(rd)) { console.error('Reddit picture not shown full width: ' + rd); process.exit(1); }
 if (!/▶ video/.test(rd)) { console.error('Video not marked'); process.exit(1); }
