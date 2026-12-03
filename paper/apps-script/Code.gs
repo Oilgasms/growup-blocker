@@ -50,10 +50,18 @@ const CONFIG = {
     { name: 'NYT Opinion', feed: 'https://rss.nytimes.com/services/xml/rss/nyt/Opinion.xml', count: 4 },
   ],
 
-  // Newsletters: every post you haven't been sent yet appears once, in full.
-  newsletters: [
-    { name: 'The Line', feed: 'https://www.readtheline.ca/feed' },
-  ],
+  // Newsletters you get by email (all Substacks, including The Line): each new issue in your
+  // Gmail goes into the paper, then gets the label "Morning Paper" (and is archived, if archive
+  // is true) so it's only included once and your inbox stays quiet. Find them under that label.
+  emailNewsletters: {
+    search: 'from:substack.com OR from:readtheline.ca',
+    archive: true,
+    maxPerPaper: 5,
+  },
+
+  // Newsletters by web feed (only works for sites that don't block Google's servers;
+  // Substack does, which is why the email route above exists).
+  newsletters: [],
 };
 
 // ======================================================================= entry points
@@ -80,6 +88,7 @@ function sendPaperNow() {
   const subject = CONFIG.title + ': ' + fmt(new Date(), 'EEE MMM d');
   GmailApp.sendEmail(to, subject, toText(page), { htmlBody: page, name: CONFIG.title });
   commitSeen();
+  fileNewsletterEmails();
   Logger.log('Sent to %s. Problems: %s', to, PROBLEMS.length ? PROBLEMS.join('; ') : 'none');
 }
 
@@ -93,6 +102,7 @@ function previewPaper() {
 const UA = 'MorningPaper/1.0 (personal daily digest)';
 const PROBLEMS = [];
 const PENDING_SEEN = {};  // feed -> ids to remember once the paper is sent
+const PENDING_THREADS = []; // newsletter emails to label/archive once the paper is sent
 
 function TZ() { return Session.getScriptTimeZone(); }
 function fmt(d, pattern) { return Utilities.formatDate(d, TZ(), pattern); }
@@ -360,12 +370,89 @@ function newsletter(cfg) {
   }).join('<hr>'));
 }
 
+// ======================================================================= newsletters from Gmail
+const PAPER_LABEL = 'Morning Paper';
+
+function emailNewsletters() {
+  const cfg = CONFIG.emailNewsletters;
+  const query = '(' + cfg.search + ') newer_than:7d -label:' + PAPER_LABEL.toLowerCase().replace(/ /g, '-');
+  const threads = GmailApp.search(query, 0, cfg.maxPerPaper || 5);
+  if (!threads.length) return section('Newsletters', '<p style="color:#666">No new newsletter emails.</p>');
+  // Oldest first, so a series reads in order.
+  threads.reverse();
+  return section('Newsletters', threads.map(function (t) {
+    PENDING_THREADS.push(t);
+    const msgs = t.getMessages(), m = msgs[msgs.length - 1];
+    const from = m.getFrom().replace(/\s*<[^>]*>\s*$/, '').replace(/"/g, '');
+    let body = simplifyEmailHtml(m.getBody());
+    const LIMIT = 30000;  // Gmail cuts off emails over ~100 KB, so keep each issue to a sensible size
+    if (body.length > LIMIT) {
+      body = body.slice(0, LIMIT).replace(/<[^>]*$/, '') +
+          '<p style="color:#666"><i>(Cut short to fit. The full issue is in Gmail under the "' + PAPER_LABEL + '" label.)</i></p>';
+    }
+    return '<h3 style="font-family:Georgia,serif;margin:14px 0 2px">' + esc(m.getSubject()) + '</h3>' +
+        '<p style="margin:0 0 8px;color:#666">' + esc(from) + '</p>' +
+        '<div style="font-size:16px;line-height:1.5">' + body + '</div>';
+  }).join('<hr>'));
+}
+
+/** After sending: label (and archive) the newsletter emails that went into the paper. */
+function fileNewsletterEmails() {
+  if (!PENDING_THREADS.length) return;
+  const label = GmailApp.getUserLabelByName(PAPER_LABEL) || GmailApp.createLabel(PAPER_LABEL);
+  PENDING_THREADS.forEach(function (t) {
+    t.addLabel(label);
+    t.markRead();
+    if (CONFIG.emailNewsletters.archive) t.moveToArchive();
+  });
+}
+
+/**
+ * Newsletter emails are huge nests of layout tables. Keep just the reading parts
+ * (paragraphs, headings, quotes, lists, links, real images) so they fit a small screen.
+ */
+function simplifyEmailHtml(raw) {
+  let h = String(raw || '')
+      .replace(/<(head|style|script|title|noscript)\b[\s\S]*?<\/\1>/gi, '')
+      .replace(/<!--[\s\S]*?-->/g, '');
+  // Drop the footer (unsubscribe, app badges...) if it's near the end.
+  const foot = h.search(/unsubscribe/i);
+  if (foot > h.length * 0.6) {
+    const p = h.lastIndexOf('<p', foot);  // cut from the start of the paragraph it's in
+    h = h.slice(0, p > 0 ? p : foot);
+  }
+  const KEEP = { p: 1, br: 1, h1: 1, h2: 1, h3: 1, h4: 1, a: 1, img: 1, blockquote: 1, ul: 1, ol: 1, li: 1,
+    strong: 1, b: 1, em: 1, i: 1, hr: 1 };
+  h = h.replace(/<\/?([a-zA-Z0-9]+)([^>]*)>/g, function (tag, name, attrs) {
+    name = name.toLowerCase();
+    if (!KEEP[name]) return name === 'div' || name === 'tr' || name === 'table' ? '\n' : '';
+    if (tag.charAt(1) === '/') return '</' + name + '>';
+    const attr = function (n) { const m = attrs.match(new RegExp('\\b' + n + '\\s*=\\s*"([^"]*)"', 'i')); return m ? m[1] : ''; };
+    if (name === 'a') {
+      const href = attr('href');
+      return /^https?:/i.test(href) ? '<a href="' + href + '" style="color:#111">' : '<a>';
+    }
+    if (name === 'img') {
+      const w = parseInt(attr('width'), 10), ht = parseInt(attr('height'), 10), src = attr('src');
+      if (!/^https?:/i.test(src) || (w && w < 60) || (ht && ht < 60)) return '';  // icons, tracking pixels
+      return '<img src="' + src + '" alt="" style="max-width:100%;height:auto">';
+    }
+    if (name === 'h1' || name === 'h2') return '<h4 style="font-family:Georgia,serif;margin:14px 0 4px">';
+    return '<' + name + '>';
+  });
+  return h.replace(/<\/h[12]>/g, '</h4>')
+      .replace(/<(p|li|h4|blockquote|strong|em|b|i|a)>\s*<\/\1>/g, '')
+      .replace(/\n\s*\n+/g, '\n')
+      .trim();
+}
+
 // ======================================================================= assemble
 function buildPaper() {
   PROBLEMS.length = 0;
   const parts = [safe('Weather', weather), safe('Oilers', nhl)];
   CONFIG.reddit.forEach(function (r) { parts.push(safe('r/' + r.sub, function () { return redditSub(r); })); });
   CONFIG.headlines.forEach(function (h) { parts.push(safe(h.name, function () { return headlines(h); })); });
+  if (CONFIG.emailNewsletters) parts.push(safe('Newsletters', emailNewsletters));
   CONFIG.newsletters.forEach(function (n) { parts.push(safe(n.name, function () { return newsletter(n); })); });
   let footer = '<p style="text-align:center;font-family:Georgia,serif;font-size:20px;margin:36px 0 8px">' +
       "<b>That's everything.</b></p>";

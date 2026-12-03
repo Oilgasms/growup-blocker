@@ -8,6 +8,20 @@ const { DOMParser } = require('@xmldom/xmldom');
 
 const TZNAME = 'America/Whitehorse';
 const PROPS = {};
+const FILED = [];
+const SAMPLE_EMAIL = `<html><head><style>.x{}</style><title>t</title></head><body><table><tr><td>
+<img src="https://substackcdn.com/pixel.gif" width="1" height="1">
+<h1>Matt Gurney: A test column</h1><p>First <a href="https://www.readtheline.ca/p/test">paragraph</a> of the issue.</p>
+<img src="https://substackcdn.com/icon.png" width="18" height="18"><p></p>
+<div><img src="https://substackcdn.com/image/real.jpg" width="1200" height="800"></div>
+<blockquote><p>A quote.</p></blockquote>
+${'<p>Filler paragraph so the footer sits near the end.</p>'.repeat(30)}
+<p>You can <a href="https://substack.com/unsub">unsubscribe</a> any time.</p><p>© 2026 The Line</p>
+</td></tr></table></body></html>`;
+function fakeThread() {
+  const msg = { getFrom: () => '"The Line" <readtheline@substack.com>', getSubject: () => 'A test column', getBody: () => SAMPLE_EMAIL };
+  return { getMessages: () => [msg], addLabel: () => FILED.push('label'), markRead: () => {}, moveToArchive: () => FILED.push('archive') };
+}
 
 function formatDate(d, tz, pattern) {
   const get = (opts) => new Intl.DateTimeFormat('en-US', Object.assign({ timeZone: tz }, opts)).format(d);
@@ -53,6 +67,10 @@ const ctx = {
       return { getResponseCode: () => code, getContentText: () => body };
     },
   },
+  GmailApp: {
+    search: (q) => (/-label:morning-paper/.test(q) && !FILED.length ? [fakeThread()] : []),
+    getUserLabelByName: () => null, createLabel: (n) => ({ name: n }),
+  },
   XmlService: {
     parse: (text) => { const doc = new DOMParser().parseFromString(text, 'text/xml'); return { getRootElement: () => wrap(doc.documentElement) }; },
     getNamespace: (prefix, uri) => ({ prefix, uri }),
@@ -61,10 +79,19 @@ const ctx = {
 vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(__dirname + '/Code.gs', 'utf8'), ctx);
 vm.runInContext('previewPaper()', ctx);
-// Second edition after "sending": The Line's post must not repeat.
-vm.runInContext('commitSeen(); PROBLEMS.length = 0', ctx);
+const ed1 = vm.runInContext('toText(buildPaper())', ctx);
+const nl = ed1.split('Newsletters')[1] || '';
+for (const want of ['A test column', 'First paragraph of the issue', 'A quote', '[image]']) {
+  if (!nl.includes(want)) { console.error('Newsletter email missing: ' + want); process.exit(1); }
+}
+if (/unsubscribe|© 2026/i.test(nl)) { console.error('Newsletter footer not removed'); process.exit(1); }
+if ((nl.match(/\[image\]/g) || []).length !== 1) { console.error('Icons/pixels not removed'); process.exit(1); }
+console.log('Newsletter from Gmail: OK');
+// Second edition after "sending": nothing may repeat.
+vm.runInContext('commitSeen(); fileNewsletterEmails(); PROBLEMS.length = 0', ctx);
+if (FILED.join() !== 'label,archive') { console.error('Email not filed: ' + FILED); process.exit(1); }
 const second = vm.runInContext('toText(buildPaper())', ctx);
-if (!/Nothing new since the last paper/.test(second)) { console.error('Newsletter post repeated in the next paper'); process.exit(1); }
+if (!/No new newsletter emails/.test(second)) { console.error('Newsletter post repeated in the next paper'); process.exit(1); }
 console.log('Newsletter de-duplication: OK');
 const first = vm.runInContext('toText(buildPaper())', ctx);  // rebuilt only to read the Yukon section of edition 1
 if (/Regional News|Okanagan|Alberta teen/.test(first.split('Yukon News')[1].split('CBC North')[0])) {
