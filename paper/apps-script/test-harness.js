@@ -7,6 +7,7 @@ const { execFileSync } = require('child_process');
 const { DOMParser } = require('@xmldom/xmldom');
 
 const TZNAME = 'America/Whitehorse';
+const PROPS = {};
 
 function formatDate(d, tz, pattern) {
   const get = (opts) => new Intl.DateTimeFormat('en-US', Object.assign({ timeZone: tz }, opts)).format(d);
@@ -40,7 +41,8 @@ const ctx = {
   console,
   Logger: { log: (f, ...a) => { let i = 0; console.log(String(f).replace(/%s/g, () => a[i++])); } },
   Session: { getScriptTimeZone: () => TZNAME, getEffectiveUser: () => ({ getEmail: () => 'test@example.com' }) },
-  Utilities: { formatDate },
+  Utilities: { formatDate, base64Encode: (x) => Buffer.from(x).toString('base64') },
+  PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => PROPS[k] || null, setProperty: (k, v) => { PROPS[k] = v; } }) },
   UrlFetchApp: {
     fetch(url, opts) {
       const args = ['-s', '-L', '--max-time', '30', '-w', '\n%{http_code}', url];
@@ -59,6 +61,11 @@ const ctx = {
 vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(__dirname + '/Code.gs', 'utf8'), ctx);
 vm.runInContext('previewPaper()', ctx);
+// Second edition after "sending": The Line's post must not repeat.
+vm.runInContext('commitSeen(); PROBLEMS.length = 0', ctx);
+const second = vm.runInContext('toText(buildPaper())', ctx);
+if (!/Nothing new since the last paper/.test(second)) { console.error('Newsletter post repeated in the next paper'); process.exit(1); }
+console.log('Newsletter de-duplication: OK');
 const problems = vm.runInContext('PROBLEMS', ctx);
 const unexpected = problems.filter((p) => !/^r\//.test(p)); // Reddit may block CI servers; everything else must work
 if (unexpected.length) { console.error('UNEXPECTED PROBLEMS:', unexpected); process.exit(1); }

@@ -13,6 +13,10 @@
  *      (It's "unverified" only because you wrote it yourself; it's your own script.)
  *      setup() schedules the daily paper and sends today's edition straight away.
  *
+ * REDDIT: Reddit blocks requests from Google's and GitHub's servers. If you get Reddit API keys,
+ * put them in Project Settings > Script Properties as REDDIT_CLIENT_ID and REDDIT_CLIENT_SECRET
+ * (not in this file) and the Reddit sections will start working.
+ *
  * To change what's in it, edit CONFIG below and Save. To send one now: run "sendPaperNow".
  * To stop it: run "stopPaper".
  */
@@ -32,14 +36,17 @@ const CONFIG = {
     { sub: 'PoliticalCompassMemes', posts: 6, comments: 0 },
   ],
 
+  // Each becomes a section of clickable headlines with a one-line summary.
   headlines: [
+    { name: 'Yukon News', feed: 'https://www.yukon-news.com/feed/', count: 5 },
     { name: 'The New York Times', feed: 'https://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml', count: 5 },
+    { name: 'NYT Opinion', feed: 'https://rss.nytimes.com/services/xml/rss/nyt/Opinion.xml', count: 4 },
   ],
 
+  // Newsletters: every post you haven't been sent yet appears once, in full.
   newsletters: [
     { name: 'The Line', feed: 'https://www.readtheline.ca/feed' },
   ],
-  newsletterLookbackHours: 26,
 };
 
 // ======================================================================= entry points
@@ -65,6 +72,7 @@ function sendPaperNow() {
   const to = CONFIG.sendTo || Session.getEffectiveUser().getEmail();
   const subject = CONFIG.title + ': ' + fmt(new Date(), 'EEE MMM d');
   GmailApp.sendEmail(to, subject, toText(page), { htmlBody: page, name: CONFIG.title });
+  commitSeen();
   Logger.log('Sent to %s. Problems: %s', to, PROBLEMS.length ? PROBLEMS.join('; ') : 'none');
 }
 
@@ -100,6 +108,11 @@ function unescapeHtml(s) {
       .replace(/&#x([0-9a-f]+);/gi, function (_, h) { return String.fromCodePoint(parseInt(h, 16)); })
       .replace(/&#(\d+);/g, function (_, d) { return String.fromCodePoint(Number(d)); })
       .replace(/&amp;/g, '&');
+}
+/** A headline that opens the article when tapped (plain text if there's no link). */
+function link(url, text) {
+  if (!/^https?:\/\//.test(url || '')) return esc(text);
+  return '<a href="' + esc(url) + '" style="color:#111;text-decoration:underline">' + esc(text) + '</a>';
 }
 function stripTags(s) { return unescapeHtml(String(s || '').replace(/<[^>]+>/g, '')).trim(); }
 function shorten(s, n) { return s.length <= n ? s : s.slice(0, n).replace(/\s+\S*$/, '') + '…'; }
@@ -215,9 +228,27 @@ function postImage(p) {
   return null;
 }
 
+let REDDIT_TOKEN = null;
+
+/** Reddit data: app keys if you've added them (reliable), otherwise the public address. */
+function redditJson(path) {
+  const props = PropertiesService.getScriptProperties();
+  const id = props.getProperty('REDDIT_CLIENT_ID'), secret = props.getProperty('REDDIT_CLIENT_SECRET');
+  if (id && secret) {
+    if (!REDDIT_TOKEN) {
+      REDDIT_TOKEN = fetchJson('https://www.reddit.com/api/v1/access_token', {
+        method: 'post', payload: { grant_type: 'client_credentials' },
+        headers: { 'User-Agent': UA, Authorization: 'Basic ' + Utilities.base64Encode(id + ':' + secret) },
+      }).access_token;
+    }
+    return fetchJson('https://oauth.reddit.com' + path, { headers: { 'User-Agent': UA, Authorization: 'bearer ' + REDDIT_TOKEN } });
+  }
+  return fetchJson('https://www.reddit.com' + path);
+}
+
 function redditSub(cfg) {
   const want = cfg.posts || 5, ncom = cfg.comments || 0;
-  const data = fetchJson('https://www.reddit.com/r/' + cfg.sub + '/top.json?t=day&limit=' + (want * 3) + '&raw_json=1');
+  const data = redditJson('/r/' + cfg.sub + '/top.json?t=day&limit=' + (want * 3) + '&raw_json=1');
   let n = 0, out = '';
   const kids = data.data.children;
   for (let i = 0; i < kids.length && n < want; i++) {
@@ -226,7 +257,7 @@ function redditSub(cfg) {
     const url = p.url_overridden_by_dest || '';
     if (/(youtube\.com|youtu\.be|streamable|v\.redd\.it|tiktok|clips?\.|streamja|gfycat)/i.test(url)) continue;
     n++;
-    out += '<p style="margin:16px 0 4px;font-size:16px"><b>' + n + '. ' + esc(p.title) + '</b> ' +
+    out += '<p style="margin:16px 0 4px;font-size:16px"><b>' + n + '. ' + link('https://www.reddit.com' + p.permalink, p.title) + '</b> ' +
         '<span style="color:#666;font-size:13px">▲' + (p.score || 0).toLocaleString() + ' · ' +
         (p.num_comments || 0).toLocaleString() + ' comments</span></p>';
     const img = postImage(p);
@@ -235,7 +266,7 @@ function redditSub(cfg) {
     if (text) out += '<p style="margin:4px 0;white-space:pre-wrap">' + esc(shorten(text, 700)) + '</p>';
     if (ncom) {
       try {
-        const thread = fetchJson('https://www.reddit.com/comments/' + p.id + '.json?limit=' + (ncom + 2) + '&depth=1&sort=top&raw_json=1');
+        const thread = redditJson('/comments/' + p.id + '.json?limit=' + (ncom + 2) + '&depth=1&sort=top&raw_json=1');
         thread[1].data.children
             .filter(function (c) { return c.kind === 't1' && !c.data.stickied; })
             .slice(0, ncom)
@@ -262,6 +293,8 @@ function parseFeed(url) {
     const by = it.getChild('creator', dcNs);
     return {
       title: it.getChildText('title') || '',
+      link: (it.getChildText('link') || '').trim(),
+      id: (it.getChildText('guid') || it.getChildText('link') || it.getChildText('title') || '').trim(),
       summary: it.getChildText('description') || '',
       content: enc ? enc.getText() : '',
       author: by ? by.getText() : '',
@@ -273,19 +306,37 @@ function parseFeed(url) {
 function headlines(cfg) {
   const items = parseFeed(cfg.feed).slice(0, cfg.count || 5);
   return section(cfg.name, items.map(function (i) {
-    return '<p style="margin:10px 0 2px"><b>' + esc(i.title) + '</b></p>' +
+    return '<p style="margin:10px 0 2px"><b>' + link(i.link, i.title) + '</b></p>' +
         '<p style="margin:0 0 6px;color:#333">' + esc(stripTags(i.summary)) + '</p>';
   }).join(''));
 }
 
+const PENDING_SEEN = {};
+
+/** Posts already sent are remembered (by feed) so each one appears exactly once. */
+function seenList(feed) {
+  const raw = PropertiesService.getScriptProperties().getProperty('seen:' + feed);
+  return raw ? JSON.parse(raw) : null;
+}
+function commitSeen() {
+  const props = PropertiesService.getScriptProperties();
+  Object.keys(PENDING_SEEN).forEach(function (feed) {
+    props.setProperty('seen:' + feed, JSON.stringify(PENDING_SEEN[feed].slice(0, 60)));
+  });
+}
+
 function newsletter(cfg) {
-  const cutoff = new Date(Date.now() - CONFIG.newsletterLookbackHours * 3600 * 1000);
-  const fresh = parseFeed(cfg.feed).filter(function (i) { return i.when && !isNaN(i.when) && i.when >= cutoff; });
-  if (!fresh.length) return section(cfg.name, '<p style="color:#666">Nothing new today.</p>');
+  const items = parseFeed(cfg.feed);
+  const seen = seenList(cfg.feed);
+  // First run ever: just the newest post, not the whole back catalogue.
+  const fresh = seen === null ? items.slice(0, 1)
+      : items.filter(function (i) { return seen.indexOf(i.id) < 0; }).slice(0, 5);
+  PENDING_SEEN[cfg.feed] = items.map(function (i) { return i.id; });
+  if (!fresh.length) return section(cfg.name, '<p style="color:#666">Nothing new since the last paper.</p>');
   return section(cfg.name, fresh.map(function (i) {
     const by = i.author ? '<span style="color:#666">by ' + esc(i.author) + '</span>' : '';
     const body = i.content ? cleanHtml(i.content) : '<p>' + esc(stripTags(i.summary)) + '</p>';
-    return '<h3 style="font-family:Georgia,serif;margin:14px 0 4px">' + esc(i.title) + '</h3>' +
+    return '<h3 style="font-family:Georgia,serif;margin:14px 0 4px">' + link(i.link, i.title) + '</h3>' +
         '<p style="margin:0 0 8px">' + by + '</p><div style="font-size:16px;line-height:1.5">' + body + '</div>';
   }).join('<hr>'));
 }
@@ -299,7 +350,10 @@ function buildPaper() {
   CONFIG.newsletters.forEach(function (n) { parts.push(safe(n.name, function () { return newsletter(n); })); });
   let footer = '<p style="text-align:center;font-family:Georgia,serif;font-size:20px;margin:36px 0 8px">' +
       "<b>That's everything.</b></p>";
-  if (PROBLEMS.length) footer += '<p style="color:#999;font-size:12px">Couldn\'t load today: ' + esc(PROBLEMS.join('; ')) + '</p>';
+  if (PROBLEMS.length) {
+    footer += '<p style="color:#777;font-size:12px;border-top:1px solid #ddd;padding-top:6px">Couldn\'t load today:<br>' +
+        PROBLEMS.map(esc).join('<br>') + '</p>';
+  }
   return '<!DOCTYPE html><html><head><meta charset="utf-8">' +
       '<meta name="viewport" content="width=device-width,initial-scale=1"></head>' +
       '<body style="margin:0;background:#f4f1ea"><div style="max-width:640px;margin:0 auto;padding:14px;' +
