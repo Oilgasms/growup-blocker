@@ -389,6 +389,7 @@ if __name__ == "__main__":
     open(out, "w", encoding="utf-8").write(page)
     print(f"Wrote {out} ({len(page):,} bytes). Problems: {problems or 'none'}")
     if "--dry-run" in sys.argv or not os.environ.get("SMTP_PASS"):
-        print("Dry run: not sending.")
+        print("Dry run: not sending. Text version:\n" + "-" * 60)
+        print(to_text(page)[:6000])
     else:
         send(page)
