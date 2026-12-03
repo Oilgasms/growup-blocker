@@ -6,11 +6,8 @@ jobs:
     steps:
       - run: |
           for u in \
-            https://www.yukon-news.com/feed/ https://www.yukon-news.com/rss https://www.yukon-news.com/feed/rss/ \
-            https://www.yukon-news.com/news/feed https://www.cbc.ca/webfeed/rss/rss-canada-north \
-            https://rss.nytimes.com/services/xml/rss/nyt/Opinion.xml \
-            https://www.readtheline.ca/feed https://readtheline.substack.com/feed \
-            "https://www.reddit.com/r/hockey/top/.rss?t=day" "https://old.reddit.com/r/hockey/top/.rss?t=day"; do
+            "https://www.reddit.com/r/hockey/top.rss?t=day" "https://www.reddit.com/r/hockey/.rss" \
+            "https://www.reddit.com/r/hockey/top/.rss?t=day&limit=10"; do
             code=$(curl -s -L -A 'MorningPaper/1.0' -o /tmp/f -w '%{http_code}' --max-time 20 "$u")
             n=$(grep -o '<item\|<entry' /tmp/f | wc -l)
             first=$(grep -o -m1 '<title>[^<]*</title>' /tmp/f | sed -n 2p)
