@@ -109,7 +109,11 @@ function fmt(d, pattern) { return Utilities.formatDate(d, TZ(), pattern); }
 
 function fetchText(url, opts) {
   const o = Object.assign({ muteHttpExceptions: true, headers: { 'User-Agent': UA } }, opts || {});
-  const r = UrlFetchApp.fetch(url, o);
+  let r;
+  try { r = UrlFetchApp.fetch(url, o); } catch (e) {  // network hiccup: wait a moment, try once more
+    Utilities.sleep(3000);
+    r = UrlFetchApp.fetch(url, o);
+  }
   const code = r.getResponseCode();
   if (code >= 400) throw new Error('HTTP ' + code + ' from ' + url.split('/')[2]);
   return r.getContentText('UTF-8');

@@ -55,11 +55,11 @@ const ctx = {
   console,
   Logger: { log: (f, ...a) => { let i = 0; console.log(String(f).replace(/%s/g, () => a[i++])); } },
   Session: { getScriptTimeZone: () => TZNAME, getEffectiveUser: () => ({ getEmail: () => 'test@example.com' }) },
-  Utilities: { formatDate, base64Encode: (x) => Buffer.from(x).toString('base64') },
+  Utilities: { formatDate, sleep: () => {}, base64Encode: (x) => Buffer.from(x).toString('base64') },
   PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => PROPS[k] || null, setProperty: (k, v) => { PROPS[k] = v; } }) },
   UrlFetchApp: {
     fetch(url, opts) {
-      const args = ['-s', '-L', '--max-time', '30', '-w', '\n%{http_code}', url];
+      const args = ['-s', '-L', '--retry', '3', '--retry-all-errors', '--max-time', '30', '-w', '\n%{http_code}', url];
       for (const [k, v] of Object.entries((opts && opts.headers) || {})) args.unshift('-H', `${k}: ${v}`);
       const out = execFileSync('curl', args, { maxBuffer: 50 * 1024 * 1024 }).toString('utf8');
       const cut = out.lastIndexOf('\n');
