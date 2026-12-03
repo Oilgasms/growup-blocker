@@ -449,6 +449,7 @@ function simplifyEmailHtml(raw) {
 // ======================================================================= assemble
 function buildPaper() {
   PROBLEMS.length = 0;
+  PENDING_THREADS.length = 0;
   const parts = [safe('Weather', weather), safe('Oilers', nhl)];
   CONFIG.reddit.forEach(function (r) { parts.push(safe('r/' + r.sub, function () { return redditSub(r); })); });
   CONFIG.headlines.forEach(function (h) { parts.push(safe(h.name, function () { return headlines(h); })); });
@@ -473,7 +474,7 @@ function buildPaper() {
 function toText(page) {
   return unescapeHtml(page
       .replace(/<(style|script)\b[\s\S]*?<\/\1>/gi, '')
-      .replace(/<br\s*\/?>|<\/p>|<\/h[1-3]>|<hr>/gi, '\n')
+      .replace(/<br\s*\/?>|<\/p>|<\/h[1-4]>|<\/li>|<\/blockquote>|<hr>/gi, '\n')
       .replace(/<img [^>]*>/gi, '[image]\n')
       .replace(/<[^>]+>/g, ''))
       .replace(/\n{3,}/g, '\n\n').trim();
