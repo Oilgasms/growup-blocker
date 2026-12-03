@@ -54,7 +54,9 @@ const CONFIG = {
   // is true) so it's only included once and your inbox stays quiet. Find them under that label.
   emailNewsletters: {
     title: 'Newsletters',
-    search: 'from:substack.com OR from:readtheline.ca',
+    // Substack's own sign-in codes, receipts and account emails are left out.
+    search: '(from:substack.com OR from:readtheline.ca) -subject:"verification code" -subject:"sign in"' +
+        ' -subject:"receipt" -subject:"payment" -subject:"password"',
     archive: true,
     maxPerPaper: 5,
   },
@@ -116,7 +118,7 @@ function checkEmails() {
       ['Last 7 days, not yet in a paper', '(' + cfg.search + ') newer_than:7d -label:' + PAPER_LABEL.toLowerCase().replace(/ /g, '-')],
     ].forEach(function (q) {
       const found = GmailApp.search(q[1], 0, 5);
-      Logger.log('%s | %s: %s found', cfg.title, q[0], found.length === 5 ? '5+' : found.length);
+      Logger.log('%s | %s: %s found', cfg.title, q[0], found.length === 5 ? '5+' : String(found.length));
       if (q[0] === 'Any time') {
         found.forEach(function (t) {
           Logger.log('    %s | %s | %s', fmt(t.getLastMessageDate(), 'MMM d'), t.getMessages()[0].getFrom(), t.getFirstMessageSubject());
