@@ -131,4 +131,12 @@ const problems = vm.runInContext('PROBLEMS', ctx);
 const unexpected = problems.filter((p) => !/^r\//.test(p)); // Reddit may block CI servers; everything else must work
 if (unexpected.length) { console.error('UNEXPECTED PROBLEMS:', unexpected); process.exit(1); }
 vm.runInContext('checkEmails()', ctx);
+// Test-paper mode must find newsletters already filed, and must not file anything.
+const before = FILED.length;
+ctx.GmailApp.search = (q) => (/newer_than:2d/.test(q) && !/-label/.test(q) && /substack/.test(q) ? [fakeThread()] : []);
+ctx.GmailApp.sendEmail = () => {};
+vm.runInContext('sendTestPaper()', ctx);
+if (FILED.length !== before) { console.error('Test paper filed emails'); process.exit(1); }
+if (vm.runInContext('TEST_MODE.on', ctx)) { console.error('Test mode left on'); process.exit(1); }
+console.log('Test paper mode: OK');
 console.log('Harness OK');

@@ -113,6 +113,23 @@ function sendPaperNow() {
 }
 
 /**
+ * For trying out changes: sends a paper that includes the last 2 days of newsletters even if
+ * they were already in a paper, and changes nothing (no filing, no "seen" stories, no edition).
+ */
+function sendTestPaper() {
+  TEST_MODE.on = true;
+  try {
+    const page = buildPaper();
+    const to = CONFIG.sendTo || Session.getEffectiveUser().getEmail();
+    GmailApp.sendEmail(to, CONFIG.title + ' (test): ' + fmt(new Date(), 'EEE MMM d'), toText(page),
+        { htmlBody: page, name: CONFIG.title });
+    Logger.log('Test paper sent to %s. Problems: %s', to, PROBLEMS.length ? PROBLEMS.join('; ') : 'none');
+  } finally {
+    TEST_MODE.on = false;
+  }
+}
+
+/**
  * Troubleshooting: run this and read the Execution log. It shows what Gmail finds for the
  * newsletter and Reddit searches, step by step, without sending or filing anything.
  */
@@ -150,6 +167,7 @@ const PROBLEMS = [];
 const PENDING_SEEN = {};  // feed -> ids to remember once the paper is sent
 const PENDING_THREADS = []; // newsletter emails to label/archive once the paper is sent
 const EDITION = { n: 1 };    // running issue number, saved once the paper is sent
+const TEST_MODE = { on: false };
 let NEWSLETTER_BUDGET = 0;   // characters left before Gmail would clip the email
 
 function TZ() { return Session.getScriptTimeZone(); }
@@ -467,7 +485,7 @@ function headlineItems(cfg) {
     if (i.categories.some(function (c) { return skip.indexOf(c) >= 0; })) return false;
     return !must || must.test(i.title + ' ' + stripTags(i.summary));
   });
-  if (cfg.onlyNew) {
+  if (cfg.onlyNew && !TEST_MODE.on) {
     const seen = seenList(cfg.feed) || [];
     PENDING_SEEN[cfg.feed] = items.map(function (i) { return i.id; }).concat(seen).slice(0, 60);
     items = items.filter(function (i) { return seen.indexOf(i.id) < 0; });
@@ -507,7 +525,9 @@ function emailSection(cfg) {
   paperLabel();
   // in:anywhere also looks in Trash: a filter that trashes emails mentioning "subscribe" catches
   // almost every newsletter. Used ones are moved out of Trash and kept under the label.
-  const query = 'in:anywhere (' + cfg.search + ') newer_than:7d -label:' + PAPER_LABEL.toLowerCase().replace(/ /g, '-');
+  const query = TEST_MODE.on
+      ? 'in:anywhere (' + cfg.search + ') newer_than:2d'   // test: re-use recent ones, even if already in a paper
+      : 'in:anywhere (' + cfg.search + ') newer_than:7d -label:' + PAPER_LABEL.toLowerCase().replace(/ /g, '-');
   const threads = GmailApp.search(query, 0, cfg.maxPerPaper || 5);
   if (!threads.length) return quiet('Nothing new today.');
   // Oldest first, so a series reads in order.
