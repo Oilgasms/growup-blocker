@@ -26,6 +26,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete latest --yes --cleanup-tag || true
-          gh release create latest GrowUp.apk GrowUp-Windows.zip \
+          gh release create latest GrowUp.apk GrowUpLauncher.apk GrowUp-Windows.zip \
             --title "Grow Up (latest build)" \
-            --notes "Phone: download GrowUp.apk and open it on the phone. Windows: download GrowUp-Windows.zip, extract it, and double-click 1 - Install.cmd."
+            --notes "Phone blocker: GrowUp.apk. Home screen: GrowUpLauncher.apk. Windows Reddit block: GrowUp-Windows.zip (extract, run 1 - Install.cmd)."

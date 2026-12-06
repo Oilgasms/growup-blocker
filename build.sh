@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Builds GrowUp.apk with the plain Android SDK tools (no Gradle needed).
-# Needs: Java 17+, unzip, and internet access to dl.google.com on the first run.
+# Builds the Grow Up Android apps with the plain Android SDK tools (no Gradle).
+#   GrowUp.apk          - the Reels/Facebook blocker   (root: ./AndroidManifest.xml, ./src, ./res)
+#   GrowUpLauncher.apk  - the e-ink home screen         (./launcher/...)
+# Needs: Java 17+, unzip, and internet to dl.google.com on the first run.
 set -euo pipefail
 cd "$(dirname "$0")"
 SDK="${ANDROID_HOME:-$PWD/.sdk}"
@@ -19,24 +21,28 @@ if [ ! -f "$SDK/platforms/android-34/android.jar" ] || ! ls "$SDK"/build-tools/*
   "$SDKMANAGER" --sdk_root="$SDK" "platforms;android-34" "build-tools;34.0.0"
 fi
 JAR="$SDK/platforms/android-34/android.jar"
-# Use the newest build-tools installed.
-BT="$(ls -d "$SDK"/build-tools/*/ | sort -V | tail -1)"
-BT="${BT%/}"
+BT="$(ls -d "$SDK"/build-tools/*/ | sort -V | tail -1)"; BT="${BT%/}"
 echo "Using $BT"
 
-rm -rf build && mkdir -p build/compiled build/classes build/dex
-"$BT/aapt2" compile --dir res -o build/compiled
-"$BT/aapt2" link -o build/base.apk -I "$JAR" --manifest AndroidManifest.xml build/compiled/*.flat
-javac --release 8 -cp "$JAR" -d build/classes \
-  -Xlint:-options src/com/growup/blocker/*.java
-"$BT/d8" --release --min-api 26 --lib "$JAR" --output build/dex $(find build/classes -name '*.class')
-cp build/base.apk build/unsigned.apk
-(cd build/dex && zip -q ../unsigned.apk classes.dex)
-"$BT/zipalign" -f 4 build/unsigned.apk build/aligned.apk
-
-# A personal signing key, made once and kept next to this script.
-# Keep it: updates to the app must be signed with the same key.
+# A personal signing key, made once and kept in the repo. Updates must use the same key.
 [ -f growup.keystore ] || keytool -genkeypair -keystore growup.keystore -storepass growup1 \
   -keypass growup1 -alias growup -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=GrowUp" >/dev/null 2>&1
-"$BT/apksigner" sign --ks growup.keystore --ks-pass pass:growup1 --out GrowUp.apk build/aligned.apk
-echo "Built: $PWD/GrowUp.apk"
+
+# build_app <source dir> <output apk>
+build_app() {
+  local dir="$1" out="$2" b="build/$2"
+  echo "== building $out from $dir"
+  rm -rf "$b" && mkdir -p "$b/compiled" "$b/classes" "$b/dex"
+  "$BT/aapt2" compile --dir "$dir/res" -o "$b/compiled"
+  "$BT/aapt2" link -o "$b/base.apk" -I "$JAR" --manifest "$dir/AndroidManifest.xml" "$b"/compiled/*.flat
+  javac --release 8 -cp "$JAR" -d "$b/classes" -Xlint:-options $(find "$dir/src" -name '*.java')
+  "$BT/d8" --release --min-api 26 --lib "$JAR" --output "$b/dex" $(find "$b/classes" -name '*.class')
+  cp "$b/base.apk" "$b/unsigned.apk"
+  (cd "$b/dex" && zip -q ../unsigned.apk classes.dex)
+  "$BT/zipalign" -f 4 "$b/unsigned.apk" "$b/aligned.apk"
+  "$BT/apksigner" sign --ks growup.keystore --ks-pass pass:growup1 --out "$out" "$b/aligned.apk"
+  echo "Built: $PWD/$out"
+}
+
+build_app "." GrowUp.apk
+[ -d launcher ] && build_app launcher GrowUpLauncher.apk
