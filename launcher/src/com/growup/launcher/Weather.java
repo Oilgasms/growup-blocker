@@ -3,6 +3,7 @@ package com.growup.launcher;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.InputStream;
@@ -35,6 +36,20 @@ final class Weather {
         return "mixed";
     }
 
+    /** A little receipt glyph for the sky. */
+    static String symbol(int code) {
+        if (code == 0) return "☀";                              // ☀ clear
+        if (code == 1 || code == 2) return "⛅";                 // ⛅ part cloud
+        if (code == 3) return "☁";                              // ☁ cloudy
+        if (code == 45 || code == 48) return "≈";               // ≈ fog
+        if (code >= 51 && code <= 57) return "‧";               // ‧ drizzle
+        if (code >= 61 && code <= 67) return "☂";               // ☂ rain
+        if ((code >= 71 && code <= 77) || code == 85 || code == 86) return "❄"; // ❄ snow
+        if (code >= 80 && code <= 82) return "☔";               // ☔ showers
+        if (code >= 95) return "⚡";                             // ⚡ thunder
+        return "·";
+    }
+
     /** 16-point compass for the direction the wind blows FROM. */
     static String compass(double deg) {
         String[] pts = {"N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE",
@@ -61,7 +76,7 @@ final class Weather {
                             + "&current=temperature_2m,apparent_temperature,weather_code,"
                             + "wind_speed_10m,wind_direction_10m,wind_gusts_10m"
                             + "&daily=sunrise,sunset,daylight_duration,precipitation_probability_max,"
-                            + "temperature_2m_max,temperature_2m_min";
+                            + "temperature_2m_max,temperature_2m_min,weather_code&forecast_days=7";
                     HttpURLConnection con = (HttpURLConnection) new URL(url).openConnection();
                     con.setConnectTimeout(12000);
                     con.setReadTimeout(12000);
@@ -75,7 +90,25 @@ final class Weather {
                     JSONObject root = new JSONObject(bos.toString("UTF-8"));
                     JSONObject cur = root.getJSONObject("current");
                     JSONObject day = root.getJSONObject("daily");
+
+                    // 7-day strip, packed as one string: date|code|hi|lo|pop ; date|code|...
+                    JSONArray dates = day.getJSONArray("time");
+                    JSONArray dcode = day.getJSONArray("weather_code");
+                    JSONArray dhi = day.getJSONArray("temperature_2m_max");
+                    JSONArray dlo = day.getJSONArray("temperature_2m_min");
+                    JSONArray dpop = day.getJSONArray("precipitation_probability_max");
+                    StringBuilder days = new StringBuilder();
+                    for (int i = 0; i < dates.length(); i++) {
+                        if (i > 0) days.append(';');
+                        days.append(dates.getString(i)).append('|')
+                            .append(dcode.optInt(i, -1)).append('|')
+                            .append((int) Math.round(dhi.getDouble(i))).append('|')
+                            .append((int) Math.round(dlo.getDouble(i))).append('|')
+                            .append(dpop.optInt(i, 0));
+                    }
+
                     prefs(c).edit()
+                            .putString("days", days.toString())
                             .putLong("at", System.currentTimeMillis())
                             .putInt("temp", (int) Math.round(cur.getDouble("temperature_2m")))
                             .putInt("feels", (int) Math.round(cur.getDouble("apparent_temperature")))

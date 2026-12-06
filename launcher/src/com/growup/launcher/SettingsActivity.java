@@ -1,0 +1,146 @@
+package com.growup.launcher;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.os.Bundle;
+import android.provider.Settings;
+import android.text.InputType;
+import android.util.TypedValue;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+/**
+ * On-phone setup: paste the two Apps Script web-app links (Bible, workout) and turn on
+ * Notification access for the message "*" dots. Links live only on the phone, never in the repo.
+ */
+public class SettingsActivity extends Activity {
+
+    private EditText bible, workout;
+    private float d;
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        d = getResources().getDisplayMetrics().density;
+        SharedPreferences p = getSharedPreferences(ReaderActivity.PREFS, MODE_PRIVATE);
+
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setBackgroundColor(0xFFEAE7E0);
+        int pad = (int) (24 * d);
+        col.setPadding(pad, pad, pad, pad);
+
+        col.addView(head("SETUP"));
+        col.addView(label("Bible reading web-app link"));
+        bible = field(p.getString("url_bible", ""));
+        col.addView(bible);
+        col.addView(note("From your Bible Apps Script: the Listen link (ends in /exec?t=...)."));
+
+        col.addView(label("Workout web-app link"));
+        workout = field(p.getString("url_workout", ""));
+        col.addView(workout);
+        col.addView(note("From your workout Apps Script after you deploy it and run setupWorkoutListen."));
+
+        Button save = button("Save links");
+        save.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                getSharedPreferences(ReaderActivity.PREFS, MODE_PRIVATE).edit()
+                        .putString("url_bible", bible.getText().toString().trim())
+                        .putString("url_workout", workout.getText().toString().trim())
+                        .apply();
+                Toast.makeText(SettingsActivity.this, "Saved", Toast.LENGTH_SHORT).show();
+            }
+        });
+        col.addView(save);
+
+        col.addView(gap());
+        col.addView(note("Message dots (*) need Notification access:"));
+        Button notif = button("Open Notification access");
+        notif.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                try { startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")); }
+                catch (Exception e) {
+                    try { startActivity(new Intent(Settings.ACTION_SETTINGS)); } catch (Exception ignored) {}
+                }
+            }
+        });
+        col.addView(notif);
+
+        ScrollView sv = new ScrollView(this);
+        sv.setBackgroundColor(0xFFEAE7E0);
+        sv.addView(col);
+        setContentView(sv);
+    }
+
+    private TextView head(String s) {
+        TextView t = base(16, 0xFF2A2621);
+        t.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
+        t.setLetterSpacing(0.3f);
+        t.setText("* " + s + " *");
+        t.setPadding(0, 0, 0, (int) (18 * d));
+        return t;
+    }
+
+    private TextView label(String s) {
+        TextView t = base(13, 0xFF2A2621);
+        t.setText(s);
+        t.setPadding(0, (int) (14 * d), 0, (int) (4 * d));
+        return t;
+    }
+
+    private TextView note(String s) {
+        TextView t = base(12, 0xFF8C8578);
+        t.setText(s);
+        t.setPadding(0, (int) (3 * d), 0, (int) (6 * d));
+        return t;
+    }
+
+    private View gap() {
+        View v = new View(this);
+        v.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (18 * d)));
+        return v;
+    }
+
+    private EditText field(String value) {
+        EditText e = new EditText(this);
+        e.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        e.setTypeface(Typeface.MONOSPACE);
+        e.setTextColor(0xFF2A2621);
+        e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        e.setSingleLine(true);
+        e.setText(value);
+        e.setHint("https://script.google.com/.../exec?t=...");
+        e.setHintTextColor(0xFFB5AE9F);
+        return e;
+    }
+
+    private Button button(String s) {
+        Button bt = new Button(this);
+        bt.setText(s);
+        bt.setAllCaps(false);
+        bt.setTextColor(Color.WHITE);
+        bt.setBackgroundColor(0xFF2A2621);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = (int) (12 * d);
+        bt.setLayoutParams(lp);
+        return bt;
+    }
+
+    private TextView base(float sp, int color) {
+        TextView t = new TextView(this);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+        t.setTextColor(color);
+        t.setTypeface(Typeface.MONOSPACE);
+        return t;
+    }
+}

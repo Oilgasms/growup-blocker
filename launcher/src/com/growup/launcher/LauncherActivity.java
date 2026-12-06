@@ -13,9 +13,11 @@ import android.graphics.DashPathEffect;
 import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.Telephony;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -58,7 +60,7 @@ public class LauncherActivity extends Activity {
     private ViewFlipper flipper;
     private TextView footer;
     private TextView clockView, dateView;
-    private LinearLayout shortcutBox, weatherBody, appsBox;
+    private LinearLayout shortcutBox, homeAppsBox, weatherBody, appsBox;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private android.view.GestureDetector gestures;
 
@@ -93,11 +95,26 @@ public class LauncherActivity extends Activity {
         refreshFooter();
 
         appsBox.removeAllViews();
+        TextView setup = make(18, INK);
+        setup.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
+        setup.setText("* setup *");
+        int sv = (int) (12 * d);
+        setup.setPadding(0, sv, 0, sv);
+        setup.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View x) { startActivity(new Intent(LauncherActivity.this, SettingsActivity.class)); }
+        });
+        appsBox.addView(setup);
+        appsBox.addView(divider());
         for (View v : appRows()) appsBox.addView(v);
     }
 
     // ---------------------------------------------------------------- lifecycle
     private final BroadcastReceiver tick = new BroadcastReceiver() {
+        public void onReceive(Context c, Intent i) { refreshHome(); }
+    };
+
+    /** Fired by NotifService when notifications change, so the "*" dots update at once. */
+    private final BroadcastReceiver notif = new BroadcastReceiver() {
         public void onReceive(Context c, Intent i) { refreshHome(); }
     };
 
@@ -115,12 +132,20 @@ public class LauncherActivity extends Activity {
         f.addAction(Intent.ACTION_TIME_CHANGED);
         f.addAction(Intent.ACTION_TIMEZONE_CHANGED);
         registerReceiver(tick, f);
+        registerLocal(notif, new IntentFilter(NotifService.ACTION));
     }
 
     @Override
     protected void onPause() {
         super.onPause();
         try { unregisterReceiver(tick); } catch (RuntimeException ignored) {}
+        try { unregisterReceiver(notif); } catch (RuntimeException ignored) {}
+    }
+
+    /** Register an app-internal receiver, honouring Android 13+'s exported flag requirement. */
+    private void registerLocal(BroadcastReceiver r, IntentFilter f) {
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(r, f, Context.RECEIVER_NOT_EXPORTED);
+        else registerReceiver(r, f);
     }
 
     /** The launcher is home: Back shouldn't leave. It just returns to the clock. */
@@ -140,9 +165,6 @@ public class LauncherActivity extends Activity {
         LinearLayout col = column();
         col.setGravity(Gravity.CENTER);
 
-        col.addView(receiptTitle("GROW UP"));
-        col.addView(divider());
-
         clockView = make(72, INK);
         clockView.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
         clockView.setGravity(Gravity.CENTER);
@@ -154,6 +176,12 @@ public class LauncherActivity extends Activity {
         col.addView(dateView);
 
         col.addView(divider());
+
+        homeAppsBox = new LinearLayout(this);
+        homeAppsBox.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        col.addView(homeAppsBox, alp);
 
         shortcutBox = new LinearLayout(this);
         shortcutBox.setOrientation(LinearLayout.VERTICAL);
@@ -194,11 +222,58 @@ public class LauncherActivity extends Activity {
         dateView.setText(Config.CLOCK_24H ? date
                 : new SimpleDateFormat("a", Locale.US).format(now).toUpperCase(Locale.US) + "   " + date);
 
+        homeAppsBox.removeAllViews();
+        boolean first = true;
+        for (Config.HomeApp a : Config.HOME_APPS) {
+            final String pkg = resolvePkg(a.target);
+            if (pkg == null || getPackageManager().getLaunchIntentForPackage(pkg) == null) continue;  // not installed
+            if (!first) homeAppsBox.addView(divider());
+            first = false;
+            homeAppsBox.addView(homeAppRow(a.label, pkg));
+        }
+
         shortcutBox.removeAllViews();
         int minutes = now.getHours() * 60 + now.getMinutes();
         for (Config.Shortcut s : Config.SHORTCUTS) {
             if (inWindow(s.windows, minutes)) shortcutBox.addView(shortcutRow(s));
         }
+    }
+
+    /** "messages", "whatsapp", etc. — label left, a "*" on the right when something's unread. */
+    private View homeAppRow(String label, final String pkg) {
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        int v = (int) (11 * d);
+        r.setPadding(0, v, 0, v);
+
+        TextView l = make(19, INK);
+        l.setText(label.toLowerCase(Locale.US));
+
+        int n = NotifService.count(pkg);
+        TextView star = make(19, INK);
+        star.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
+        star.setGravity(Gravity.END);
+        star.setText(n > 0 ? stars(n) : "");
+
+        r.addView(l, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        r.addView(star, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        r.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View x) { launchPackage(pkg); }
+        });
+        return r;
+    }
+
+    private String stars(int n) {
+        if (n <= 1) return "*";
+        if (n == 2) return "**";
+        return "*** ";   // 3+
+    }
+
+    /** "sms" → the phone's default texting app; anything else is a package name as given. */
+    private String resolvePkg(String target) {
+        if (!"sms".equalsIgnoreCase(target)) return target;
+        String def = Telephony.Sms.getDefaultSmsPackage(this);
+        return def != null ? def : "com.google.android.apps.messaging";
     }
 
     private View shortcutRow(final Config.Shortcut s) {
@@ -233,6 +308,23 @@ public class LauncherActivity extends Activity {
         weatherBody.addView(row("SUNRISE", p.getString("sunrise", "?")));
         weatherBody.addView(row("SUNSET", p.getString("sunset", "?")));
         weatherBody.addView(row("DAYLIGHT", p.getString("light", "?") + " h"));
+
+        weatherBody.addView(divider());
+        weatherBody.addView(row("MOON", Moon.symbol() + "  " + Moon.name()));
+        weatherBody.addView(row("ILLUMINATED", Moon.illumination() + "%"));
+        weatherBody.addView(row("NEXT FULL", Moon.daysToFull() == 0 ? "tonight" : Moon.daysToFull() + " days"));
+
+        String days = p.getString("days", "");
+        if (!days.isEmpty()) {
+            weatherBody.addView(divider());
+            weatherBody.addView(subhead("7 DAYS"));
+            for (String entry : days.split(";")) {
+                String[] f = entry.split("\\|");
+                if (f.length < 5) continue;
+                weatherBody.addView(forecastRow(f));
+            }
+        }
+
         weatherBody.addView(divider());
         TextView stamp = make(11, FADE);
         stamp.setGravity(Gravity.CENTER);
@@ -275,6 +367,10 @@ public class LauncherActivity extends Activity {
         String t = s.target == null ? "" : s.target.trim();
         if (t.isEmpty()) {
             Toast.makeText(this, "Set a target for \"" + s.label + "\" in Config", Toast.LENGTH_LONG).show();
+        } else if (t.startsWith("read:")) {
+            Intent r = new Intent(this, ReaderActivity.class);
+            r.putExtra("key", t.substring("read:".length()));
+            startActivity(r);
         } else if (t.equalsIgnoreCase("email")) {
             openEmail();
         } else if (t.startsWith("http://") || t.startsWith("https://") || t.startsWith("mailto:")) {
@@ -419,6 +515,48 @@ public class LauncherActivity extends Activity {
         r.addView(l, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         r.addView(val, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         return r;
+    }
+
+    private TextView subhead(String s) {
+        TextView t = make(11, FADE);
+        t.setGravity(Gravity.CENTER);
+        t.setLetterSpacing(0.3f);
+        t.setPadding(0, (int) (2 * d), 0, (int) (6 * d));
+        t.setText("* " + s + " *");
+        return t;
+    }
+
+    /** One forecast line: weekday + sky glyph on the left, high/low and rain chance on the right. */
+    private View forecastRow(String[] f) {
+        String date = f[0];
+        int code = parseIntSafe(f[1], -1), hi = parseIntSafe(f[2], 0), lo = parseIntSafe(f[3], 0),
+                pop = parseIntSafe(f[4], 0);
+        String wd;
+        try {
+            Date dt = new SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(date);
+            String today = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
+            wd = date.equals(today) ? "today"
+                    : new SimpleDateFormat("EEE", Locale.US).format(dt).toLowerCase(Locale.US);
+        } catch (Exception e) { wd = date; }
+
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        int v = (int) (6 * d);
+        r.setPadding(0, v, 0, v);
+
+        TextView left = make(15, INK);
+        left.setText(Weather.symbol(code) + "  " + wd);
+        TextView right = make(15, FADE);
+        right.setGravity(Gravity.END);
+        right.setText(hi + "° / " + lo + "°" + (pop > 0 ? "   " + pop + "%" : ""));
+
+        r.addView(left, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.1f));
+        r.addView(right, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        return r;
+    }
+
+    private static int parseIntSafe(String s, int dflt) {
+        try { return Integer.parseInt(s.trim()); } catch (Exception e) { return dflt; }
     }
 
     private View divider() {
