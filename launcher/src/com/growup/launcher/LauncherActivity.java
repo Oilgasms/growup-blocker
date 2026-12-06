@@ -275,11 +275,13 @@ public class LauncherActivity extends Activity {
         String t = s.target == null ? "" : s.target.trim();
         if (t.isEmpty()) {
             Toast.makeText(this, "Set a target for \"" + s.label + "\" in Config", Toast.LENGTH_LONG).show();
-        } else if (t.startsWith("http://") || t.startsWith("https://")) {
+        } else if (t.equalsIgnoreCase("email")) {
+            openEmail();
+        } else if (t.startsWith("http://") || t.startsWith("https://") || t.startsWith("mailto:")) {
             try {
                 startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(t)));
             } catch (Exception e) {
-                Toast.makeText(this, "Nothing on the phone can open that link", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, "Nothing on the phone can open that", Toast.LENGTH_LONG).show();
             }
         } else {
             launchPackage(t);
@@ -290,6 +292,23 @@ public class LauncherActivity extends Activity {
         Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
         if (i != null) startActivity(i);
         else Toast.makeText(this, "Can't find: " + pkg, Toast.LENGTH_LONG).show();
+    }
+
+    /** Open whatever email app is set up (K-9 on the Sidephone), by category first, then by name. */
+    private void openEmail() {
+        Intent app = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_EMAIL);
+        if (app.resolveActivity(getPackageManager()) != null) {
+            app.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(app);
+            return;
+        }
+        String[] known = {"com.fsck.k9", "net.thunderbird.android", "org.kman.AquaMail",
+                "ch.protonmail.android", "me.bluemail.mail", "com.google.android.gm"};
+        for (String pkg : known) {
+            Intent li = getPackageManager().getLaunchIntentForPackage(pkg);
+            if (li != null) { startActivity(li); return; }
+        }
+        Toast.makeText(this, "No email app found", Toast.LENGTH_LONG).show();
     }
 
     // ---------------------------------------------------------------- paging

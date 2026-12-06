@@ -17,14 +17,15 @@ final class Config {
 
     /**
      * Home-screen shortcuts that only appear during their time window.
-     * target: an app's package name (e.g. "com.whatever.app") OR a link ("https://...").
+     * target: "email" (opens your mail app), an app's package name (e.g. "com.whatever.app"),
+     *         a link ("https://..."), or a "mailto:you@example.com" address.
      * If you don't know the package name, open the app from the all-apps list once and I can read it,
      * or leave it blank for now and the shortcut will tell you it needs setting.
      * Windows are 24h "HH:MM-HH:MM"; list more than one separated by commas.
      */
     static final Shortcut[] SHORTCUTS = {
-        new Shortcut("bible reading", "06:00-07:00, 21:00-23:00", /* target */ ""),
-        new Shortcut("workout",       "07:00-09:00",              /* target */ ""),
+        new Shortcut("bible reading", "06:00-07:00, 21:00-23:00", "email"),
+        new Shortcut("workout",       "07:00-09:00",              "email"),
     };
 
     static final class Shortcut {
