@@ -1,5 +1,5 @@
 /**
- * Workout web app — STANDALONE, editorial design.
+ * Workout web app — STANDALONE, vintage-receipt design (matches the launcher).
  * Self-contained: it does NOT need your workout email project.
  * Put it in its own new Apps Script project (script.google.com > New project).
  *
@@ -15,8 +15,6 @@
 const WORKOUT_SHEET_ID = "1ezfrNTfIvEWl_mphezu3zOHHLqCIJjRi4sE3gAHbHho";
 const WORKOUT_TAB = "Phase 3: Getting Serious";
 
-// Column positions (0 = A); only a fallback. The header row (Morning/Lunch/Evening/Notes) wins.
-// Current layout: A date, B day, C bike, D Morning, E Lunch, F Evening, G Notes
 const W_COL = { bike: 2, morning: 3, lunch: 4, evening: 5, notes: 6 };
 const W_WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
 const W_MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
@@ -68,38 +66,37 @@ function setupWorkoutListen() {
     url + "?t=" + props.getProperty("WORKOUT_LISTEN_TOKEN") + "&d=" + key);
 }
 
-/* ============================ THE PAGE (editorial) ============================ */
+/* ============================ THE PAGE ============================ */
 
 const WORKOUT_HEAD =
   '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">' +
   '<meta name="viewport" content="width=device-width, initial-scale=1">' +
   '<link rel="preconnect" href="https://fonts.googleapis.com">' +
   '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>' +
-  '<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">' +
+  '<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=League+Spartan:wght@800&display=swap" rel="stylesheet">' +
   '<style>' +
-  ':root{--paper:#FBFAF7;--ink:#1C1A15;--mut:#8C867B;--line:#E8E3D9;--accent:#C75B39}' +
-  '@media (prefers-color-scheme:dark){:root{--paper:#14130E;--ink:#ECE8DE;--mut:#908A7E;--line:#2E2B23;--accent:#E3906A}}' +
+  ':root{--paper:#F2EDE1;--ink:#221E17;--mut:#8A8271;--line:#CCC4B1;--red:#B23A2B}' +
+  '@media (prefers-color-scheme:dark){:root{--paper:#171410;--ink:#ECE5D4;--mut:#8A8370;--line:#363027;--red:#DE6A55}}' +
   '*{box-sizing:border-box;margin:0}html,body{background:var(--paper)}' +
-  "body{font-family:'Inter',-apple-system,Segoe UI,Roboto,sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased}" +
-  'article{max-width:640px;margin:0;padding:54px 26px 76px;animation:rise .55s ease both}' +
-  '@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}' +
-  '.bar{display:block;width:38px;height:4px;background:var(--accent);border-radius:2px}' +
-  '.kicker{font-size:12px;font-weight:600;letter-spacing:.2em;text-transform:uppercase;color:var(--mut);margin:20px 0 12px}' +
-  "h1{font-family:'Fraunces',Georgia,serif;font-weight:600;font-optical-sizing:auto;font-size:clamp(44px,16vw,70px);line-height:.9;letter-spacing:-.025em}" +
-  '.date{font-size:15px;color:var(--mut);margin-top:12px;letter-spacing:.01em}' +
-  '.sets{margin-top:38px}' +
-  '.set{padding:20px 0;border-top:1px solid var(--line)}.set:first-child{border-top:none;padding-top:0}' +
-  '.lab{font-size:11.5px;font-weight:600;letter-spacing:.18em;text-transform:uppercase;color:var(--accent);margin-bottom:9px}' +
-  ".move{font-family:'Fraunces',Georgia,serif;font-weight:400;font-size:clamp(23px,7.2vw,31px);line-height:1.16;letter-spacing:-.01em}" +
-  '.move .at{color:var(--mut);font-style:italic}' +
-  '.bike{margin-top:24px;font-size:13.5px;color:var(--mut);letter-spacing:.06em;text-transform:uppercase}' +
-  '.notes{margin-top:46px;border-top:1px solid var(--line);padding-top:28px}' +
-  ".nkicker{font-family:'Fraunces',Georgia,serif;font-style:italic;font-weight:500;font-size:23px;color:var(--ink);margin-bottom:16px}" +
-  '.notes ol{list-style:none;padding:0}' +
-  '.notes li{display:flex;gap:15px;padding:11px 0;font-size:16.5px;line-height:1.55;border-bottom:1px solid var(--line)}.notes li:last-child{border-bottom:none}' +
-  '.mk{flex:0 0 auto;min-width:28px;font-weight:600;font-size:12.5px;color:var(--accent);padding-top:4px;letter-spacing:.04em}' +
-  ".rest{font-family:'Fraunces',Georgia,serif;font-style:italic;font-size:24px;color:var(--mut);margin-top:40px;line-height:1.3}" +
-  'footer{margin-top:62px;text-align:center;color:var(--line);letter-spacing:.7em;font-size:15px}' +
+  "body{font-family:'Space Mono',ui-monospace,monospace;color:var(--ink);-webkit-font-smoothing:antialiased}" +
+  'main{max-width:620px;margin:0;padding:46px 26px 54px}' +
+  '.kick{font-size:12px;letter-spacing:.28em;color:var(--mut)}' +
+  "h1{font-family:'League Spartan',Arial,sans-serif;font-weight:800;font-size:clamp(46px,19vw,78px);line-height:.82;letter-spacing:-.03em;text-transform:uppercase;margin:12px 0 0}" +
+  '.redrule{border:none;border-top:2.5px solid var(--red);margin:14px 0 6px}' +
+  '.sub{font-size:14px;color:var(--mut)}' +
+  '.sets{margin-top:30px}' +
+  '.row{display:flex;align-items:baseline;margin:10px 0;font-size:14px}' +
+  '.row .n{white-space:nowrap;font-weight:700;letter-spacing:.1em}' +
+  '.row .d{flex:1;border-bottom:1.7px dotted var(--line);margin:0 8px 4px}' +
+  '.row .v{white-space:normal;text-align:right;max-width:58%;line-height:1.35}' +
+  '.bike{margin-top:18px;font-size:12.5px;color:var(--mut);letter-spacing:.14em;text-transform:uppercase}' +
+  '.sec{display:flex;align-items:center;gap:12px;margin:34px 0 14px}' +
+  '.sec span{font-size:12px;letter-spacing:.3em;color:var(--mut)}' +
+  '.sec::after{content:"";flex:1;border-top:2.5px solid var(--red)}' +
+  '.note{display:flex;gap:13px;margin:9px 0;font-size:14px;line-height:1.5}' +
+  '.note .mk{flex:0 0 auto;min-width:24px;font-weight:700;color:var(--red)}' +
+  '.rest{font-size:17px;color:var(--mut);margin-top:30px;line-height:1.5}' +
+  '.end{margin-top:40px;border-top:1.5px dashed var(--line)}' +
   '</style></head><body>';
 
 function workoutPageHtml_(row, key) {
@@ -109,44 +106,44 @@ function workoutPageHtml_(row, key) {
 
   var parts = key.split("-").map(Number);
   var when = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2], 12));
-  var day = Utilities.formatDate(when, "UTC", "EEEE");
-  var longDate = Utilities.formatDate(when, "UTC", "MMMM d, y");
+  var kick = (Utilities.formatDate(when, "UTC", "EEE") + " · " + Utilities.formatDate(when, "UTC", "dd MMM y")).toUpperCase();
+  var longDate = Utilities.formatDate(when, "UTC", "EEEE, MMMM d");
 
-  var header =
-    '<header><span class="bar"></span><p class="kicker">Grow&nbsp;Up &middot; Training Log</p>' +
-    '<h1>' + day + '</h1><p class="date">' + longDate + '</p></header>';
+  var header = '<div class="kick">' + kick + '</div><h1>Workout</h1><hr class="redrule">' +
+               '<div class="sub">' + longDate + '</div>';
 
   var sets = [["Morning", morning], ["Lunch", lunch], ["Evening", evening]]
     .filter(function (s) { return s[1]; })
-    .map(function (s) { return '<div class="set"><p class="lab">' + s[0] + '</p><p class="move">' + moveHtml_(s[1]) + '</p></div>'; })
-    .join("");
+    .map(function (s) {
+      return '<div class="row"><span class="n">' + s[0].toUpperCase() +
+             '</span><span class="d"></span><span class="v">' + moveHtml_(s[1]) + '</span></div>';
+    }).join("");
 
   var lines = notes.split(/\r?\n/).map(function (l) { return l.trim().replace(/^"+|"+$/g, "").trim(); })
     .filter(function (l) { return l && l !== "@"; });
   var notesHtml = lines.length ?
-    '<section class="notes"><p class="nkicker">The notes</p><ol>' +
+    '<div class="sec"><span>THE NOTES</span></div>' +
     lines.map(function (l) {
       var m = l.match(/^(\d+[A-Za-z]?)[.:)]\s*(.*)$/);
       var mk = m ? m[1] : "·", tx = m ? m[2] : l;
-      return '<li><span class="mk">' + esc_(mk) + '</span><span>' + esc_(tx) + '</span></li>';
-    }).join("") + '</ol></section>' : "";
+      return '<div class="note"><span class="mk">' + esc_(mk) + '</span><span>' + esc_(tx) + '</span></div>';
+    }).join("") : "";
 
   var body;
   if (!sets && !notesHtml) {
-    body = '<article>' + header + '<p class="rest">Rest day. Spin the legs out, eat well, sleep.</p>' +
-           '<footer>&middot; &middot; &middot; &middot; &middot; &middot; &middot;</footer></article>';
+    body = '<main>' + header + '<p class="rest">Rest day. Spin the legs out, eat well, sleep.</p><div class="end"></div></main>';
   } else {
-    body = '<article>' + header +
+    body = '<main>' + header +
            (sets ? '<section class="sets">' + sets + '</section>' : "") +
-           (bike ? '<p class="bike">Bike &middot; ' + esc_(bike) + '</p>' : "") +
+           (bike ? '<p class="bike">Bike · ' + esc_(bike) + '</p>' : "") +
            notesHtml +
-           '<footer>&middot; &middot; &middot; &middot; &middot; &middot; &middot;</footer></article>';
+           '<div class="end"></div></main>';
   }
   return WORKOUT_HEAD + body + '</body></html>';
 }
 
 function moveHtml_(t) {
-  return esc_(t).replace(/\s@\s*(.+)$/, ' <span class="at">@ $1</span>');
+  return esc_(t).replace(/\s@\s*(.+)$/, ' <span style="color:var(--mut);font-style:italic">@ $1</span>');
 }
 function esc_(s) {
   return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
