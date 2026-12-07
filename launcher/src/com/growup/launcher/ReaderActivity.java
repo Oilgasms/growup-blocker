@@ -34,6 +34,7 @@ public class ReaderActivity extends Activity {
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);                            // the Bible reader reads aloud with JS
         s.setDomStorageEnabled(true);
+        s.setTextZoom(82);                                     // smaller text to suit the small screen
         s.setCacheMode(online() ? WebSettings.LOAD_DEFAULT : WebSettings.LOAD_CACHE_ELSE_NETWORK);
         web.setWebViewClient(new WebViewClient());               // keep links inside this screen
         try { CookieManager.getInstance().setAcceptThirdPartyCookies(web, true); } catch (Exception ignored) {}

@@ -75,9 +75,9 @@ public class LauncherActivity extends Activity {
         flipper.addView(wrapScroll(buildApps()));       // 2
         flipper.setDisplayedChild(HOME);
 
-        footer = make(11, FADE);
+        footer = make(9.5f, FADE);
         footer.setGravity(Gravity.CENTER);
-        footer.setPadding(0, (int) (6 * d), 0, (int) (10 * d));
+        footer.setPadding(0, (int) (4 * d), 0, (int) (8 * d));
         footer.setLetterSpacing(0.15f);
 
         LinearLayout root = new LinearLayout(this);
@@ -93,10 +93,10 @@ public class LauncherActivity extends Activity {
         refreshFooter();
 
         appsBox.removeAllViews();
-        TextView setup = make(18, INK);
+        TextView setup = make(13, INK);
         setup.setTypeface(Fonts.monoBold(this));
         setup.setText("* setup *");
-        int sv = (int) (12 * d);
+        int sv = (int) (8 * d);
         setup.setPadding(0, sv, 0, sv);
         setup.setOnClickListener(new View.OnClickListener() {
             public void onClick(View x) { startActivity(new Intent(LauncherActivity.this, SettingsActivity.class)); }
@@ -159,12 +159,12 @@ public class LauncherActivity extends Activity {
         LinearLayout col = column();
         col.setGravity(Gravity.CENTER);
 
-        dateView = make(12, FADE);
+        dateView = make(10, FADE);
         dateView.setGravity(Gravity.CENTER);
         dateView.setLetterSpacing(0.28f);
         col.addView(dateView);
 
-        clockView = make(82, INK);
+        clockView = make(58, INK);
         clockView.setTypeface(Fonts.display(this));
         clockView.setGravity(Gravity.CENTER);
         clockView.setPadding(0, (int) (2 * d), 0, 0);
@@ -182,7 +182,7 @@ public class LauncherActivity extends Activity {
         shortcutBox.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = (int) (14 * d);
+        lp.topMargin = (int) (10 * d);
         col.addView(shortcutBox, lp);
 
         return pad(col);
@@ -230,16 +230,16 @@ public class LauncherActivity extends Activity {
 
     /** "messages" ....... * (red when unread). */
     private View homeAppRow(String label, final String pkg) {
-        TextView l = make(19, INK);
+        TextView l = make(14, INK);
         l.setText(label.toLowerCase(Locale.US));
 
         int n = NotifService.count(pkg);
-        TextView star = make(19, RED);
+        TextView star = make(14, RED);
         star.setTypeface(Fonts.monoBold(this));
         star.setGravity(Gravity.END);
         star.setText(n > 0 ? stars(n) : "");
 
-        LinearLayout r = leaderRow(l, star, 11);
+        LinearLayout r = leaderRow(l, star, 7);
         r.setOnClickListener(new View.OnClickListener() {
             public void onClick(View x) { launchPackage(pkg); }
         });
@@ -263,12 +263,12 @@ public class LauncherActivity extends Activity {
         LinearLayout r = new LinearLayout(this);
         r.setOrientation(LinearLayout.HORIZONTAL);
         r.setGravity(Gravity.CENTER);
-        int v = (int) (5 * d);
+        int v = (int) (3 * d);
         r.setPadding(0, v, 0, v);
 
-        TextView arrow = make(14, RED);
+        TextView arrow = make(11.5f, RED);
         arrow.setText("→ ");
-        TextView t = make(14, FADE);
+        TextView t = make(11.5f, FADE);
         t.setLetterSpacing(0.05f);
         t.setText(s.label.toLowerCase(Locale.US));
 
@@ -316,7 +316,7 @@ public class LauncherActivity extends Activity {
         }
 
         weatherBody.addView(divider());
-        TextView stamp = make(11, FADE);
+        TextView stamp = make(9.5f, FADE);
         stamp.setGravity(Gravity.CENTER);
         stamp.setText("updated " + new SimpleDateFormat("HH:mm", Locale.US).format(new Date(p.getLong("at", 0))));
         weatherBody.addView(stamp);
@@ -337,9 +337,9 @@ public class LauncherActivity extends Activity {
             final String pkg = ri.activityInfo.packageName;
             if (pkg.equals(getPackageName())) continue;
             String label = ri.loadLabel(pm).toString();
-            TextView t = make(18, INK);
+            TextView t = make(13, INK);
             t.setText(label.toLowerCase(Locale.US));
-            int vY = (int) (12 * d);
+            int vY = (int) (8 * d);
             t.setPadding(0, vY, 0, vY);
             t.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View x) { launchPackage(pkg); }
@@ -440,8 +440,8 @@ public class LauncherActivity extends Activity {
     }
 
     private View pad(View v) {
-        int h = (int) (26 * d);
-        v.setPadding(h, (int) (30 * d), h, (int) (22 * d));
+        int h = (int) (20 * d);
+        v.setPadding(h, (int) (20 * d), h, (int) (16 * d));
         return v;
     }
 
@@ -463,7 +463,7 @@ public class LauncherActivity extends Activity {
 
     /** Big League Spartan page title, like the WORKOUT masthead. */
     private TextView masthead(String s) {
-        TextView t = make(40, INK);
+        TextView t = make(28, INK);
         t.setTypeface(Fonts.display(this));
         t.setGravity(Gravity.CENTER);
         t.setText(s.toUpperCase(Locale.US));
@@ -471,32 +471,32 @@ public class LauncherActivity extends Activity {
     }
 
     private TextView center(String s) {
-        TextView t = make(15, FADE);
+        TextView t = make(12, FADE);
         t.setGravity(Gravity.CENTER);
         t.setText(s);
-        int v = (int) (20 * d);
+        int v = (int) (16 * d);
         t.setPadding(0, v, 0, v);
         return t;
     }
 
     private TextView bigLine(String s) {
-        TextView t = make(26, INK);
+        TextView t = make(18, INK);
         t.setTypeface(Fonts.monoBold(this));
         t.setGravity(Gravity.CENTER);
-        t.setPadding(0, (int) (2 * d), 0, (int) (12 * d));
+        t.setPadding(0, (int) (2 * d), 0, (int) (8 * d));
         t.setText(s);
         return t;
     }
 
     /** A receipt line: label — dotted leader — value. */
     private View row(String label, String value) {
-        TextView l = make(15, FADE);
+        TextView l = make(11.5f, FADE);
         l.setText(label);
         l.setLetterSpacing(0.05f);
-        TextView val = make(15, INK);
+        TextView val = make(11.5f, INK);
         val.setText(value);
         val.setGravity(Gravity.END);
-        return leaderRow(l, val, 7);
+        return leaderRow(l, val, 4);
     }
 
     /** label (left, wrap) ....... value (right, wrap), dotted leader filling the middle. */
@@ -508,7 +508,7 @@ public class LauncherActivity extends Activity {
         r.addView(left, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         LinearLayout.LayoutParams lead = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
-        lead.setMargins((int) (7 * d), 0, (int) (7 * d), 0);
+        lead.setMargins((int) (6 * d), 0, (int) (6 * d), 0);
         r.addView(new DottedLeader(this, d), lead);
         LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -522,8 +522,8 @@ public class LauncherActivity extends Activity {
         LinearLayout r = new LinearLayout(this);
         r.setOrientation(LinearLayout.HORIZONTAL);
         r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setPadding(0, (int) (26 * d), 0, (int) (12 * d));
-        TextView t = make(11, FADE);
+        r.setPadding(0, (int) (16 * d), 0, (int) (8 * d));
+        TextView t = make(9.5f, FADE);
         t.setLetterSpacing(0.3f);
         t.setText(s);
         r.addView(t);
@@ -547,12 +547,12 @@ public class LauncherActivity extends Activity {
                     : new SimpleDateFormat("EEE", Locale.US).format(dt).toLowerCase(Locale.US);
         } catch (Exception e) { wd = date; }
 
-        TextView left = make(15, INK);
+        TextView left = make(11.5f, INK);
         left.setText(Weather.symbol(code) + "  " + wd);
-        TextView right = make(15, FADE);
+        TextView right = make(11.5f, FADE);
         right.setText(hi + "° / " + lo + "°" + (pop > 0 ? "   " + pop + "%" : ""));
         right.setGravity(Gravity.END);
-        return leaderRow(left, right, 6);
+        return leaderRow(left, right, 3);
     }
 
     private static int parseIntSafe(String s, int dflt) {
@@ -564,8 +564,8 @@ public class LauncherActivity extends Activity {
         View v = new View(this);
         v.setBackgroundColor(RED);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, (int) (2.6f * d));
-        lp.setMargins(0, (int) (14 * d), 0, (int) (8 * d));
+                ViewGroup.LayoutParams.MATCH_PARENT, (int) (2.2f * d));
+        lp.setMargins(0, (int) (10 * d), 0, (int) (6 * d));
         v.setLayoutParams(lp);
         return v;
     }
@@ -586,7 +586,7 @@ public class LauncherActivity extends Activity {
             paint.setStrokeWidth(Math.max(1f, d));
             paint.setPathEffect(new DashPathEffect(new float[]{4 * d, 4 * d}, 0));
             setLayoutParams(new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, (int) (9 * d)));
+                    ViewGroup.LayoutParams.MATCH_PARENT, (int) (6 * d)));
         }
         @Override
         protected void onDraw(Canvas c) {
@@ -605,12 +605,12 @@ public class LauncherActivity extends Activity {
             paint.setColor(LINE);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeCap(Paint.Cap.ROUND);
-            paint.setStrokeWidth(2f * d);
-            paint.setPathEffect(new DashPathEffect(new float[]{0.1f, 4.2f * d}, 0));
+            paint.setStrokeWidth(1.6f * d);
+            paint.setPathEffect(new DashPathEffect(new float[]{0.1f, 3.4f * d}, 0));
         }
         @Override
         protected void onDraw(Canvas c) {
-            float y = getHeight() - 5 * d;
+            float y = getHeight() - 3.5f * d;
             c.drawLine(0, y, getWidth(), y, paint);
         }
     }
