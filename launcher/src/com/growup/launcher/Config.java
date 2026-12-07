@@ -28,17 +28,16 @@ final class Config {
     };
 
     /**
-     * Home-screen shortcuts that only appear during their time window.
+     * Small home-screen shortcuts, shown all day under the message apps.
      * target:
      *   "read:bible"  / "read:workout"  open today's reading/workout inside the launcher
      *                 (set the web-app links once from the setup screen on the APPS page),
      *   "email"       opens your mail app,
      *   a package name (e.g. "com.whatever.app"), a link ("https://..."), or "mailto:you@example.com".
-     * Windows are 24h "HH:MM-HH:MM"; list more than one separated by commas.
      */
     static final Shortcut[] SHORTCUTS = {
-        new Shortcut("bible reading", "06:00-07:00, 21:00-23:00", "read:bible"),
-        new Shortcut("workout",       "07:00-09:00",              "read:workout"),
+        new Shortcut("workout",       "read:workout"),
+        new Shortcut("bible reading", "read:bible"),
     };
 
     static final class HomeApp {
@@ -47,9 +46,7 @@ final class Config {
     }
 
     static final class Shortcut {
-        final String label, windows, target;
-        Shortcut(String label, String windows, String target) {
-            this.label = label; this.windows = windows; this.target = target;
-        }
+        final String label, target;
+        Shortcut(String label, String target) { this.label = label; this.target = target; }
     }
 }

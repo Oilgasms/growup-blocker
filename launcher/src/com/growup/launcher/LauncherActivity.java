@@ -233,10 +233,7 @@ public class LauncherActivity extends Activity {
         }
 
         shortcutBox.removeAllViews();
-        int minutes = now.getHours() * 60 + now.getMinutes();
-        for (Config.Shortcut s : Config.SHORTCUTS) {
-            if (inWindow(s.windows, minutes)) shortcutBox.addView(shortcutRow(s));
-        }
+        for (Config.Shortcut s : Config.SHORTCUTS) shortcutBox.addView(shortcutRow(s));
     }
 
     /** "messages", "whatsapp", etc. — label left, a "*" on the right when something's unread. */
@@ -276,13 +273,14 @@ public class LauncherActivity extends Activity {
         return def != null ? def : "com.google.android.apps.messaging";
     }
 
+    /** Small, all-day: "→ workout", "→ bible reading". */
     private View shortcutRow(final Config.Shortcut s) {
-        TextView t = make(22, INK);
-        t.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
+        TextView t = make(14, FADE);
         t.setGravity(Gravity.CENTER);
-        t.setText("→ " + s.label.toUpperCase(Locale.US));
-        int v = (int) (10 * d);
-        t.setPadding(v, v, v, v);
+        t.setLetterSpacing(0.05f);
+        t.setText("→ " + s.label.toLowerCase(Locale.US));
+        int v = (int) (5 * d);
+        t.setPadding(0, v, 0, v);
         t.setOnClickListener(new View.OnClickListener() {
             public void onClick(View x) { launchTarget(s); }
         });
@@ -584,25 +582,4 @@ public class LauncherActivity extends Activity {
         }
     }
 
-    // ---------------------------------------------------------------- time windows
-    /** "06:00-07:00, 21:00-23:00" → is the given minute-of-day inside any window? */
-    static boolean inWindow(String windows, int minute) {
-        for (String part : windows.split(",")) {
-            String[] ab = part.trim().split("-");
-            if (ab.length != 2) continue;
-            int from = parseMin(ab[0]), to = parseMin(ab[1]);
-            if (from < 0 || to < 0) continue;
-            if (from <= to ? (minute >= from && minute < to) : (minute >= from || minute < to)) return true;
-        }
-        return false;
-    }
-
-    private static int parseMin(String hhmm) {
-        String[] p = hhmm.trim().split(":");
-        try {
-            return Integer.parseInt(p[0]) * 60 + (p.length > 1 ? Integer.parseInt(p[1]) : 0);
-        } catch (NumberFormatException e) {
-            return -1;
-        }
-    }
 }
