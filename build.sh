@@ -34,7 +34,9 @@ build_app() {
   echo "== building $out from $dir"
   rm -rf "$b" && mkdir -p "$b/compiled" "$b/classes" "$b/dex"
   "$BT/aapt2" compile --dir "$dir/res" -o "$b/compiled"
-  "$BT/aapt2" link -o "$b/base.apk" -I "$JAR" --manifest "$dir/AndroidManifest.xml" "$b"/compiled/*.flat
+  local ASSETS=()
+  [ -d "$dir/assets" ] && ASSETS=(-A "$dir/assets")
+  "$BT/aapt2" link -o "$b/base.apk" -I "$JAR" --manifest "$dir/AndroidManifest.xml" "${ASSETS[@]}" "$b"/compiled/*.flat
   javac --release 8 -cp "$JAR" -d "$b/classes" -Xlint:-options $(find "$dir/src" -name '*.java')
   "$BT/d8" --release --min-api 26 --lib "$JAR" --output "$b/dex" $(find "$b/classes" -name '*.class')
   cp "$b/base.apk" "$b/unsigned.apk"

@@ -8,10 +8,8 @@ import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.ResolveInfo;
 import android.graphics.Canvas;
-import android.graphics.Color;
 import android.graphics.DashPathEffect;
 import android.graphics.Paint;
-import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -40,19 +38,19 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Grow Up launcher: a receipt / e-ink home screen.
- *   Home (centre): the time, and schedule shortcuts that appear only in their window.
- *   Swipe right  : the weather (built for a bike commute).
+ * Grow Up launcher: a receipt / vintage home screen.
+ *   Home (centre): the time, your message apps (with a red * when unread), and small all-day links.
+ *   Swipe right  : the weather (built for a bike commute) + moon + 7-day.
  *   Swipe left   : your apps.
- * No news here on purpose.
  */
 public class LauncherActivity extends Activity {
 
-    // Warm "thermal paper" palette.
-    private static final int PAPER = 0xFFEAE7E0;
-    private static final int INK = 0xFF2A2621;
-    private static final int FADE = 0xFF8C8578;
-    private static final int LINE = 0xFFB5AE9F;
+    // Warm paper, ink, and one vintage-red accent (matches the reading pages).
+    private static final int PAPER = 0xFFF2EDE1;
+    private static final int INK = 0xFF221E17;
+    private static final int FADE = 0xFF8A8271;
+    private static final int LINE = 0xFFCCC4B1;
+    private static final int RED = 0xFFB23A2B;
 
     private static final int WEATHER = 0, HOME = 1, APPS = 2;
 
@@ -96,7 +94,7 @@ public class LauncherActivity extends Activity {
 
         appsBox.removeAllViews();
         TextView setup = make(18, INK);
-        setup.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
+        setup.setTypeface(Fonts.monoBold(this));
         setup.setText("* setup *");
         int sv = (int) (12 * d);
         setup.setPadding(0, sv, 0, sv);
@@ -112,8 +110,6 @@ public class LauncherActivity extends Activity {
     private final BroadcastReceiver tick = new BroadcastReceiver() {
         public void onReceive(Context c, Intent i) { refreshHome(); }
     };
-
-    /** Fired by NotifService when notifications change, so the "*" dots update at once. */
     private final BroadcastReceiver notif = new BroadcastReceiver() {
         public void onReceive(Context c, Intent i) { refreshHome(); }
     };
@@ -142,13 +138,11 @@ public class LauncherActivity extends Activity {
         try { unregisterReceiver(notif); } catch (RuntimeException ignored) {}
     }
 
-    /** Register an app-internal receiver, honouring Android 13+'s exported flag requirement. */
     private void registerLocal(BroadcastReceiver r, IntentFilter f) {
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(r, f, Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(r, f);
     }
 
-    /** The launcher is home: Back shouldn't leave. It just returns to the clock. */
     @Override
     public void onBackPressed() {
         if (flipper.getDisplayedChild() != HOME) showPage(HOME);
@@ -165,30 +159,30 @@ public class LauncherActivity extends Activity {
         LinearLayout col = column();
         col.setGravity(Gravity.CENTER);
 
-        clockView = make(72, INK);
-        clockView.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
-        clockView.setGravity(Gravity.CENTER);
-        col.addView(clockView);
-
-        dateView = make(15, FADE);
+        dateView = make(12, FADE);
         dateView.setGravity(Gravity.CENTER);
-        dateView.setLetterSpacing(0.2f);
+        dateView.setLetterSpacing(0.28f);
         col.addView(dateView);
 
-        col.addView(divider());
+        clockView = make(82, INK);
+        clockView.setTypeface(Fonts.display(this));
+        clockView.setGravity(Gravity.CENTER);
+        clockView.setPadding(0, (int) (2 * d), 0, 0);
+        col.addView(clockView);
+
+        col.addView(redRule());
 
         homeAppsBox = new LinearLayout(this);
         homeAppsBox.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        col.addView(homeAppsBox, alp);
+        col.addView(homeAppsBox, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         shortcutBox = new LinearLayout(this);
         shortcutBox.setOrientation(LinearLayout.VERTICAL);
         shortcutBox.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = (int) (6 * d);
+        lp.topMargin = (int) (14 * d);
         col.addView(shortcutBox, lp);
 
         return pad(col);
@@ -196,8 +190,8 @@ public class LauncherActivity extends Activity {
 
     private View buildWeather() {
         LinearLayout col = column();
-        col.addView(receiptTitle(Config.PLACE.toUpperCase(Locale.US)));
-        col.addView(divider());
+        col.addView(masthead(Config.PLACE));
+        col.addView(redRule());
         weatherBody = new LinearLayout(this);
         weatherBody.setOrientation(LinearLayout.VERTICAL);
         col.addView(weatherBody);
@@ -206,8 +200,8 @@ public class LauncherActivity extends Activity {
 
     private View buildApps() {
         LinearLayout col = column();
-        col.addView(receiptTitle("APPS"));
-        col.addView(divider());
+        col.addView(masthead("Apps"));
+        col.addView(redRule());
         appsBox = new LinearLayout(this);
         appsBox.setOrientation(LinearLayout.VERTICAL);
         col.addView(appsBox);
@@ -218,15 +212,13 @@ public class LauncherActivity extends Activity {
     private void refreshHome() {
         Date now = new Date();
         clockView.setText(new SimpleDateFormat(Config.CLOCK_24H ? "HH:mm" : "h:mm", Locale.US).format(now));
-        String date = new SimpleDateFormat("EEE dd MMM yyyy", Locale.US).format(now).toUpperCase(Locale.US);
-        dateView.setText(Config.CLOCK_24H ? date
-                : new SimpleDateFormat("a", Locale.US).format(now).toUpperCase(Locale.US) + "   " + date);
+        dateView.setText(new SimpleDateFormat("EEE · dd MMM yyyy", Locale.US).format(now).toUpperCase(Locale.US));
 
         homeAppsBox.removeAllViews();
         boolean first = true;
         for (Config.HomeApp a : Config.HOME_APPS) {
             final String pkg = resolvePkg(a.target);
-            if (pkg == null || getPackageManager().getLaunchIntentForPackage(pkg) == null) continue;  // not installed
+            if (pkg == null || getPackageManager().getLaunchIntentForPackage(pkg) == null) continue;
             if (!first) homeAppsBox.addView(divider());
             first = false;
             homeAppsBox.addView(homeAppRow(a.label, pkg));
@@ -236,24 +228,18 @@ public class LauncherActivity extends Activity {
         for (Config.Shortcut s : Config.SHORTCUTS) shortcutBox.addView(shortcutRow(s));
     }
 
-    /** "messages", "whatsapp", etc. — label left, a "*" on the right when something's unread. */
+    /** "messages" ....... * (red when unread). */
     private View homeAppRow(String label, final String pkg) {
-        LinearLayout r = new LinearLayout(this);
-        r.setOrientation(LinearLayout.HORIZONTAL);
-        int v = (int) (11 * d);
-        r.setPadding(0, v, 0, v);
-
         TextView l = make(19, INK);
         l.setText(label.toLowerCase(Locale.US));
 
         int n = NotifService.count(pkg);
-        TextView star = make(19, INK);
-        star.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
+        TextView star = make(19, RED);
+        star.setTypeface(Fonts.monoBold(this));
         star.setGravity(Gravity.END);
         star.setText(n > 0 ? stars(n) : "");
 
-        r.addView(l, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        r.addView(star, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout r = leaderRow(l, star, 11);
         r.setOnClickListener(new View.OnClickListener() {
             public void onClick(View x) { launchPackage(pkg); }
         });
@@ -263,28 +249,35 @@ public class LauncherActivity extends Activity {
     private String stars(int n) {
         if (n <= 1) return "*";
         if (n == 2) return "**";
-        return "*** ";   // 3+
+        return "***";
     }
 
-    /** "sms" → the phone's default texting app; anything else is a package name as given. */
     private String resolvePkg(String target) {
         if (!"sms".equalsIgnoreCase(target)) return target;
         String def = Telephony.Sms.getDefaultSmsPackage(this);
         return def != null ? def : "com.google.android.apps.messaging";
     }
 
-    /** Small, all-day: "→ workout", "→ bible reading". */
+    /** Small, all-day: "→ workout", "→ bible reading" (red arrow). */
     private View shortcutRow(final Config.Shortcut s) {
-        TextView t = make(14, FADE);
-        t.setGravity(Gravity.CENTER);
-        t.setLetterSpacing(0.05f);
-        t.setText("→ " + s.label.toLowerCase(Locale.US));
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        r.setGravity(Gravity.CENTER);
         int v = (int) (5 * d);
-        t.setPadding(0, v, 0, v);
-        t.setOnClickListener(new View.OnClickListener() {
+        r.setPadding(0, v, 0, v);
+
+        TextView arrow = make(14, RED);
+        arrow.setText("→ ");
+        TextView t = make(14, FADE);
+        t.setLetterSpacing(0.05f);
+        t.setText(s.label.toLowerCase(Locale.US));
+
+        r.addView(arrow);
+        r.addView(t);
+        r.setOnClickListener(new View.OnClickListener() {
             public void onClick(View x) { launchTarget(s); }
         });
-        return t;
+        return r;
     }
 
     // ---------------------------------------------------------------- weather content
@@ -314,8 +307,7 @@ public class LauncherActivity extends Activity {
 
         String days = p.getString("days", "");
         if (!days.isEmpty()) {
-            weatherBody.addView(divider());
-            weatherBody.addView(subhead("7 DAYS"));
+            weatherBody.addView(sectionLabel("7 DAYS"));
             for (String entry : days.split(";")) {
                 String[] f = entry.split("\\|");
                 if (f.length < 5) continue;
@@ -343,10 +335,9 @@ public class LauncherActivity extends Activity {
         });
         for (ResolveInfo ri : apps) {
             final String pkg = ri.activityInfo.packageName;
-            if (pkg.equals(getPackageName())) continue;  // don't list ourselves
+            if (pkg.equals(getPackageName())) continue;
             String label = ri.loadLabel(pm).toString();
             TextView t = make(18, INK);
-            t.setTypeface(Typeface.MONOSPACE);
             t.setText(label.toLowerCase(Locale.US));
             int vY = (int) (12 * d);
             t.setPadding(0, vY, 0, vY);
@@ -388,7 +379,6 @@ public class LauncherActivity extends Activity {
         else Toast.makeText(this, "Can't find: " + pkg, Toast.LENGTH_LONG).show();
     }
 
-    /** Open whatever email app is set up (K-9 on the Sidephone), by category first, then by name. */
     private void openEmail() {
         Intent app = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_EMAIL);
         if (app.resolveActivity(getPackageManager()) != null) {
@@ -451,7 +441,7 @@ public class LauncherActivity extends Activity {
 
     private View pad(View v) {
         int h = (int) (26 * d);
-        v.setPadding(h, (int) (28 * d), h, (int) (20 * d));
+        v.setPadding(h, (int) (30 * d), h, (int) (22 * d));
         return v;
     }
 
@@ -467,16 +457,16 @@ public class LauncherActivity extends Activity {
         TextView t = new TextView(this);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
         t.setTextColor(color);
-        t.setTypeface(Typeface.MONOSPACE);
+        t.setTypeface(Fonts.mono(this));
         return t;
     }
 
-    private TextView receiptTitle(String s) {
-        TextView t = make(13, INK);
-        t.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
+    /** Big League Spartan page title, like the WORKOUT masthead. */
+    private TextView masthead(String s) {
+        TextView t = make(40, INK);
+        t.setTypeface(Fonts.display(this));
         t.setGravity(Gravity.CENTER);
-        t.setLetterSpacing(0.4f);
-        t.setText("* " + s + " *");
+        t.setText(s.toUpperCase(Locale.US));
         return t;
     }
 
@@ -491,40 +481,60 @@ public class LauncherActivity extends Activity {
 
     private TextView bigLine(String s) {
         TextView t = make(26, INK);
-        t.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
+        t.setTypeface(Fonts.monoBold(this));
         t.setGravity(Gravity.CENTER);
-        t.setPadding(0, (int) (2 * d), 0, (int) (10 * d));
+        t.setPadding(0, (int) (2 * d), 0, (int) (12 * d));
         t.setText(s);
         return t;
     }
 
-    /** A receipt line: label on the left, value right-aligned. */
+    /** A receipt line: label — dotted leader — value. */
     private View row(String label, String value) {
-        LinearLayout r = new LinearLayout(this);
-        r.setOrientation(LinearLayout.HORIZONTAL);
-        int v = (int) (7 * d);
-        r.setPadding(0, v, 0, v);
         TextView l = make(15, FADE);
         l.setText(label);
         l.setLetterSpacing(0.05f);
         TextView val = make(15, INK);
         val.setText(value);
         val.setGravity(Gravity.END);
-        r.addView(l, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        r.addView(val, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        return leaderRow(l, val, 7);
+    }
+
+    /** label (left, wrap) ....... value (right, wrap), dotted leader filling the middle. */
+    private LinearLayout leaderRow(TextView left, TextView right, int padV) {
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        int v = (int) (padV * d);
+        r.setPadding(0, v, 0, v);
+        r.addView(left, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        LinearLayout.LayoutParams lead = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+        lead.setMargins((int) (7 * d), 0, (int) (7 * d), 0);
+        r.addView(new DottedLeader(this, d), lead);
+        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rp.gravity = Gravity.BOTTOM;
+        r.addView(right, rp);
         return r;
     }
 
-    private TextView subhead(String s) {
+    /** A small label with a red rule trailing off to the right, like the page's "THE NOTES —". */
+    private View sectionLabel(String s) {
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(0, (int) (26 * d), 0, (int) (12 * d));
         TextView t = make(11, FADE);
-        t.setGravity(Gravity.CENTER);
         t.setLetterSpacing(0.3f);
-        t.setPadding(0, (int) (2 * d), 0, (int) (6 * d));
-        t.setText("* " + s + " *");
-        return t;
+        t.setText(s);
+        r.addView(t);
+        View bar = new View(this);
+        bar.setBackgroundColor(RED);
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(0, (int) (2.3f * d), 1f);
+        bp.setMargins((int) (12 * d), (int) (3 * d), 0, 0);
+        r.addView(bar, bp);
+        return r;
     }
 
-    /** One forecast line: weekday + sky glyph on the left, high/low and rain chance on the right. */
     private View forecastRow(String[] f) {
         String date = f[0];
         int code = parseIntSafe(f[1], -1), hi = parseIntSafe(f[2], 0), lo = parseIntSafe(f[3], 0),
@@ -537,31 +547,34 @@ public class LauncherActivity extends Activity {
                     : new SimpleDateFormat("EEE", Locale.US).format(dt).toLowerCase(Locale.US);
         } catch (Exception e) { wd = date; }
 
-        LinearLayout r = new LinearLayout(this);
-        r.setOrientation(LinearLayout.HORIZONTAL);
-        int v = (int) (6 * d);
-        r.setPadding(0, v, 0, v);
-
         TextView left = make(15, INK);
         left.setText(Weather.symbol(code) + "  " + wd);
         TextView right = make(15, FADE);
-        right.setGravity(Gravity.END);
         right.setText(hi + "° / " + lo + "°" + (pop > 0 ? "   " + pop + "%" : ""));
-
-        r.addView(left, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.1f));
-        r.addView(right, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        return r;
+        right.setGravity(Gravity.END);
+        return leaderRow(left, right, 6);
     }
 
     private static int parseIntSafe(String s, int dflt) {
         try { return Integer.parseInt(s.trim()); } catch (Exception e) { return dflt; }
     }
 
+    /** A bold red hairline, like the rule under the masthead. */
+    private View redRule() {
+        View v = new View(this);
+        v.setBackgroundColor(RED);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, (int) (2.6f * d));
+        lp.setMargins(0, (int) (14 * d), 0, (int) (8 * d));
+        v.setLayoutParams(lp);
+        return v;
+    }
+
     private View divider() {
         return new DashDivider(this, d);
     }
 
-    /** A dashed tear-off rule, like a perforated receipt line. */
+    /** A faint dashed separator between list rows. */
     private static class DashDivider extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final float d;
@@ -582,4 +595,23 @@ public class LauncherActivity extends Activity {
         }
     }
 
+    /** The dotted leader that fills the gap between a label and its value. */
+    private static class DottedLeader extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final float d;
+        DottedLeader(Context c, float density) {
+            super(c);
+            d = density;
+            paint.setColor(LINE);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeWidth(2f * d);
+            paint.setPathEffect(new DashPathEffect(new float[]{0.1f, 4.2f * d}, 0));
+        }
+        @Override
+        protected void onDraw(Canvas c) {
+            float y = getHeight() - 5 * d;
+            c.drawLine(0, y, getWidth(), y, paint);
+        }
+    }
 }
