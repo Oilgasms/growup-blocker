@@ -39,6 +39,18 @@ final class Config {
     /** Daily phone-time goal in minutes: the home line turns red past it. */
     static final int SCREEN_GOAL_MIN = 90;
 
+    /**
+     * Email apps whose new mail shows in the INBOX page (your phone's default mail app is added too).
+     */
+    static final String[] EMAIL_APPS = {
+            "com.google.android.gm", "com.fsck.k9", "net.thunderbird.android", "eu.faircode.email",
+            "ch.protonmail.android", "com.microsoft.office.outlook", "org.kman.AquaMail",
+            "me.bluemail.mail", "com.samsung.android.email.provider",
+    };
+
+    /** Emails left out of the inbox: sender or subject containing any of these (editable in setup). */
+    static final String EMAIL_SKIP = "cheyne, morning paper, daily paper, workout, newsletters";
+
     /** TODAY page one-tap timers, in minutes. */
     static final int[] TIMERS = {5, 10, 25, 60};
 

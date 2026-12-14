@@ -23,14 +23,17 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * Watches notifications for two things:
  *  - counts, so the home screen can show a "*" next to a messaging app with something unread;
- *  - for the messaging apps on the home screen (Messages, Messenger, WhatsApp) only: the sender,
- *    text and reply button, for the receipt-style inbox (APPS > inbox).
+ *  - for the messaging apps on the home screen (Messages, Messenger, WhatsApp) and your email app:
+ *    the sender, text and reply button, for the receipt-style INBOX page. Emails whose sender or
+ *    subject contain a "skip" word (Bible, workout, Morning Paper...) are left out.
  * Everything stays in memory on the phone; nothing is saved or sent anywhere.
  * You turn this on once in Android's "Notification access" settings (the setup screen links there).
  */
 public class NotifService extends NotificationListenerService {
 
     static final String ACTION = "com.growup.launcher.NOTIF";
+    /** In ReaderActivity.PREFS: comma-separated words; matching emails stay out of the inbox. */
+    static final String PREF_EMAIL_SKIP = "email_skip";
     private static final Map<String, Integer> COUNTS = new ConcurrentHashMap<String, Integer>();
     private static final Map<String, Convo> CONVOS = new ConcurrentHashMap<String, Convo>();
     private static final int MAX_CONVOS = 40;
@@ -120,6 +123,70 @@ public class NotifService extends NotificationListenerService {
         return false;
     }
 
+    private boolean isEmailApp(String pkg) {
+        for (String p : Config.EMAIL_APPS) if (p.equals(pkg)) return true;
+        try {
+            Intent mail = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_EMAIL);
+            android.content.pm.ResolveInfo ri = getPackageManager().resolveActivity(mail, 0);
+            return ri != null && ri.activityInfo != null && pkg.equals(ri.activityInfo.packageName);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** Bible / workout / Morning Paper emails etc.: matched on sender + subject, any case. */
+    private boolean skipEmail(String sender, String subject) {
+        String hay = ((sender == null ? "" : sender) + " " + (subject == null ? "" : subject))
+                .toLowerCase(java.util.Locale.US).replace('\u2019', '\'');
+        String words = getSharedPreferences(ReaderActivity.PREFS, MODE_PRIVATE)
+                .getString(PREF_EMAIL_SKIP, Config.EMAIL_SKIP);
+        for (String w : words.split(",")) {
+            w = w.trim().toLowerCase(java.util.Locale.US).replace('\u2019', '\'');
+            if (!w.isEmpty() && hay.contains(w)) return true;
+        }
+        return false;
+    }
+
+    /** An email notification: sender, subject, preview. Summaries ("3 new emails") are skipped. */
+    private void captureEmail(StatusBarNotification sbn) {
+        Notification n = sbn.getNotification();
+        if ((n.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return;
+        Bundle x = n.extras;
+        if (x == null) return;
+        CharSequence from = x.getCharSequence(Notification.EXTRA_TITLE);
+        CharSequence subject = x.getCharSequence(Notification.EXTRA_TEXT);
+        CharSequence big = x.getCharSequence(Notification.EXTRA_BIG_TEXT);
+        if (from == null || (subject == null && big == null)) return;
+        if (x.getCharSequenceArray(Notification.EXTRA_TEXT_LINES) != null && big == null) return;  // "inbox" list
+        String body = big != null ? big.toString() : subject.toString();
+        String subj = subject != null ? subject.toString() : body.split("\n", 2)[0];
+        if (skipEmail(from.toString(), body + " " + subj)) {
+            CONVOS.remove(sbn.getKey());
+            return;
+        }
+        Convo c = CONVOS.get(sbn.getKey());
+        if (c == null) c = new Convo(sbn.getKey(), sbn.getPackageName());
+        c.app = "email";
+        c.title = from.toString();
+        List<Msg> msgs = new ArrayList<Msg>();
+        msgs.add(new Msg(from.toString(), body.trim(), sbn.getPostTime(), false));
+        c.msgs = msgs;
+        c.open = n.contentIntent;
+        c.reply = null;
+        c.markRead = null;
+        if (n.actions != null) {
+            for (Notification.Action a : n.actions) {
+                RemoteInput[] ri = a.getRemoteInputs();
+                if (ri != null && ri.length > 0 && c.reply == null) c.reply = a;
+                else if (Build.VERSION.SDK_INT >= 28
+                        && a.getSemanticAction() == Notification.Action.SEMANTIC_ACTION_MARK_AS_READ) c.markRead = a;
+            }
+        }
+        c.live = true;
+        CONVOS.put(c.key, c);
+        trim();
+    }
+
     private String appLabel(String pkg) {
         for (Config.HomeApp a : Config.HOME_APPS) if (a.target.equals(pkg)) return a.label;
         return "messages";
@@ -128,7 +195,10 @@ public class NotifService extends NotificationListenerService {
     private void capture(StatusBarNotification sbn) {
         try {
             String pkg = sbn.getPackageName();
-            if (!isMessagingApp(pkg)) return;
+            if (!isMessagingApp(pkg)) {
+                if (isEmailApp(pkg)) captureEmail(sbn);
+                return;
+            }
             Notification n = sbn.getNotification();
             if ((n.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return;   // the "3 new messages" summary
             Bundle x = n.extras;

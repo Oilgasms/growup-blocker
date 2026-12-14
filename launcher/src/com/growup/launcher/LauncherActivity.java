@@ -87,8 +87,7 @@ public class LauncherActivity extends Activity {
     private TextView footer;
     private TextView clockView, dateView, alarmView, screenView, torchView;
     private LinearLayout screenBox, todoBox, usedBox;
-    private TextView eventView, glanceView, focusView, bedView;
-    private Agenda.Event nextEvent;
+    private TextView glanceView, focusView, bedView;
     private boolean torchOn;
     private String torchId;
     private List<ScreenTime.App> screenApps = new ArrayList<ScreenTime.App>();
@@ -257,18 +256,6 @@ public class LauncherActivity extends Activity {
         alarmView.setVisibility(View.GONE);
         col.addView(alarmView);
 
-        eventView = make(9.5f, INK);
-        eventView.setLetterSpacing(0.2f);
-        eventView.setGravity(Gravity.CENTER);
-        eventView.setVisibility(View.GONE);
-        eventView.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View x) {
-                if (nextEvent != null) go(new Intent(Intent.ACTION_VIEW, nextEvent.uri()));
-            }
-        });
-        dpad(eventView, INK, "event");
-        col.addView(eventView);
-
         focusView = make(9.5f, INK);
         focusView.setLetterSpacing(0.2f);
         focusView.setGravity(Gravity.CENTER);
@@ -434,9 +421,6 @@ public class LauncherActivity extends Activity {
         String alarm = nextAlarm();
         alarmView.setText(alarm);
         alarmView.setVisibility(alarm.isEmpty() ? View.GONE : View.VISIBLE);
-        nextEvent = Agenda.next(this);
-        eventView.setText(nextEvent == null ? "" : nextEvent.line());
-        eventView.setVisibility(nextEvent == null ? View.GONE : View.VISIBLE);
 
         homeAppsBox.removeAllViews();
         boolean first = true;

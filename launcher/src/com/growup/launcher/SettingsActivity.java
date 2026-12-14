@@ -28,7 +28,7 @@ import android.widget.Toast;
  */
 public class SettingsActivity extends Activity {
 
-    private EditText bible, workout, news;
+    private EditText bible, workout, news, skip;
     private float d;
 
     @Override
@@ -60,13 +60,20 @@ public class SettingsActivity extends Activity {
         col.addView(news);
         col.addView(note("Any web link, e.g. the \"view in browser\" link of your daily news email."));
 
-        Button save = button("Save links");
+        col.addView(label("Keep these emails out of the inbox"));
+        skip = field(p.getString(NotifService.PREF_EMAIL_SKIP, Config.EMAIL_SKIP));
+        col.addView(skip);
+        col.addView(note("Comma-separated words. An email whose sender or subject has any of them is left out "
+                + "(your Bible, workout and Morning Paper emails)."));
+
+        Button save = button("Save");
         save.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 getSharedPreferences(ReaderActivity.PREFS, MODE_PRIVATE).edit()
                         .putString("url_bible", bible.getText().toString().trim())
                         .putString("url_workout", workout.getText().toString().trim())
                         .putString("url_news", news.getText().toString().trim())
+                        .putString(NotifService.PREF_EMAIL_SKIP, skip.getText().toString().trim())
                         .apply();
                 Toast.makeText(SettingsActivity.this, "Saved", Toast.LENGTH_SHORT).show();
             }
@@ -98,16 +105,6 @@ public class SettingsActivity extends Activity {
             }
         });
         col.addView(usage);
-
-        col.addView(gap());
-        col.addView(note("Next calendar event under the clock (next 12 hours) needs calendar access."));
-        Button cal = button("Allow calendar");
-        cal.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) {
-                requestPermissions(new String[]{android.Manifest.permission.READ_CALENDAR}, 7);
-            }
-        });
-        col.addView(cal);
 
         col.addView(gap());
         col.addView(note("Hide notifications on the lock screen (Android setting): Notifications > "

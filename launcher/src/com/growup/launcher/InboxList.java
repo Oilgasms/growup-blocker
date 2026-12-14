@@ -67,7 +67,7 @@ final class InboxList {
         if (all.isEmpty()) {
             TextView t = text(12, FADE);
             t.setGravity(Gravity.CENTER);
-            t.setText("nothing yet\n\nnew messages from messages, messenger\nand whatsapp show up here as they come in.\n\n"
+            t.setText("nothing yet\n\nnew messages from messages, messenger,\nwhatsapp and email show up here as they come in.\n\n"
                     + "(needs Notification access: APPS > setup)");
             t.setPadding(0, (int) (24 * d), 0, 0);
             body.addView(t);
