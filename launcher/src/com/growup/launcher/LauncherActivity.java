@@ -88,6 +88,7 @@ public class LauncherActivity extends Activity {
     private TextView clockView, dateView, alarmView, screenView, torchView;
     private LinearLayout screenBox, todoBox, usedBox;
     private TextView glanceView, focusView, bedView;
+    private View timerView, focusRowView, quickView;
     private boolean torchOn;
     private String torchId;
     private List<ScreenTime.App> screenApps = new ArrayList<ScreenTime.App>();
@@ -235,7 +236,11 @@ public class LauncherActivity extends Activity {
             public void onClick(View x) { openClock(); }
         });
         clockView.setOnLongClickListener(new View.OnLongClickListener() {
-            public boolean onLongClick(View x) { setTorch(!torchOn); return true; }
+            public boolean onLongClick(View x) {
+                if (!Sections.on(LauncherActivity.this, "torch") && !torchOn) return false;
+                setTorch(!torchOn);
+                return true;
+            }
         });
         dpad(clockView, INK, "clock");
         col.addView(clockView);
@@ -336,9 +341,9 @@ public class LauncherActivity extends Activity {
         todoBox = new LinearLayout(this);
         todoBox.setOrientation(LinearLayout.VERTICAL);
         today.addView(todoBox);
-        today.addView(timerRow());
-        today.addView(focusRow());
-        today.addView(quickRow());
+        today.addView(timerView = timerRow());
+        today.addView(focusRowView = focusRow());
+        today.addView(quickView = quickRow());
         screenBox = new LinearLayout(this);
         screenBox.setOrientation(LinearLayout.VERTICAL);
         today.addView(screenBox);
@@ -415,7 +420,7 @@ public class LauncherActivity extends Activity {
         long fu = Focus.until(this);
         focusView.setText(fu == 0 ? "" : "FOCUS · " + Math.max(1, (fu - now.getTime() + 59999) / 60000) + " MIN LEFT · TAP TO END");
         focusView.setVisibility(fu == 0 ? View.GONE : View.VISIBLE);
-        boolean bed = pastBedtime();
+        boolean bed = Sections.on(this, "bedtime") && pastBedtime();
         bedView.setText(bed ? "PAST BEDTIME · PUT IT DOWN" : "");
         bedView.setVisibility(bed ? View.VISIBLE : View.GONE);
         String alarm = nextAlarm();
@@ -432,7 +437,8 @@ public class LauncherActivity extends Activity {
             homeAppsBox.addView(homeAppRow(a.label, pkg));
         }
 
-        refreshMedia();
+        if (Sections.on(this, "media")) refreshMedia();
+        else mediaBox.removeAllViews();
 
         shortcutBox.removeAllViews();
         for (int i = 0; i < Config.SHORTCUTS.length; i++) {
@@ -440,6 +446,9 @@ public class LauncherActivity extends Activity {
             shortcutBox.addView(todayRow(Config.SHORTCUTS[i]));
         }
         refreshTodos();
+        timerView.setVisibility(Sections.on(this, "timers") ? View.VISIBLE : View.GONE);
+        focusRowView.setVisibility(Sections.on(this, "focus") ? View.VISIBLE : View.GONE);
+        quickView.setVisibility(Sections.on(this, "quick") ? View.VISIBLE : View.GONE);
         refreshScreenTime();
         restoreFocus(focusTag);
         renderInbox();
@@ -708,6 +717,13 @@ public class LauncherActivity extends Activity {
     /** Home line "PHONE TODAY · 1H 12M" (red past Config.SCREEN_GOAL_MIN) + the TODAY page breakdown. */
     private void refreshScreenTime() {
         if (screenView == null) return;
+        boolean showLine = Sections.on(this, "phone"), showList = Sections.on(this, "screen");
+        screenView.setVisibility(showLine ? View.VISIBLE : View.GONE);
+        if (!showLine && !showList && !Sections.on(this, "used")) {
+            screenBox.removeAllViews();
+            if (usedBox != null) usedBox.removeAllViews();
+            return;
+        }
         boolean allowed = ScreenTime.allowed(this);
         if (!allowed) {
             screenView.setText("PHONE TODAY · TAP TO TURN ON");
@@ -729,6 +745,7 @@ public class LauncherActivity extends Activity {
         refreshUsed();
 
         screenBox.removeAllViews();
+        if (!showList) return;
         screenBox.addView(sectionLabel("SCREEN TIME"));
         if (screenApps.isEmpty()) {
             screenBox.addView(row("NOTHING YET", "0m"));
@@ -763,6 +780,7 @@ public class LauncherActivity extends Activity {
     private void refreshUsed() {
         if (usedBox == null) return;
         usedBox.removeAllViews();
+        if (!Sections.on(this, "used")) return;
         int n = 0;
         for (ScreenTime.App a : screenApps) {
             if (n >= 4) break;
@@ -789,6 +807,7 @@ public class LauncherActivity extends Activity {
     private void refreshTodos() {
         if (todoBox == null) return;
         todoBox.removeAllViews();
+        if (!Sections.on(this, "todo")) return;
         todoBox.addView(sectionLabel("TO DO"));
         List<Todos.Item> items = Todos.load(this);
         for (int i = 0; i < items.size(); i++) {
@@ -858,7 +877,7 @@ public class LauncherActivity extends Activity {
     /** Home line under the clock: "-14° ❄ LIGHT SNOW · 60% SNOW" (tap: weather page). */
     private void refreshGlance() {
         SharedPreferences p = Weather.prefs(this);
-        if (p.getLong("at", 0) == 0) { glanceView.setVisibility(View.GONE); return; }
+        if (p.getLong("at", 0) == 0 || !Sections.on(this, "glance")) { glanceView.setVisibility(View.GONE); return; }
         int code = p.getInt("code", -1), pop = p.getInt("pop", 0);
         String g = p.getInt("temp", 0) + "° " + Weather.symbol(code) + " " + Weather.condition(code);
         if (pop >= 30) g += " · " + pop + "% " + (p.getInt("hi", 0) <= 0 ? "SNOW" : "RAIN");
@@ -1035,6 +1054,7 @@ public class LauncherActivity extends Activity {
         arrow.setGravity(Gravity.END);
         boolean done = Streaks.doneToday(this, s.target);
         int streak = Streaks.count(this, s.target);
+        if (!Sections.on(this, "streaks")) { done = false; streak = 0; }
         String tail = done ? "✓" : "→";
         if (streak > 1 || (done && streak > 0)) {
             String n = streak + "d  ";
@@ -1082,7 +1102,7 @@ public class LauncherActivity extends Activity {
 
         // TODAY · HOURLY: from this hour to midnight (at least 8 hours)
         String hours = p.getString("hours", "");
-        if (!hours.isEmpty()) {
+        if (!hours.isEmpty() && Sections.on(this, "hourly")) {
             weatherBody.addView(sectionLabel("HOURLY"));
             boolean firstHour = true, wrapped = false;
             int nowH = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY), prevH = -1;
@@ -1102,13 +1122,15 @@ public class LauncherActivity extends Activity {
         weatherBody.addView(row("SUNSET", p.getString("sunset", "?")));
         weatherBody.addView(row("DAYLIGHT", p.getString("light", "?") + " h"));
 
-        weatherBody.addView(divider());
-        weatherBody.addView(row("MOON", Moon.symbol() + "  " + Moon.name()));
-        weatherBody.addView(row("ILLUMINATED", Moon.illumination() + "%"));
-        weatherBody.addView(row("NEXT FULL", Moon.daysToFull() == 0 ? "tonight" : Moon.daysToFull() + " days"));
+        if (Sections.on(this, "moon")) {
+            weatherBody.addView(divider());
+            weatherBody.addView(row("MOON", Moon.symbol() + "  " + Moon.name()));
+            weatherBody.addView(row("ILLUMINATED", Moon.illumination() + "%"));
+            weatherBody.addView(row("NEXT FULL", Moon.daysToFull() == 0 ? "tonight" : Moon.daysToFull() + " days"));
+        }
 
         // Aurora: NOAA Kp for the next 12 hours, plus how cloudy tonight looks.
-        if (p.getLong("kp_at", 0) > System.currentTimeMillis() - 12L * 3600 * 1000) {
+        if (Sections.on(this, "aurora") && p.getLong("kp_at", 0) > System.currentTimeMillis() - 12L * 3600 * 1000) {
             int kp10 = p.getInt("kp", 0);
             String odds = kp10 >= 50 ? "storm! look up" : kp10 >= 30 ? "good chance" : kp10 >= 20 ? "maybe" : "unlikely";
             weatherBody.addView(divider());
@@ -1118,7 +1140,7 @@ public class LauncherActivity extends Activity {
         }
 
         String days = p.getString("days", "");
-        if (!days.isEmpty()) {
+        if (!days.isEmpty() && Sections.on(this, "days")) {
             weatherBody.addView(sectionLabel("7 DAYS"));
             for (String entry : days.split(";")) {
                 String[] f = entry.split("\\|");
@@ -1129,7 +1151,7 @@ public class LauncherActivity extends Activity {
 
         // NEARBY: the towns around (Config.NEARBY)
         String nearby = p.getString("nearby", "");
-        if (!nearby.isEmpty()) {
+        if (!nearby.isEmpty() && Sections.on(this, "nearby")) {
             weatherBody.addView(sectionLabel("NEARBY"));
             for (String entry : nearby.split(";")) {
                 String[] f = entry.split("\\|");

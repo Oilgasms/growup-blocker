@@ -80,6 +80,29 @@ public class SettingsActivity extends Activity {
         });
         col.addView(save);
 
+        // SECTIONS: tick what shows. Changes apply when you go back to the home screen.
+        col.addView(gap());
+        col.addView(head("SECTIONS"));
+        col.addView(note("Untick anything you don't want. Goes back to the home screen as it is."));
+        for (final String[] sec : Sections.ALL) {
+            if (sec[0].startsWith("#")) {
+                col.addView(label(sec[0].substring(1)));
+                continue;
+            }
+            CheckBox cb = new CheckBox(this);
+            cb.setText(sec[1]);
+            cb.setTextColor(0xFF111111);
+            cb.setTypeface(Typeface.MONOSPACE);
+            cb.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            cb.setChecked(Sections.on(this, sec[0]));
+            cb.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+                public void onCheckedChanged(CompoundButton b, boolean on) {
+                    Sections.set(SettingsActivity.this, sec[0], on);
+                }
+            });
+            col.addView(cb);
+        }
+
         col.addView(gap());
         col.addView(note("Message dots (*) need Notification access:"));
         Button notif = button("Open Notification access");

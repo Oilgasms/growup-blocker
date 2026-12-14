@@ -196,7 +196,10 @@ public class NotifService extends NotificationListenerService {
         try {
             String pkg = sbn.getPackageName();
             if (!isMessagingApp(pkg)) {
-                if (isEmailApp(pkg)) captureEmail(sbn);
+                if (isEmailApp(pkg)) {
+                    if (Sections.on(this, "email")) captureEmail(sbn);
+                    else CONVOS.remove(sbn.getKey());
+                }
                 return;
             }
             Notification n = sbn.getNotification();
