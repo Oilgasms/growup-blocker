@@ -87,7 +87,7 @@ public class LauncherActivity extends Activity {
     private TextView footer;
     private TextView clockView, dateView, alarmView, screenView, torchView;
     private LinearLayout screenBox, todoBox, usedBox;
-    private TextView eventView;
+    private TextView eventView, glanceView, focusView, bedView;
     private Agenda.Event nextEvent;
     private boolean torchOn;
     private String torchId;
@@ -241,6 +241,16 @@ public class LauncherActivity extends Activity {
         dpad(clockView, INK, "clock");
         col.addView(clockView);
 
+        glanceView = make(9.5f, FADE);
+        glanceView.setLetterSpacing(0.2f);
+        glanceView.setGravity(Gravity.CENTER);
+        glanceView.setVisibility(View.GONE);
+        glanceView.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View x) { showPage(WEATHER); }
+        });
+        dpad(glanceView, FADE, "glance");
+        col.addView(glanceView);
+
         alarmView = make(9.5f, FADE);
         alarmView.setLetterSpacing(0.2f);
         alarmView.setGravity(Gravity.CENTER);
@@ -258,6 +268,17 @@ public class LauncherActivity extends Activity {
         });
         dpad(eventView, INK, "event");
         col.addView(eventView);
+
+        focusView = make(9.5f, INK);
+        focusView.setLetterSpacing(0.2f);
+        focusView.setGravity(Gravity.CENTER);
+        focusView.setTypeface(Fonts.monoBold(this));
+        focusView.setVisibility(View.GONE);
+        focusView.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View x) { Focus.stop(LauncherActivity.this); refreshHome(); }
+        });
+        dpad(focusView, INK, "focus");
+        col.addView(focusView);
 
         torchView = make(9.5f, RED);
         torchView.setLetterSpacing(0.2f);
@@ -281,6 +302,15 @@ public class LauncherActivity extends Activity {
         mediaBox = new LinearLayout(this);
         mediaBox.setOrientation(LinearLayout.VERTICAL);
         col.addView(mediaBox, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        bedView = make(9.5f, RED);
+        bedView.setLetterSpacing(0.2f);
+        bedView.setGravity(Gravity.CENTER);
+        bedView.setTypeface(Fonts.monoBold(this));
+        bedView.setPadding(0, (int) (10 * d), 0, 0);
+        bedView.setVisibility(View.GONE);
+        col.addView(bedView, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         screenView = make(9.5f, FADE);
@@ -320,6 +350,8 @@ public class LauncherActivity extends Activity {
         todoBox.setOrientation(LinearLayout.VERTICAL);
         today.addView(todoBox);
         today.addView(timerRow());
+        today.addView(focusRow());
+        today.addView(quickRow());
         screenBox = new LinearLayout(this);
         screenBox.setOrientation(LinearLayout.VERTICAL);
         today.addView(screenBox);
@@ -392,6 +424,13 @@ public class LauncherActivity extends Activity {
         Date now = new Date();
         clockView.setText(new SimpleDateFormat(Config.CLOCK_24H ? "HH:mm" : "h:mm", Locale.US).format(now));
         dateView.setText(kicker(now));
+        refreshGlance();
+        long fu = Focus.until(this);
+        focusView.setText(fu == 0 ? "" : "FOCUS · " + Math.max(1, (fu - now.getTime() + 59999) / 60000) + " MIN LEFT · TAP TO END");
+        focusView.setVisibility(fu == 0 ? View.GONE : View.VISIBLE);
+        boolean bed = pastBedtime();
+        bedView.setText(bed ? "PAST BEDTIME · PUT IT DOWN" : "");
+        bedView.setVisibility(bed ? View.VISIBLE : View.GONE);
         String alarm = nextAlarm();
         alarmView.setText(alarm);
         alarmView.setVisibility(alarm.isEmpty() ? View.GONE : View.VISIBLE);
@@ -832,31 +871,108 @@ public class LauncherActivity extends Activity {
         in.requestFocus();
     }
 
-    /** "TIMER   5 · 10 · 25 · 60": starts a countdown in the clock app without opening it. */
-    private View timerRow() {
+    /** Home line under the clock: "-14° ❄ LIGHT SNOW · 60% SNOW" (tap: weather page). */
+    private void refreshGlance() {
+        SharedPreferences p = Weather.prefs(this);
+        if (p.getLong("at", 0) == 0) { glanceView.setVisibility(View.GONE); return; }
+        int code = p.getInt("code", -1), pop = p.getInt("pop", 0);
+        String g = p.getInt("temp", 0) + "° " + Weather.symbol(code) + " " + Weather.condition(code);
+        if (pop >= 30) g += " · " + pop + "% " + (p.getInt("hi", 0) <= 0 ? "SNOW" : "RAIN");
+        glanceView.setText(g.toUpperCase(Locale.US));
+        glanceView.setVisibility(View.VISIBLE);
+    }
+
+    private boolean pastBedtime() {
+        java.util.Calendar c = java.util.Calendar.getInstance();
+        int m = c.get(java.util.Calendar.HOUR_OF_DAY) * 60 + c.get(java.util.Calendar.MINUTE);
+        int bed = Config.BEDTIME_HOUR * 60 + Config.BEDTIME_MIN, wake = Config.WAKE_HOUR * 60;
+        return bed > wake ? (m >= bed || m < wake) : (m >= bed && m < wake);
+    }
+
+    /** "FOCUS · MIN  25 · 50 · 90": Do Not Disturb for that long, then back on by itself. */
+    private View focusRow() {
+        return boxRow("FOCUS · NO PINGS · MIN", Config.FOCUS, new IntAction() {
+            public void run(int min) {
+                if (!Focus.allowed(LauncherActivity.this)) {
+                    Toast.makeText(LauncherActivity.this, "Allow Grow Up Launcher, then tap again", Toast.LENGTH_LONG).show();
+                    go(new Intent(android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS));
+                    return;
+                }
+                Focus.start(LauncherActivity.this, min);
+                Toast.makeText(LauncherActivity.this, "Focus: " + min + " min, no notifications", Toast.LENGTH_SHORT).show();
+                refreshHome();
+                if (homeScroll != null) homeScroll.snapTo(0);
+            }
+        }, "focus:");
+    }
+
+    /** "wifi · sound · bluetooth · data": Android's quick panels, without digging through Settings. */
+    private View quickRow() {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.addView(sectionLabel("TIMER · MIN"));
+        box.addView(sectionLabel("QUICK"));
         LinearLayout r = new LinearLayout(this);
         r.setOrientation(LinearLayout.HORIZONTAL);
-        for (final int min : Config.TIMERS) {
-            TextView t = make(13, INK);
-            t.setTypeface(Fonts.monoBold(this));
+        final String[][] items = {
+                {"wifi", "android.settings.panel.action.WIFI", android.provider.Settings.ACTION_WIFI_SETTINGS},
+                {"sound", "android.settings.panel.action.VOLUME", android.provider.Settings.ACTION_SOUND_SETTINGS},
+                {"bt", android.provider.Settings.ACTION_BLUETOOTH_SETTINGS, android.provider.Settings.ACTION_BLUETOOTH_SETTINGS},
+                {"data", "android.settings.panel.action.INTERNET_CONNECTIVITY", android.provider.Settings.ACTION_WIRELESS_SETTINGS},
+        };
+        for (final String[] it : items) {
+            TextView t = make(11.5f, INK);
             t.setGravity(Gravity.CENTER);
-            t.setText(String.valueOf(min));
+            t.setText(it[0]);
             int v = (int) (7 * d);
             t.setPadding(0, v, 0, v);
             t.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View x) { startTimer(min); }
+                public void onClick(View x) {
+                    Intent panel = new Intent(Build.VERSION.SDK_INT >= 29 ? it[1] : it[2]);
+                    go(panel.resolveActivity(getPackageManager()) != null ? panel : new Intent(it[2]));
+                }
             });
-            dpad(t, INK, "timer:" + min);
+            dpad(t, INK, "quick:" + it[0]);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             lp.setMargins((int) (2 * d), 0, (int) (2 * d), 0);
-            FrameBox f = new FrameBox(this, t, d);
-            r.addView(f, lp);
+            r.addView(new FrameBox(this, t, d), lp);
         }
         box.addView(r);
         return box;
+    }
+
+    private interface IntAction { void run(int n); }
+
+    /** A labelled row of boxed numbers (timers, focus). */
+    private View boxRow(String label, int[] values, final IntAction action, String tagPrefix) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.addView(sectionLabel(label));
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        for (final int n : values) {
+            TextView t = make(13, INK);
+            t.setTypeface(Fonts.monoBold(this));
+            t.setGravity(Gravity.CENTER);
+            t.setText(String.valueOf(n));
+            int v = (int) (7 * d);
+            t.setPadding(0, v, 0, v);
+            t.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View x) { action.run(n); }
+            });
+            dpad(t, INK, tagPrefix + n);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            lp.setMargins((int) (2 * d), 0, (int) (2 * d), 0);
+            r.addView(new FrameBox(this, t, d), lp);
+        }
+        box.addView(r);
+        return box;
+    }
+
+    /** "TIMER   5 · 10 · 25 · 60": starts a countdown in the clock app without opening it. */
+    private View timerRow() {
+        return boxRow("TIMER · MIN", Config.TIMERS, new IntAction() {
+            public void run(int min) { startTimer(min); }
+        }, "timer:");
     }
 
     private void startTimer(int min) {
@@ -933,7 +1049,18 @@ public class LauncherActivity extends Activity {
         TextView arrow = make(13, RED);
         arrow.setTypeface(Fonts.monoBold(this));
         arrow.setGravity(Gravity.END);
-        arrow.setText("→");
+        boolean done = Streaks.doneToday(this, s.target);
+        int streak = Streaks.count(this, s.target);
+        String tail = done ? "✓" : "→";
+        if (streak > 1 || (done && streak > 0)) {
+            String n = streak + "d  ";
+            SpannableString sp = new SpannableString(n + tail);
+            sp.setSpan(new ForegroundColorSpan(FADE), 0, n.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            arrow.setText(sp);
+        } else {
+            arrow.setText(tail);
+        }
+        if (done) l.setTextColor(FADE);
         LinearLayout r = leaderRow(l, arrow, 7);
         r.setOnClickListener(new View.OnClickListener() {
             public void onClick(View x) { launchTarget(s); }
@@ -1107,6 +1234,7 @@ public class LauncherActivity extends Activity {
         if (t.isEmpty()) {
             Toast.makeText(this, "Set a target for \"" + s.label + "\" in Config", Toast.LENGTH_LONG).show();
         } else if (t.startsWith("read:")) {
+            Streaks.mark(this, t);
             Intent r = new Intent(this, ReaderActivity.class);
             r.putExtra("key", t.substring("read:".length()));
             go(r);

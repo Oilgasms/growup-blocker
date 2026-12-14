@@ -42,6 +42,12 @@ final class Config {
     /** TODAY page one-tap timers, in minutes. */
     static final int[] TIMERS = {5, 10, 25, 60};
 
+    /** TODAY page Focus (Do Not Disturb) lengths, in minutes. */
+    static final int[] FOCUS = {25, 50, 90};
+
+    /** Bedtime nudge on the home screen: from BEDTIME until WAKE_HOUR. */
+    static final int BEDTIME_HOUR = 22, BEDTIME_MIN = 30, WAKE_HOUR = 6;
+
     /**
      * Home-screen message apps, always shown, with a "*" when there's an unread notification.
      * target: "sms" means whatever texting app is set as default; otherwise a package name.
