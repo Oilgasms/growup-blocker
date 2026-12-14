@@ -53,6 +53,18 @@
             </intent-filter>
         </service>
 
+        <!-- Live wallpaper: the same clock look, behind the lock screen. Set it from APPS > setup. -->
+        <service
+            android:name=".ClockWallpaper"
+            android:label="Grow Up clock"
+            android:permission="android.permission.BIND_WALLPAPER"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.wallpaper.WallpaperService" />
+            </intent-filter>
+            <meta-data android:name="android.service.wallpaper" android:resource="@xml/wallpaper" />
+        </service>
+
         <!-- Reads only which app has a notification (for the "*" dots). You enable it once. -->
         <service
             android:name=".NotifService"

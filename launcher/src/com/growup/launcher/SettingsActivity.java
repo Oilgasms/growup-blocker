@@ -11,7 +11,11 @@ import android.text.InputType;
 import android.util.TypedValue;
 import android.view.View;
 import android.view.ViewGroup;
+import android.app.WallpaperManager;
+import android.content.ComponentName;
 import android.widget.Button;
+import android.widget.CheckBox;
+import android.widget.CompoundButton;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -81,6 +85,41 @@ public class SettingsActivity extends Activity {
             }
         });
         col.addView(notif);
+
+        col.addView(gap());
+        col.addView(note("Wallpaper: the launcher's clock look, behind your lock screen."));
+        Button wall = button("Set Grow Up wallpaper");
+        wall.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                try {
+                    Intent i = new Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER);
+                    i.putExtra(WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,
+                            new ComponentName(SettingsActivity.this, ClockWallpaper.class));
+                    startActivity(i);
+                } catch (Exception e) {
+                    try { startActivity(new Intent(WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER)); }
+                    catch (Exception e2) {
+                        Toast.makeText(SettingsActivity.this, "This phone has no live wallpaper picker",
+                                Toast.LENGTH_LONG).show();
+                    }
+                }
+            }
+        });
+        col.addView(wall);
+        CheckBox showTime = new CheckBox(this);
+        showTime.setText("Show the big time on the wallpaper");
+        showTime.setTextColor(0xFF2A2621);
+        showTime.setTypeface(Typeface.MONOSPACE);
+        showTime.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        showTime.setChecked(p.getBoolean(ClockWallpaper.PREF_SHOW_TIME, true));
+        showTime.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            public void onCheckedChanged(CompoundButton b, boolean on) {
+                getSharedPreferences(ReaderActivity.PREFS, MODE_PRIVATE).edit()
+                        .putBoolean(ClockWallpaper.PREF_SHOW_TIME, on).apply();
+            }
+        });
+        col.addView(showTime);
+        col.addView(note("Untick it if your lock screen already puts its own clock on top."));
 
         col.addView(gap());
         col.addView(note("Screen saver: pick \"Grow Up clock\" (shows while charging):"));
