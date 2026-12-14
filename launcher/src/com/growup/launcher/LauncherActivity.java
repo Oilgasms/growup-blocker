@@ -123,6 +123,18 @@ public class LauncherActivity extends Activity {
         dpad(setup, INK, "setup");
         appsBox.addView(setup);
         appsBox.addView(divider());
+
+        // Tucked away for now: the receipt-style inbox (read + reply to Messages / Messenger / WhatsApp).
+        TextView inbox = make(13, INK);
+        inbox.setTypeface(Fonts.monoBold(this));
+        inbox.setText("* inbox *");
+        inbox.setPadding(0, sv, 0, sv);
+        inbox.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View x) { go(new Intent(LauncherActivity.this, InboxActivity.class)); }
+        });
+        dpad(inbox, INK, "inbox");
+        appsBox.addView(inbox);
+        appsBox.addView(divider());
         for (View v : appRows()) appsBox.addView(v);
     }
 

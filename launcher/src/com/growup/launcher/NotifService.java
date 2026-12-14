@@ -1,32 +1,197 @@
 package com.growup.launcher;
 
+import android.app.Notification;
+import android.app.PendingIntent;
+import android.app.Person;
+import android.app.RemoteInput;
 import android.content.Intent;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Parcelable;
+import android.provider.Telephony;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Watches for notifications so the home screen can show a "*" next to a messaging app
- * that has something unread. Reads only the package names and counts; no message content.
+ * Watches notifications for two things:
+ *  - counts, so the home screen can show a "*" next to a messaging app with something unread;
+ *  - for the messaging apps on the home screen (Messages, Messenger, WhatsApp) only: the sender,
+ *    text and reply button, for the receipt-style inbox (APPS > inbox).
+ * Everything stays in memory on the phone; nothing is saved or sent anywhere.
  * You turn this on once in Android's "Notification access" settings (the setup screen links there).
  */
 public class NotifService extends NotificationListenerService {
 
     static final String ACTION = "com.growup.launcher.NOTIF";
     private static final Map<String, Integer> COUNTS = new ConcurrentHashMap<String, Integer>();
+    private static final Map<String, Convo> CONVOS = new ConcurrentHashMap<String, Convo>();
+    private static final int MAX_CONVOS = 40;
+
+    /** One message line. me = sent by you. */
+    static final class Msg {
+        final String sender, text;
+        final long time;
+        final boolean me;
+        Msg(String sender, String text, long time, boolean me) {
+            this.sender = sender; this.text = text; this.time = time; this.me = me;
+        }
+    }
+
+    /** One chat, as its notification shows it. */
+    static final class Convo {
+        final String key, pkg;
+        String app = "", title = "";
+        List<Msg> msgs = new ArrayList<Msg>();
+        final List<Msg> sentHere = new ArrayList<Msg>();   // replies sent from the inbox
+        Notification.Action reply, markRead;
+        PendingIntent open;
+        boolean live;                                       // notification still showing
+        Convo(String key, String pkg) { this.key = key; this.pkg = pkg; }
+
+        long time() {
+            long t = 0;
+            for (Msg m : all()) t = Math.max(t, m.time);
+            return t;
+        }
+
+        /** The notification's messages plus replies sent here that it doesn't show yet. */
+        List<Msg> all() {
+            List<Msg> out = new ArrayList<Msg>(msgs);
+            long last = 0;
+            for (Msg m : msgs) last = Math.max(last, m.time);
+            for (Msg m : sentHere) if (m.time > last) out.add(m);
+            return out;
+        }
+    }
 
     static int count(String pkg) {
         Integer c = COUNTS.get(pkg);
         return c == null ? 0 : c;
     }
 
-    @Override public void onListenerConnected() { rebuild(); }
-    @Override public void onNotificationPosted(StatusBarNotification sbn) { rebuild(); }
-    @Override public void onNotificationRemoved(StatusBarNotification sbn) { rebuild(); }
+    /** Chats, newest first. */
+    static List<Convo> convos() {
+        List<Convo> l = new ArrayList<Convo>(CONVOS.values());
+        Collections.sort(l, new Comparator<Convo>() {
+            public int compare(Convo a, Convo b) { return Long.compare(b.time(), a.time()); }
+        });
+        return l;
+    }
 
+    static Convo convo(String key) { return key == null ? null : CONVOS.get(key); }
+
+    @Override public void onListenerConnected() {
+        try {
+            StatusBarNotification[] active = getActiveNotifications();
+            if (active != null) for (StatusBarNotification s : active) capture(s);
+        } catch (Exception ignored) {}
+        rebuild();
+    }
+
+    @Override public void onNotificationPosted(StatusBarNotification sbn) {
+        capture(sbn);
+        rebuild();
+    }
+
+    @Override public void onNotificationRemoved(StatusBarNotification sbn) {
+        Convo c = CONVOS.get(sbn.getKey());
+        if (c != null) { c.live = false; c.reply = null; c.markRead = null; }
+        rebuild();
+    }
+
+    // ---------------------------------------------------------------- messages
+    private boolean isMessagingApp(String pkg) {
+        for (Config.HomeApp a : Config.HOME_APPS) {
+            String p = a.target;
+            if ("sms".equalsIgnoreCase(p)) {
+                p = Telephony.Sms.getDefaultSmsPackage(this);
+                if (p == null) p = "com.google.android.apps.messaging";
+            }
+            if (p.equals(pkg)) return true;
+        }
+        return false;
+    }
+
+    private String appLabel(String pkg) {
+        for (Config.HomeApp a : Config.HOME_APPS) if (a.target.equals(pkg)) return a.label;
+        return "messages";
+    }
+
+    private void capture(StatusBarNotification sbn) {
+        try {
+            String pkg = sbn.getPackageName();
+            if (!isMessagingApp(pkg)) return;
+            Notification n = sbn.getNotification();
+            if ((n.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return;   // the "3 new messages" summary
+            Bundle x = n.extras;
+            if (x == null) return;
+
+            List<Msg> msgs = new ArrayList<Msg>();
+            Parcelable[] arr = x.getParcelableArray(Notification.EXTRA_MESSAGES);
+            if (arr != null) {
+                for (Parcelable p : arr) {
+                    if (!(p instanceof Bundle)) continue;
+                    Bundle b = (Bundle) p;
+                    CharSequence text = b.getCharSequence("text");
+                    if (text == null) continue;
+                    CharSequence sender = b.getCharSequence("sender");
+                    if (sender == null && Build.VERSION.SDK_INT >= 28) {
+                        Parcelable person = b.getParcelable("sender_person");
+                        if (person instanceof Person && ((Person) person).getName() != null) {
+                            sender = ((Person) person).getName();
+                        }
+                    }
+                    msgs.add(new Msg(sender == null ? "you" : sender.toString(), text.toString(),
+                            b.getLong("time", sbn.getPostTime()), sender == null));
+                }
+            }
+            CharSequence title = x.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE);
+            if (title == null) title = x.getCharSequence(Notification.EXTRA_TITLE);
+            if (msgs.isEmpty()) {
+                CharSequence text = x.getCharSequence(Notification.EXTRA_TEXT);
+                if (text == null) return;
+                msgs.add(new Msg(title == null ? "" : title.toString(), text.toString(), sbn.getPostTime(), false));
+            }
+
+            Convo c = CONVOS.get(sbn.getKey());
+            if (c == null) c = new Convo(sbn.getKey(), pkg);
+            c.app = appLabel(pkg);
+            c.title = title == null ? c.app : title.toString();
+            c.msgs = msgs;
+            c.open = n.contentIntent;
+            c.reply = null;
+            c.markRead = null;
+            if (n.actions != null) {
+                for (Notification.Action a : n.actions) {
+                    RemoteInput[] ri = a.getRemoteInputs();
+                    if (ri != null && ri.length > 0 && c.reply == null) c.reply = a;
+                    else if (Build.VERSION.SDK_INT >= 28
+                            && a.getSemanticAction() == Notification.Action.SEMANTIC_ACTION_MARK_AS_READ) c.markRead = a;
+                }
+            }
+            c.live = true;
+            CONVOS.put(c.key, c);
+            trim();
+        } catch (Exception ignored) {
+            // an app sent something unusual; just skip it
+        }
+    }
+
+    private void trim() {
+        if (CONVOS.size() <= MAX_CONVOS) return;
+        List<Convo> l = convos();
+        for (int i = MAX_CONVOS; i < l.size(); i++) CONVOS.remove(l.get(i).key);
+    }
+
+    // ---------------------------------------------------------------- counts (the "*" dots)
     private void rebuild() {
         Map<String, Integer> fresh = new HashMap<String, Integer>();
         try {
