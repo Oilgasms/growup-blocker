@@ -52,9 +52,9 @@ public class ClockDream extends DreamService {
 
         boolean dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                 == Configuration.UI_MODE_NIGHT_YES;
-        paper = dark ? 0xFF171410 : 0xFFFBFAF6;
-        ink = dark ? 0xFFECE5D4 : 0xFF1C1B19;
-        fade = dark ? 0xFF8A8370 : 0xFF8F8B82;
+        paper = dark ? 0xFF171410 : 0xFFFFFFFF;
+        ink = dark ? 0xFFECE5D4 : 0xFF111111;
+        fade = dark ? 0xFF8A8370 : 0xFF8A8A8A;
         red = dark ? 0xFFDE6A55 : 0xFFB23A2B;
 
         FrameLayout root = new FrameLayout(this);

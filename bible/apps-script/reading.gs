@@ -94,7 +94,7 @@ var READ_HEAD =
   '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>' +
   '<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=League+Spartan:wght@800&family=Spectral:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet">' +
   '<style>' +
-  ':root{--paper:#FBFAF6;--ink:#1C1B19;--mut:#8F8B82;--line:#D6D2C8;--red:#B23A2B}' +
+  ':root{--paper:#FFFFFF;--ink:#111111;--mut:#8A8A8A;--line:#D2D2D2;--red:#B23A2B}' +
   '@media (prefers-color-scheme:dark){:root{--paper:#171410;--ink:#ECE5D4;--mut:#8A8370;--line:#363027;--red:#DE6A55}}' +
   '*{box-sizing:border-box;margin:0}html,body{background:var(--paper)}' +
   "body{font-family:'Space Mono',ui-monospace,monospace;color:var(--ink);-webkit-font-smoothing:antialiased}" +

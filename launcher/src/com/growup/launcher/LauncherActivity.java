@@ -69,10 +69,10 @@ import java.util.Locale;
 public class LauncherActivity extends Activity {
 
     // Warm paper, ink, and one vintage-red accent (matches the reading pages).
-    private static final int PAPER = 0xFFFBFAF6;
-    private static final int INK = 0xFF1C1B19;
-    private static final int FADE = 0xFF8F8B82;
-    private static final int LINE = 0xFFD6D2C8;
+    private static final int PAPER = 0xFFFFFFFF;
+    private static final int INK = 0xFF111111;
+    private static final int FADE = 0xFF8A8A8A;
+    private static final int LINE = 0xFFD2D2D2;
     private static final int RED = 0xFFB23A2B;
 
     private static final int WEATHER = 0, HOME = 1, INBOX = 2, APPS = 3;

@@ -40,8 +40,8 @@ import java.util.Locale;
  */
 public class InboxActivity extends Activity {
 
-    private static final int PAPER = 0xFFFBFAF6, INK = 0xFF1C1B19, FADE = 0xFF8F8B82,
-            LINE = 0xFFD6D2C8, RED = 0xFFB23A2B;
+    private static final int PAPER = 0xFFFFFFFF, INK = 0xFF111111, FADE = 0xFF8A8A8A,
+            LINE = 0xFFD2D2D2, RED = 0xFFB23A2B;
 
     private float d;
     private String key;                 // null = the list of chats
