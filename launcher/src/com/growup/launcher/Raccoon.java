@@ -74,6 +74,7 @@ final class Raccoon extends View implements ViewTreeObserver.OnPreDrawListener,
     private final Activity act;
     private final Paint paint = new Paint();
     private final int px, w, h;
+    private final float density;
     private float x = Float.NaN, y;
     private int step;
     private long lastStep;
@@ -83,7 +84,8 @@ final class Raccoon extends View implements ViewTreeObserver.OnPreDrawListener,
     Raccoon(Activity a) {
         super(a);
         act = a;
-        px = Math.max(1, Math.round(0.9f * a.getResources().getDisplayMetrics().density));
+        density = a.getResources().getDisplayMetrics().density;
+        px = Math.max(1, Math.round(1.15f * density));
         w = WALK1[0].length() * px;
         h = WALK1.length * px;
         setClickable(false);
@@ -118,7 +120,8 @@ final class Raccoon extends View implements ViewTreeObserver.OnPreDrawListener,
         if (f == null || f == this || !f.isShown()) return false;
         f.getLocationInWindow(tmp);
         getLocationInWindow(me);
-        float tx = tmp[0] - me[0] - w - px, ty = tmp[1] - me[1] + (f.getHeight() - h) / 2f;
+        float tx = tmp[0] - me[0] - w + 4 * density,      // tucks 4dp into the highlight
+                ty = tmp[1] - me[1] + (f.getHeight() - h) / 2f;
         if (tx < 0) tx = 0;
         if (ty < -h || ty > getHeight()) return false;     // scrolled out of sight
         out[0] = tx;
@@ -158,6 +161,15 @@ final class Raccoon extends View implements ViewTreeObserver.OnPreDrawListener,
     }
 
     private void draw(Canvas c, String[] f, int ox, int oy) {
+        // white outline first, so it reads on the black selection too
+        paint.setColor(0xFFFFFFFF);
+        for (int r = -1; r <= f.length; r++) {
+            for (int col = -1; col <= f[0].length(); col++) {
+                if (solid(f, r, col)) continue;
+                if (solid(f, r - 1, col) || solid(f, r + 1, col) || solid(f, r, col - 1) || solid(f, r, col + 1))
+                    c.drawRect(ox + col * px, oy + r * px, ox + (col + 1) * px, oy + (r + 1) * px, paint);
+            }
+        }
         for (int r = 0; r < f.length; r++) {
             String row = f[r];
             for (int col = 0; col < row.length(); col++) {
@@ -173,6 +185,10 @@ final class Raccoon extends View implements ViewTreeObserver.OnPreDrawListener,
                 c.drawRect(ox + col * px, oy + r * px, ox + (col + 1) * px, oy + (r + 1) * px, paint);
             }
         }
+    }
+
+    private static boolean solid(String[] f, int r, int col) {
+        return r >= 0 && r < f.length && col >= 0 && col < f[r].length() && f[r].charAt(col) != '.';
     }
 
     /** Blink for a moment every few seconds (only redraws itself, and only while shown). */
