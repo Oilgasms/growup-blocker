@@ -64,7 +64,7 @@ import java.util.Locale;
  *   D-pad        : everything is selectable (inverted highlight); left/right at the edge changes page.
  *   Scroll down  : TODAY - workout, bible reading, news brief.
  *   Swipe right  : the weather (built for a bike commute) + moon + 7-day.
- *   Swipe left   : your apps.
+ *   Swipe left   : INBOX (your chats; needs unlocking first if you have a PIN), then your apps.
  */
 public class LauncherActivity extends Activity {
 
@@ -75,7 +75,7 @@ public class LauncherActivity extends Activity {
     private static final int LINE = 0xFFD6D2C8;
     private static final int RED = 0xFFB23A2B;
 
-    private static final int WEATHER = 0, HOME = 1, APPS = 2;
+    private static final int WEATHER = 0, HOME = 1, INBOX = 2, APPS = 3;
 
     /** In ReaderActivity.PREFS: show this home screen over the lock screen (instead of Android's clock). */
     static final String PREF_OVER_LOCK = "over_lock";
@@ -84,7 +84,8 @@ public class LauncherActivity extends Activity {
     private ViewFlipper flipper;
     private TextView footer;
     private TextView clockView, dateView, alarmView;
-    private LinearLayout shortcutBox, homeAppsBox, mediaBox, weatherBody, appsBox;
+    private LinearLayout shortcutBox, homeAppsBox, mediaBox, weatherBody, appsBox, inboxBody;
+    private InboxList inboxList;
     private SnapScroll homeScroll;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private android.view.GestureDetector gestures;
@@ -99,7 +100,8 @@ public class LauncherActivity extends Activity {
         flipper = new ViewFlipper(this);
         flipper.addView(wrapScroll(buildWeather()));   // 0
         flipper.addView(buildHome());                   // 1
-        flipper.addView(wrapScroll(buildApps()));       // 2
+        flipper.addView(wrapScroll(buildInbox()));      // 2
+        flipper.addView(wrapScroll(buildApps()));       // 3
         flipper.setDisplayedChild(HOME);
 
         footer = make(9.5f, FADE);
@@ -132,17 +134,6 @@ public class LauncherActivity extends Activity {
         appsBox.addView(setup);
         appsBox.addView(divider());
 
-        // Tucked away for now: the receipt-style inbox (read + reply to Messages / Messenger / WhatsApp).
-        TextView inbox = make(13, INK);
-        inbox.setTypeface(Fonts.monoBold(this));
-        inbox.setText("* inbox *");
-        inbox.setPadding(0, sv, 0, sv);
-        inbox.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View x) { go(new Intent(LauncherActivity.this, InboxActivity.class)); }
-        });
-        dpad(inbox, INK, "inbox");
-        appsBox.addView(inbox);
-        appsBox.addView(divider());
         for (View v : appRows()) appsBox.addView(v);
     }
 
@@ -288,6 +279,34 @@ public class LauncherActivity extends Activity {
         return pad(col);
     }
 
+    private View buildInbox() {
+        inboxBody = column();
+        inboxList = new InboxList(this, new InboxList.OnOpen() {
+            public void open(String key) {
+                go(new Intent(LauncherActivity.this, InboxActivity.class).putExtra("key", key));
+            }
+        });
+        return pad(inboxBody);
+    }
+
+    /** The INBOX page: the chat list, or just "unlock to read" while a PIN-locked phone is locked. */
+    private void renderInbox() {
+        if (inboxBody == null) return;
+        Object focusTag = focusedTag();
+        KeyguardManager km = (KeyguardManager) getSystemService(KEYGUARD_SERVICE);
+        boolean locked = km != null && km.isKeyguardLocked() && km.isKeyguardSecure();
+        inboxList.render(inboxBody, locked, new Runnable() {
+            public void run() {
+                KeyguardManager k = (KeyguardManager) getSystemService(KEYGUARD_SERVICE);
+                if (k == null) return;
+                k.requestDismissKeyguard(LauncherActivity.this, new KeyguardManager.KeyguardDismissCallback() {
+                    @Override public void onDismissSucceeded() { renderInbox(); }
+                });
+            }
+        });
+        restoreFocus(focusTag);
+    }
+
     private View buildApps() {
         LinearLayout col = column();
         col.addView(masthead("Apps"));
@@ -326,6 +345,7 @@ public class LauncherActivity extends Activity {
             shortcutBox.addView(todayRow(Config.SHORTCUTS[i]));
         }
         restoreFocus(focusTag);
+        renderInbox();
     }
 
     /** "messages" ....... * (red when unread). */
@@ -344,7 +364,7 @@ public class LauncherActivity extends Activity {
             public void onClick(View x) { launchPackage(pkg); }
         });
         r.setOnLongClickListener(new View.OnLongClickListener() {
-            public boolean onLongClick(View x) { go(new Intent(LauncherActivity.this, InboxActivity.class)); return true; }
+            public boolean onLongClick(View x) { showPage(INBOX); return true; }
         });
         return dpad(r, INK, "home:" + pkg);
     }
@@ -785,6 +805,7 @@ public class LauncherActivity extends Activity {
         flipper.setInAnimation(slide(forward ? w : -w, 0));
         flipper.setOutAnimation(slide(0, forward ? -w : w));
         flipper.setDisplayedChild(target);
+        if (target == INBOX) renderInbox();
         refreshFooter();
     }
 
@@ -796,8 +817,8 @@ public class LauncherActivity extends Activity {
 
     private void refreshFooter() {
         int i = flipper.getDisplayedChild();
-        footer.setText(mark("WEATHER", i == WEATHER) + "   ·   "
-                + mark("HOME", i == HOME) + "   ·   " + mark("APPS", i == APPS));
+        footer.setText(mark("WEATHER", i == WEATHER) + "  ·  " + mark("HOME", i == HOME)
+                + "  ·  " + mark("INBOX", i == INBOX) + "  ·  " + mark("APPS", i == APPS));
     }
 
     private String mark(String s, boolean on) { return on ? "[" + s + "]" : s; }

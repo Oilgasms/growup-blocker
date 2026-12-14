@@ -98,69 +98,11 @@ public class InboxActivity extends Activity {
 
     // ---------------------------------------------------------------- the list of chats
     private void renderList() {
-        body.removeAllViews();
-        body.addView(masthead("Inbox"));
-        List<NotifService.Convo> all = NotifService.convos();
-        int live = 0;
-        for (NotifService.Convo c : all) if (c.live) live++;
-        body.addView(printed(new SimpleDateFormat("EEE dd MMM yyyy   " + (Config.CLOCK_24H ? "HH:mm" : "h:mm a"),
-                Locale.US).format(new Date()).toUpperCase(Locale.US)));
-        body.addView(printed(all.size() + (all.size() == 1 ? " CHAT" : " CHATS") + "   ·   " + live + " NEW"));
-        body.addView(redRule());
-
-        if (all.isEmpty()) {
-            TextView t = text(12, FADE);
-            t.setGravity(Gravity.CENTER);
-            t.setText("nothing yet\n\nnew messages from messages, messenger\nand whatsapp show up here as they come in.\n\n"
-                    + "(needs Notification access: APPS > setup)");
-            t.setPadding(0, (int) (24 * d), 0, 0);
-            body.addView(t);
-            return;
-        }
-        boolean first = true;
-        for (final NotifService.Convo c : all) {
-            if (!first) body.addView(new DashDivider(this, d));
-            first = false;
-            body.addView(chatRow(c));
-        }
-        body.addView(endMark());
-    }
-
-    /** NAME ......... 7:41  /  WHATSAPP  /  last message (2 lines). */
-    private View chatRow(final NotifService.Convo c) {
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(0, (int) (8 * d), 0, (int) (8 * d));
-
-        TextView name = text(13, INK);
-        name.setTypeface(Fonts.monoBold(this));
-        name.setSingleLine(true);
-        name.setEllipsize(TextUtils.TruncateAt.END);
-        name.setText(c.title);
-        TextView time = text(10.5f, FADE);
-        time.setText(when(c.time()));
-        box.addView(leaderRow(name, time));
-
-        TextView app = text(9, c.live ? RED : FADE);
-        app.setLetterSpacing(0.25f);
-        app.setText(c.app.toUpperCase(Locale.US) + (c.live ? "" : "  ·  CLEARED"));
-        app.setPadding(0, (int) (1 * d), 0, (int) (3 * d));
-        box.addView(app);
-
-        List<NotifService.Msg> msgs = c.all();
-        NotifService.Msg last = msgs.isEmpty() ? null : msgs.get(msgs.size() - 1);
-        TextView preview = text(11.5f, FADE);
-        preview.setMaxLines(2);
-        preview.setEllipsize(TextUtils.TruncateAt.END);
-        preview.setText(last == null ? "" : (last.me ? "you: " : "") + last.text);
-        box.addView(preview);
-
-        box.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) {
-                startActivity(new Intent(InboxActivity.this, InboxActivity.class).putExtra("key", c.key));
+        new InboxList(this, new InboxList.OnOpen() {
+            public void open(String k) {
+                startActivity(new Intent(InboxActivity.this, InboxActivity.class).putExtra("key", k));
             }
-        });
-        return dpad(box);
+        }).render(body, false, null);
     }
 
     // ---------------------------------------------------------------- one chat
