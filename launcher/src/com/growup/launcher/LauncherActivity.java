@@ -1,6 +1,7 @@
 package com.growup.launcher;
 
 import android.app.Activity;
+import android.app.KeyguardManager;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -22,6 +23,7 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowManager;
 import android.view.animation.Animation;
 import android.view.animation.TranslateAnimation;
 import android.widget.LinearLayout;
@@ -55,6 +57,9 @@ public class LauncherActivity extends Activity {
     private static final int RED = 0xFFB23A2B;
 
     private static final int WEATHER = 0, HOME = 1, APPS = 2;
+
+    /** In ReaderActivity.PREFS: show this home screen over the lock screen (instead of Android's clock). */
+    static final String PREF_OVER_LOCK = "over_lock";
 
     private float d;
     private ViewFlipper flipper;
@@ -102,7 +107,7 @@ public class LauncherActivity extends Activity {
         int sv = (int) (8 * d);
         setup.setPadding(0, sv, 0, sv);
         setup.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View x) { startActivity(new Intent(LauncherActivity.this, SettingsActivity.class)); }
+            public void onClick(View x) { go(new Intent(LauncherActivity.this, SettingsActivity.class)); }
         });
         appsBox.addView(setup);
         appsBox.addView(divider());
@@ -120,6 +125,7 @@ public class LauncherActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        applyOverLock();
         refreshHome();
         renderWeather();
         if (Weather.isStale(this)) {
@@ -387,6 +393,36 @@ public class LauncherActivity extends Activity {
         return out;
     }
 
+    // ---------------------------------------------------------------- lock screen
+    /** Show the Grow Up home screen on top of the lock screen, so waking the phone shows our clock. */
+    private void applyOverLock() {
+        boolean on = getSharedPreferences(ReaderActivity.PREFS, MODE_PRIVATE).getBoolean(PREF_OVER_LOCK, true);
+        if (Build.VERSION.SDK_INT >= 27) {
+            setShowWhenLocked(on);
+        } else if (on) {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED);
+        } else {
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED);
+        }
+    }
+
+    /** Open something; if the phone is still locked, unlock first (asks for your PIN if you have one). */
+    private void go(final Intent i) {
+        KeyguardManager km = (KeyguardManager) getSystemService(KEYGUARD_SERVICE);
+        if (km != null && km.isKeyguardLocked()) {
+            km.requestDismissKeyguard(this, new KeyguardManager.KeyguardDismissCallback() {
+                @Override public void onDismissSucceeded() { safeStart(i); }
+            });
+        } else {
+            safeStart(i);
+        }
+    }
+
+    private void safeStart(Intent i) {
+        try { startActivity(i); }
+        catch (Exception e) { Toast.makeText(this, "Nothing on the phone can open that", Toast.LENGTH_LONG).show(); }
+    }
+
     // ---------------------------------------------------------------- launching
     private void launchTarget(Config.Shortcut s) {
         String t = s.target == null ? "" : s.target.trim();
@@ -395,12 +431,12 @@ public class LauncherActivity extends Activity {
         } else if (t.startsWith("read:")) {
             Intent r = new Intent(this, ReaderActivity.class);
             r.putExtra("key", t.substring("read:".length()));
-            startActivity(r);
+            go(r);
         } else if (t.equalsIgnoreCase("email")) {
             openEmail();
         } else if (t.startsWith("http://") || t.startsWith("https://") || t.startsWith("mailto:")) {
             try {
-                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(t)));
+                go(new Intent(Intent.ACTION_VIEW, Uri.parse(t)));
             } catch (Exception e) {
                 Toast.makeText(this, "Nothing on the phone can open that", Toast.LENGTH_LONG).show();
             }
@@ -411,7 +447,7 @@ public class LauncherActivity extends Activity {
 
     private void launchPackage(String pkg) {
         Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
-        if (i != null) startActivity(i);
+        if (i != null) go(i);
         else Toast.makeText(this, "Can't find: " + pkg, Toast.LENGTH_LONG).show();
     }
 
@@ -419,13 +455,13 @@ public class LauncherActivity extends Activity {
     private void openClock() {
         try {
             Intent i = new Intent(AlarmClock.ACTION_SHOW_ALARMS);
-            if (i.resolveActivity(getPackageManager()) != null) { startActivity(i); return; }
+            if (i.resolveActivity(getPackageManager()) != null) { go(i); return; }
         } catch (Exception ignored) {}
         String[] known = {"com.google.android.deskclock", "com.android.deskclock",
                 "com.sec.android.app.clockpackage", "com.oneplus.deskclock", "com.simplemobiletools.clock"};
         for (String pkg : known) {
             Intent li = getPackageManager().getLaunchIntentForPackage(pkg);
-            if (li != null) { startActivity(li); return; }
+            if (li != null) { go(li); return; }
         }
         Toast.makeText(this, "No clock app found", Toast.LENGTH_LONG).show();
     }
@@ -434,14 +470,14 @@ public class LauncherActivity extends Activity {
         Intent app = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_EMAIL);
         if (app.resolveActivity(getPackageManager()) != null) {
             app.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            startActivity(app);
+            go(app);
             return;
         }
         String[] known = {"com.fsck.k9", "net.thunderbird.android", "org.kman.AquaMail",
                 "ch.protonmail.android", "me.bluemail.mail", "com.google.android.gm"};
         for (String pkg : known) {
             Intent li = getPackageManager().getLaunchIntentForPackage(pkg);
-            if (li != null) { startActivity(li); return; }
+            if (li != null) { go(li); return; }
         }
         Toast.makeText(this, "No email app found", Toast.LENGTH_LONG).show();
     }

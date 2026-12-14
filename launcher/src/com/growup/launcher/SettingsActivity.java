@@ -87,6 +87,22 @@ public class SettingsActivity extends Activity {
         col.addView(notif);
 
         col.addView(gap());
+        CheckBox overLock = new CheckBox(this);
+        overLock.setText("Show Grow Up instead of Android's lock screen clock");
+        overLock.setTextColor(0xFF2A2621);
+        overLock.setTypeface(Typeface.MONOSPACE);
+        overLock.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        overLock.setChecked(p.getBoolean(LauncherActivity.PREF_OVER_LOCK, true));
+        overLock.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            public void onCheckedChanged(CompoundButton b, boolean on) {
+                getSharedPreferences(ReaderActivity.PREFS, MODE_PRIVATE).edit()
+                        .putBoolean(LauncherActivity.PREF_OVER_LOCK, on).apply();
+            }
+        });
+        col.addView(overLock);
+        col.addView(note("Waking the phone shows the Grow Up home screen. Opening anything still unlocks first (with your PIN if you have one)."));
+
+        col.addView(gap());
         col.addView(note("Wallpaper: the launcher's clock look, behind your lock screen."));
         Button wall = button("Set Grow Up wallpaper");
         wall.setOnClickListener(new View.OnClickListener() {
