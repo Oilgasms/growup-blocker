@@ -94,6 +94,9 @@ final class Raccoon extends View implements ViewTreeObserver.OnPreDrawListener,
     static final Acc STICK = new Acc(16, 8, new String[]{"K...........", ".K..........", "..K.........", "...K........", "....K.......", ".....K......", ".....KKRRK...KK"});
     static final Acc STAR1 = new Acc(-3, 1, new String[]{".R.", "RRR", ".R."});
     static final Acc STAR2 = new Acc(21, -2, new String[]{".R.", "RRR", ".R."});
+    static final Acc SNOW1 = new Acc(-2, -6, new String[]{"L......L.....L......", ".......LL.........L.", "...L.........L......", "..........L.......L."});
+    static final Acc SNOW2 = new Acc(-2, -5, new String[]{"....L.......L......L", ".L.........L........", ".......L........L...", "..L.........L......."});
+    static final Acc SHADES = new Acc(10, 3, new String[]{".KKKK.KKKKK", "KKKKKKKKKK.", ".KKK..KKK.."});
     static final Acc Z1 = new Acc(16, -5, new String[]{"KKK", ".K.", "KKK"});
     static final Acc Z2 = new Acc(19, -9, new String[]{"KKKK", "..K.", ".K..", "KKKK"});
 
@@ -264,6 +267,10 @@ final class Raccoon extends View implements ViewTreeObserver.OnPreDrawListener,
             if (mc != null && Media.isPlaying(mc)) prop = NOTE1;
         } else if (tag.startsWith("nhl:")) {
             prop = STICK;
+        } else if (tag.startsWith("weather:") || tag.equals("glance")) {
+            int code = wx.getInt("code", -1);
+            if ((code >= 71 && code <= 77) || code == 85 || code == 86) prop = SNOW1;
+            else if ((code == 0 || code == 1) && !bedtime) prop = SHADES;
         } else if (tag.startsWith("home:")) {
             if (NotifService.count(tag.substring("home:".length())) > 0) prop = LETTER;
         } else if (tag.startsWith("inbox:")) {
@@ -350,6 +357,7 @@ final class Raccoon extends View implements ViewTreeObserver.OnPreDrawListener,
         }
         Acc extra = prop;
         if (prop == NOTE1 && ((now / 600) % 2 == 1)) extra = NOTE2;
+        if (prop == SNOW1 && ((now / 700) % 2 == 1)) extra = SNOW2;
         if (celebrate && !moving) extra = ((now / 300) % 2 == 0) ? STAR1 : STAR2;
         if (fox) frame = frame == WALK2 ? FOX_WALK2 : frame == BLINK ? FOX_BLINK : FOX_WALK1;
         paint(c, paint, frame, hat, moving && prop != LETTER ? null : extra, ox, oy + hop, px, LIGHT);
@@ -414,6 +422,8 @@ final class Raccoon extends View implements ViewTreeObserver.OnPreDrawListener,
                     if (asleep()) {
                         zTick = !zTick;                       // zZ drift, once every 1.5 s
                         invalidate();
+                    } else if (prop == SNOW1 || prop == NOTE1) {
+                        invalidate();                         // flakes fall / notes bob, gently
                     } else if (Math.random() < 0.4) {
                         blinking = true;
                         invalidate();

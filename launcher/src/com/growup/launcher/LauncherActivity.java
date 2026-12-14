@@ -900,7 +900,7 @@ public class LauncherActivity extends Activity {
         for (int i = 0; i < items.size(); i++) {
             final int idx = i;
             Todos.Item it = items.get(i);
-            TextView t = make(12.5f, it.done ? FADE : INK);
+            TextView t = make(13, it.done ? FADE : INK);
             t.setText((it.done ? "■  " : "□  ") + it.text);
             if (it.done) t.setPaintFlags(t.getPaintFlags() | Paint.STRIKE_THRU_TEXT_FLAG);
             int v = (int) (5 * d);
@@ -918,7 +918,7 @@ public class LauncherActivity extends Activity {
             });
             todoBox.addView(dpad(t, INK, "todo:" + i));
         }
-        TextView add = make(12.5f, RED);
+        TextView add = make(13, RED);
         add.setTypeface(Fonts.monoBold(this));
         add.setText("+  add");
         int v = (int) (5 * d);
@@ -967,6 +967,8 @@ public class LauncherActivity extends Activity {
         if (p.getLong("at", 0) == 0 || !Sections.on(this, "glance")) { glanceView.setVisibility(View.GONE); return; }
         int code = p.getInt("code", -1), pop = p.getInt("pop", 0);
         String g = p.getInt("temp", 0) + "° " + Weather.symbol(code) + " " + Weather.condition(code);
+        int feels = p.getInt("feels", 0), temp = p.getInt("temp", 0);
+        if (feels <= -20 || temp - feels >= 8) g += " · FEELS " + feels + "°";
         if (pop >= 30) g += " · " + pop + "% " + (p.getInt("hi", 0) <= 0 ? "SNOW" : "RAIN");
         // and when it gets dark, while it's still light out
         String sunset = p.getString("sunset", "");
@@ -1019,6 +1021,7 @@ public class LauncherActivity extends Activity {
                 {"sound", "android.settings.panel.action.VOLUME", android.provider.Settings.ACTION_SOUND_SETTINGS},
                 {"bt", android.provider.Settings.ACTION_BLUETOOTH_SETTINGS, android.provider.Settings.ACTION_BLUETOOTH_SETTINGS},
                 {"data", "android.settings.panel.action.INTERNET_CONNECTIVITY", android.provider.Settings.ACTION_WIRELESS_SETTINGS},
+                {"ink", "", ""},
         };
         for (final String[] it : items) {
             TextView t = make(11.5f, INK);
@@ -1028,6 +1031,7 @@ public class LauncherActivity extends Activity {
             t.setPadding(0, v, 0, v);
             t.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View x) {
+                    if (it[0].equals("ink")) { inkFlash(); return; }
                     Intent panel = new Intent(Build.VERSION.SDK_INT >= 29 ? it[1] : it[2]);
                     go(panel.resolveActivity(getPackageManager()) != null ? panel : new Intent(it[2]));
                 }
@@ -1039,6 +1043,19 @@ public class LauncherActivity extends Activity {
         }
         box.addView(r);
         return box;
+    }
+
+    /**
+     * QUICK "ink": flash the whole screen black, then white, then back, which makes an e-ink
+     * screen do a full refresh and clears the ghosting left by earlier pages.
+     */
+    private void inkFlash() {
+        final ViewGroup stage = (ViewGroup) getWindow().getDecorView().findViewById(android.R.id.content);
+        final View cover = new View(this);
+        cover.setBackgroundColor(0xFF000000);
+        stage.addView(cover, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        handler.postDelayed(new Runnable() { public void run() { cover.setBackgroundColor(0xFFFFFFFF); } }, 180);
+        handler.postDelayed(new Runnable() { public void run() { stage.removeView(cover); } }, 360);
     }
 
     private interface IntAction { void run(int n); }
@@ -1145,9 +1162,9 @@ public class LauncherActivity extends Activity {
 
     /** TODAY page line: "workout ........ →" (red arrow). */
     private View todayRow(final Config.Shortcut s) {
-        TextView l = make(15, INK);
+        TextView l = make(13, INK);
         l.setText(s.label.toLowerCase(Locale.US));
-        TextView arrow = make(15, RED);
+        TextView arrow = make(13, RED);
         arrow.setTypeface(Fonts.monoBold(this));
         arrow.setGravity(Gravity.END);
         boolean done = Streaks.doneToday(this, s.target);
@@ -1163,7 +1180,7 @@ public class LauncherActivity extends Activity {
             arrow.setText(tail);
         }
         if (done) l.setTextColor(FADE);
-        LinearLayout r = leaderRow(l, arrow, 14);
+        LinearLayout r = leaderRow(l, arrow, 7);
         r.setOnClickListener(new View.OnClickListener() {
             public void onClick(View x) { launchTarget(s); }
         });

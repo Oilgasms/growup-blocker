@@ -155,9 +155,13 @@ public class InboxActivity extends Activity {
         links.setOrientation(LinearLayout.HORIZONTAL);
         links.setPadding(0, (int) (4 * d), 0, 0);
         TextView open = text(11.5f, RED);
-        open.setText("open in " + c.app + " →");
+        open.setText(c.callBack != null ? "call back →" : "missed call".equals(c.app) ? "open call log →" : "open in " + c.app + " →");
         open.setPadding(0, (int) (6 * d), 0, (int) (6 * d));
-        open.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { openInApp(c); } });
+        open.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                if (c.callBack == null || !fire(c.callBack.actionIntent, null)) openInApp(c);
+            }
+        });
         links.addView(dpad(open));
         if (c.markRead != null) {
             TextView sp = text(11.5f, FADE);

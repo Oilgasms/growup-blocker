@@ -54,7 +54,7 @@ public class NotifService extends NotificationListenerService {
         String app = "", title = "";
         List<Msg> msgs = new ArrayList<Msg>();
         final List<Msg> sentHere = new ArrayList<Msg>();   // replies sent from the inbox
-        Notification.Action reply, markRead;
+        Notification.Action reply, markRead, callBack;
         PendingIntent open;
         boolean live;                                       // notification still showing
         Convo(String key, String pkg) { this.key = key; this.pkg = pkg; }
@@ -187,6 +187,65 @@ public class NotifService extends NotificationListenerService {
         trim();
     }
 
+    // ---------------------------------------------------------------- missed calls
+    private static final String[] DIALERS = {"com.google.android.dialer", "com.android.dialer",
+            "com.samsung.android.dialer", "com.android.server.telecom", "com.android.phone"};
+
+    private boolean isMissedCall(StatusBarNotification sbn) {
+        String pkg = sbn.getPackageName();
+        boolean dialer = false;
+        for (String d : DIALERS) if (d.equals(pkg)) dialer = true;
+        try {
+            android.telecom.TelecomManager tm = (android.telecom.TelecomManager) getSystemService(TELECOM_SERVICE);
+            if (tm != null && pkg.equals(tm.getDefaultDialerPackage())) dialer = true;
+        } catch (Exception ignored) {}
+        if (!dialer) return false;
+        Notification n = sbn.getNotification();
+        if (Build.VERSION.SDK_INT >= 30 && Notification.CATEGORY_MISSED_CALL.equals(n.category)) return true;
+        Bundle x = n.extras;
+        if (x == null) return false;
+        String all = (String.valueOf(x.getCharSequence(Notification.EXTRA_TITLE)) + " "
+                + String.valueOf(x.getCharSequence(Notification.EXTRA_TEXT))).toLowerCase(java.util.Locale.US);
+        return all.contains("missed");
+    }
+
+    /** A missed call: who, and "missed call" (tap the chat to call back from the phone app). */
+    private void captureCall(StatusBarNotification sbn) {
+        Notification n = sbn.getNotification();
+        if ((n.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return;
+        Bundle x = n.extras;
+        if (x == null) return;
+        CharSequence title = x.getCharSequence(Notification.EXTRA_TITLE);
+        CharSequence text = x.getCharSequence(Notification.EXTRA_TEXT);
+        String who = title == null ? "unknown" : title.toString();
+        String what = text == null ? "missed call" : text.toString();
+        // Some dialers put "Missed call" in the title and the caller in the text.
+        if (who.toLowerCase(java.util.Locale.US).contains("missed") && text != null) {
+            String t = who; who = what; what = t;
+        }
+        Convo c = CONVOS.get(sbn.getKey());
+        if (c == null) c = new Convo(sbn.getKey(), sbn.getPackageName());
+        c.app = "missed call";
+        c.title = who;
+        List<Msg> msgs = new ArrayList<Msg>();
+        msgs.add(new Msg(who, what, sbn.getPostTime(), false));
+        c.msgs = msgs;
+        c.open = n.contentIntent;
+        c.reply = null;
+        c.markRead = null;
+        if (n.actions != null) {
+            for (Notification.Action a : n.actions) {
+                RemoteInput[] ri = a.getRemoteInputs();
+                if (ri != null && ri.length > 0 && c.reply == null) c.reply = a;   // "message" back, if offered
+                else if (a.title != null && a.title.toString().toLowerCase(java.util.Locale.US).contains("call"))
+                    c.callBack = a;
+            }
+        }
+        c.live = true;
+        CONVOS.put(c.key, c);
+        trim();
+    }
+
     private String appLabel(String pkg) {
         for (Config.HomeApp a : Config.HOME_APPS) if (a.target.equals(pkg)) return a.label;
         return "messages";
@@ -196,6 +255,10 @@ public class NotifService extends NotificationListenerService {
         try {
             String pkg = sbn.getPackageName();
             if (!isMessagingApp(pkg)) {
+                if (isMissedCall(sbn)) {
+                    if (Sections.on(this, "calls")) captureCall(sbn);
+                    return;
+                }
                 if (isEmailApp(pkg)) {
                     if (Sections.on(this, "email")) captureEmail(sbn);
                     else CONVOS.remove(sbn.getKey());

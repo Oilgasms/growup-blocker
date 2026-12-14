@@ -32,6 +32,7 @@ final class Sections {
             {"nearby", "Nearby towns"},
             {"#INBOX + APPS", ""},
             {"email", "Emails in the inbox"},
+            {"calls", "Missed calls in the inbox"},
             {"used", "Most used today (top of APPS)"},
     };
 
