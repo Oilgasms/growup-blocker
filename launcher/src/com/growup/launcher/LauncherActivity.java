@@ -59,6 +59,8 @@ import java.util.Locale;
  *   Home (centre): the time (tap it for the clock app) and your message apps (red * when unread).
  *   Under them   : NOW PLAYING (Spotify / AntennaPod): big replay / pause / skip, no unlock needed.
  *   Little extras : battery in the date line (red when low), next alarm under the clock,
+ *                   long-press the clock for the flashlight, time on the phone today (TODAY page
+ *                   has the per-app breakdown),
  *                   tap WEATHER's title to refresh, long-press a message app for the inbox,
  *                   long-press an app in APPS for its App info (uninstall / notifications).
  *   D-pad        : everything is selectable (inverted highlight); left/right at the edge changes page.
@@ -83,7 +85,12 @@ public class LauncherActivity extends Activity {
     private float d;
     private ViewFlipper flipper;
     private TextView footer;
-    private TextView clockView, dateView, alarmView;
+    private TextView clockView, dateView, alarmView, screenView, torchView;
+    private LinearLayout screenBox;
+    private boolean torchOn;
+    private String torchId;
+    private List<ScreenTime.App> screenApps = new ArrayList<ScreenTime.App>();
+    private long screenAt;
     private LinearLayout shortcutBox, homeAppsBox, mediaBox, weatherBody, appsBox, inboxBody;
     private InboxList inboxList;
     private SnapScroll homeScroll;
@@ -164,6 +171,10 @@ public class LauncherActivity extends Activity {
         f.addAction(Intent.ACTION_POWER_DISCONNECTED);
         registerReceiver(tick, f);
         registerLocal(notif, new IntentFilter(NotifService.ACTION));
+        try {
+            ((android.hardware.camera2.CameraManager) getSystemService(CAMERA_SERVICE))
+                    .registerTorchCallback(torchWatch, handler);
+        } catch (Exception ignored) {}
     }
 
     @Override
@@ -171,6 +182,10 @@ public class LauncherActivity extends Activity {
         super.onPause();
         try { unregisterReceiver(tick); } catch (RuntimeException ignored) {}
         try { unregisterReceiver(notif); } catch (RuntimeException ignored) {}
+        try {
+            ((android.hardware.camera2.CameraManager) getSystemService(CAMERA_SERVICE))
+                    .unregisterTorchCallback(torchWatch);
+        } catch (Exception ignored) {}
     }
 
     private void registerLocal(BroadcastReceiver r, IntentFilter f) {
@@ -215,6 +230,9 @@ public class LauncherActivity extends Activity {
         clockView.setOnClickListener(new View.OnClickListener() {
             public void onClick(View x) { openClock(); }
         });
+        clockView.setOnLongClickListener(new View.OnLongClickListener() {
+            public boolean onLongClick(View x) { setTorch(!torchOn); return true; }
+        });
         dpad(clockView, INK, "clock");
         col.addView(clockView);
 
@@ -223,6 +241,18 @@ public class LauncherActivity extends Activity {
         alarmView.setGravity(Gravity.CENTER);
         alarmView.setVisibility(View.GONE);
         col.addView(alarmView);
+
+        torchView = make(9.5f, RED);
+        torchView.setLetterSpacing(0.2f);
+        torchView.setGravity(Gravity.CENTER);
+        torchView.setTypeface(Fonts.monoBold(this));
+        torchView.setText("TORCH ON · TAP TO TURN OFF");
+        torchView.setVisibility(View.GONE);
+        torchView.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View x) { setTorch(false); }
+        });
+        dpad(torchView, RED, "torch");
+        col.addView(torchView);
 
         col.addView(redRule());
 
@@ -234,6 +264,21 @@ public class LauncherActivity extends Activity {
         mediaBox = new LinearLayout(this);
         mediaBox.setOrientation(LinearLayout.VERTICAL);
         col.addView(mediaBox, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        screenView = make(9.5f, FADE);
+        screenView.setLetterSpacing(0.2f);
+        screenView.setGravity(Gravity.CENTER);
+        screenView.setPadding(0, (int) (10 * d), 0, (int) (2 * d));
+        screenView.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View x) {
+                if (!ScreenTime.allowed(LauncherActivity.this))
+                    go(new Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS));
+                else if (homeScroll != null) homeScroll.snapTo(1);
+            }
+        });
+        dpad(screenView, FADE, "screen");
+        col.addView(screenView, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         // The home screen: centred, with a small "today" hint at the bottom.
@@ -254,6 +299,9 @@ public class LauncherActivity extends Activity {
         shortcutBox = new LinearLayout(this);
         shortcutBox.setOrientation(LinearLayout.VERTICAL);
         today.addView(shortcutBox);
+        screenBox = new LinearLayout(this);
+        screenBox.setOrientation(LinearLayout.VERTICAL);
+        today.addView(screenBox);
         pad(today);
 
         homeScroll = new SnapScroll(this, home, today);
@@ -344,6 +392,7 @@ public class LauncherActivity extends Activity {
             if (i > 0) shortcutBox.addView(divider());
             shortcutBox.addView(todayRow(Config.SHORTCUTS[i]));
         }
+        refreshScreenTime();
         restoreFocus(focusTag);
         renderInbox();
     }
@@ -590,6 +639,94 @@ public class LauncherActivity extends Activity {
         return true;
     }
 
+    // ---------------------------------------------------------------- screen time
+    /** Home line "PHONE TODAY · 1H 12M" (red past Config.SCREEN_GOAL_MIN) + the TODAY page breakdown. */
+    private void refreshScreenTime() {
+        if (screenView == null) return;
+        boolean allowed = ScreenTime.allowed(this);
+        if (!allowed) {
+            screenView.setText("PHONE TODAY · TAP TO TURN ON");
+            screenView.setTextColor(FADE);
+            screenBox.removeAllViews();
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (now - screenAt > 2 * 60 * 1000) {          // Android's records: re-read every 2 minutes at most
+            screenApps = ScreenTime.today(this);
+            screenAt = now;
+        }
+        long total = ScreenTime.sum(screenApps);
+        boolean over = total > Config.SCREEN_GOAL_MIN * 60000L;
+        screenView.setText("PHONE TODAY · " + ScreenTime.format(total).toUpperCase(Locale.US)
+                + (over ? " · OVER " + ScreenTime.format(Config.SCREEN_GOAL_MIN * 60000L).toUpperCase(Locale.US) : ""));
+        screenView.setTextColor(over ? RED : FADE);
+
+        screenBox.removeAllViews();
+        screenBox.addView(sectionLabel("SCREEN TIME"));
+        if (screenApps.isEmpty()) {
+            screenBox.addView(row("NOTHING YET", "0m"));
+            return;
+        }
+        int shown = 0;
+        long rest = 0;
+        for (ScreenTime.App a : screenApps) {
+            if (shown < 5) {
+                TextView l = make(11.5f, INK);
+                l.setText(a.label);
+                TextView r = make(11.5f, INK);
+                r.setGravity(Gravity.END);
+                r.setText(ScreenTime.format(a.ms));
+                screenBox.addView(leaderRow(l, r, 3));
+                shown++;
+            } else rest += a.ms;
+        }
+        if (rest > 0) screenBox.addView(row("everything else", ScreenTime.format(rest)));
+        screenBox.addView(divider());
+        TextView tl = make(11.5f, INK);
+        tl.setTypeface(Fonts.monoBold(this));
+        tl.setText("TOTAL");
+        TextView tr = make(11.5f, over ? RED : INK);
+        tr.setTypeface(Fonts.monoBold(this));
+        tr.setGravity(Gravity.END);
+        tr.setText(ScreenTime.format(total) + " / " + ScreenTime.format(Config.SCREEN_GOAL_MIN * 60000L));
+        screenBox.addView(leaderRow(tl, tr, 4));
+    }
+
+    // ---------------------------------------------------------------- torch
+    /** Long-press the clock: flashlight on/off. */
+    private void setTorch(boolean on) {
+        try {
+            android.hardware.camera2.CameraManager cm =
+                    (android.hardware.camera2.CameraManager) getSystemService(CAMERA_SERVICE);
+            if (torchId == null) {
+                for (String id : cm.getCameraIdList()) {
+                    Boolean flash = cm.getCameraCharacteristics(id)
+                            .get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE);
+                    if (flash != null && flash) { torchId = id; break; }
+                }
+            }
+            if (torchId == null) {
+                Toast.makeText(this, "No flashlight on this phone", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            cm.setTorchMode(torchId, on);
+            torchOn = on;
+        } catch (Exception e) {
+            torchOn = false;
+            Toast.makeText(this, "Flashlight unavailable", Toast.LENGTH_SHORT).show();
+        }
+        torchView.setVisibility(torchOn ? View.VISIBLE : View.GONE);
+    }
+
+    private final android.hardware.camera2.CameraManager.TorchCallback torchWatch =
+            new android.hardware.camera2.CameraManager.TorchCallback() {
+        @Override public void onTorchModeChanged(String id, boolean enabled) {
+            if (torchId != null && !id.equals(torchId)) return;
+            torchOn = enabled;
+            if (torchView != null) torchView.setVisibility(enabled ? View.VISIBLE : View.GONE);
+        }
+    };
+
     /** TODAY page line: "workout ........ →" (red arrow). */
     private View todayRow(final Config.Shortcut s) {
         TextView l = make(13, INK);
@@ -632,6 +769,24 @@ public class LauncherActivity extends Activity {
         weatherBody.addView(row("GUSTING", p.getInt("gust", 0) + " km/h"));
         weatherBody.addView(row("RAIN/SNOW", p.getInt("pop", 0) + "%"));
         weatherBody.addView(row("HIGH / LOW", p.getInt("hi", 0) + "° / " + p.getInt("lo", 0) + "°"));
+
+        // TODAY · HOURLY: from this hour to midnight (at least 8 hours)
+        String hours = p.getString("hours", "");
+        if (!hours.isEmpty()) {
+            weatherBody.addView(sectionLabel("HOURLY"));
+            boolean firstHour = true, wrapped = false;
+            int nowH = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY), prevH = -1;
+            for (String entry : hours.split(";")) {
+                String[] f = entry.split("\\|");
+                if (f.length < 5) continue;
+                int h = parseIntSafe(f[0], 0);
+                if (h < prevH) wrapped = true;          // past midnight: tomorrow's hours
+                prevH = h;
+                if (!wrapped && h < nowH) continue;     // saved a while ago: skip hours already gone
+                weatherBody.addView(hourRow(f, firstHour));
+                firstHour = false;
+            }
+        }
         weatherBody.addView(divider());
         weatherBody.addView(row("SUNRISE", p.getString("sunrise", "?")));
         weatherBody.addView(row("SUNSET", p.getString("sunset", "?")));
@@ -641,6 +796,16 @@ public class LauncherActivity extends Activity {
         weatherBody.addView(row("MOON", Moon.symbol() + "  " + Moon.name()));
         weatherBody.addView(row("ILLUMINATED", Moon.illumination() + "%"));
         weatherBody.addView(row("NEXT FULL", Moon.daysToFull() == 0 ? "tonight" : Moon.daysToFull() + " days"));
+
+        // Aurora: NOAA Kp for the next 12 hours, plus how cloudy tonight looks.
+        if (p.getLong("kp_at", 0) > System.currentTimeMillis() - 12L * 3600 * 1000) {
+            int kp10 = p.getInt("kp", 0);
+            String odds = kp10 >= 50 ? "storm! look up" : kp10 >= 30 ? "good chance" : kp10 >= 20 ? "maybe" : "unlikely";
+            weatherBody.addView(divider());
+            weatherBody.addView(row("AURORA", "kp " + (kp10 / 10) + "." + (kp10 % 10) + " · " + odds));
+            int cloud = p.getInt("cloud_night", -1);
+            if (cloud >= 0) weatherBody.addView(row("TONIGHT'S CLOUD", cloud + "%" + (cloud <= 30 ? " · clear-ish" : cloud >= 75 ? " · socked in" : "")));
+        }
 
         String days = p.getString("days", "");
         if (!days.isEmpty()) {
@@ -955,6 +1120,24 @@ public class LauncherActivity extends Activity {
         right.setText(hi + "° / " + lo + "°" + (pop > 0 ? "   " + pop + "%" : ""));
         right.setGravity(Gravity.END);
         return leaderRow(left, right, 3);
+    }
+
+    /** "❄  5 pm ........ -14°  40%  12 km/h" */
+    private View hourRow(String[] f, boolean now) {
+        int h = parseIntSafe(f[0], 0), code = parseIntSafe(f[1], -1), temp = parseIntSafe(f[2], 0),
+                pop = parseIntSafe(f[3], 0), wind = parseIntSafe(f[4], 0);
+        String when = now ? "now" : Config.CLOCK_24H ? String.format(Locale.US, "%02d:00", h)
+                : ((h % 12 == 0 ? 12 : h % 12) + (h < 12 ? " am" : " pm"));
+        TextView left = make(11.5f, now ? INK : FADE);
+        if (now) left.setTypeface(Fonts.monoBold(this));
+        left.setText(Weather.symbol(code) + "  " + when);
+        TextView right = make(11.5f, INK);
+        String rest = (pop > 0 ? "  " + pop + "%" : "") + "  " + wind + " km/h";
+        SpannableString s = new SpannableString(temp + "°" + rest);
+        s.setSpan(new ForegroundColorSpan(FADE), s.length() - rest.length(), s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        right.setText(s);
+        right.setGravity(Gravity.END);
+        return leaderRow(left, right, 2);
     }
 
     /** "☁ dawson city ......... -22°  -18/-27  40%" */

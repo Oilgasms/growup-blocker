@@ -87,6 +87,19 @@ public class SettingsActivity extends Activity {
         col.addView(notif);
 
         col.addView(gap());
+        col.addView(note("Time on the phone today (home screen + TODAY page) needs Usage access. It stays on the phone."));
+        Button usage = button("Open Usage access");
+        usage.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                try { startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)); }
+                catch (Exception e) {
+                    try { startActivity(new Intent(Settings.ACTION_SETTINGS)); } catch (Exception ignored) {}
+                }
+            }
+        });
+        col.addView(usage);
+
+        col.addView(gap());
         col.addView(note("Hide notifications on the lock screen (Android setting): Notifications > "
                 + "Lock screen / Notifications on lock screen > Don't show notifications."));
         Button lockNotifs = button("Open lock screen notification settings");

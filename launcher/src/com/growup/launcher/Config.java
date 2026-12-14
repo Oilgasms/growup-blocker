@@ -36,6 +36,9 @@ final class Config {
 
     static final boolean CLOCK_24H = false;   // false = 7:45, true = 07:45
 
+    /** Daily phone-time goal in minutes: the home line turns red past it. */
+    static final int SCREEN_GOAL_MIN = 90;
+
     /**
      * Home-screen message apps, always shown, with a "*" when there's an unread notification.
      * target: "sms" means whatever texting app is set as default; otherwise a package name.

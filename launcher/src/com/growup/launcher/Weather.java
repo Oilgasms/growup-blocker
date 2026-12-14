@@ -9,7 +9,10 @@ import org.json.JSONObject;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.text.SimpleDateFormat;
+import java.util.Date;
 import java.util.Locale;
+import java.util.TimeZone;
 
 /**
  * Bike-commute weather from Open-Meteo (no API key). Fetched on a background thread,
@@ -76,7 +79,8 @@ final class Weather {
                             + "&current=temperature_2m,apparent_temperature,weather_code,"
                             + "wind_speed_10m,wind_direction_10m,wind_gusts_10m"
                             + "&daily=sunrise,sunset,daylight_duration,precipitation_probability_max,"
-                            + "temperature_2m_max,temperature_2m_min,weather_code&forecast_days=7";
+                            + "temperature_2m_max,temperature_2m_min,weather_code&forecast_days=7"
+                            + "&hourly=temperature_2m,weather_code,precipitation_probability,wind_speed_10m,cloud_cover";
                     HttpURLConnection con = (HttpURLConnection) new URL(url).openConnection();
                     con.setConnectTimeout(12000);
                     con.setReadTimeout(12000);
@@ -107,7 +111,50 @@ final class Weather {
                             .append(dpop.optInt(i, 0));
                     }
 
+                    // Hourly: from this hour to the end of today (at least 8 hours), packed as
+                    // HH|code|temp|pop|wind ; ...   Plus tonight's average cloud cover, for the aurora.
+                    StringBuilder hours = new StringBuilder();
+                    int cloudNight = -1;
+                    JSONObject hr = root.optJSONObject("hourly");
+                    if (hr != null) {
+                        SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd'T'HH:00", Locale.US);
+                        f.setTimeZone(TimeZone.getTimeZone(Config.TIMEZONE));
+                        String nowHour = f.format(new Date());
+                        String today = nowHour.substring(0, 10);
+                        JSONArray ht = hr.getJSONArray("time");
+                        JSONArray hcode = hr.getJSONArray("weather_code");
+                        JSONArray htemp = hr.getJSONArray("temperature_2m");
+                        JSONArray hpop = hr.getJSONArray("precipitation_probability");
+                        JSONArray hwind = hr.getJSONArray("wind_speed_10m");
+                        JSONArray hcloud = hr.getJSONArray("cloud_cover");
+                        int picked = 0, cloudSum = 0, cloudN = 0;
+                        for (int i = 0; i < ht.length(); i++) {
+                            String t = ht.getString(i);
+                            if (t.compareTo(nowHour) < 0) continue;
+                            // tonight = 21:00 today .. 03:00 tomorrow
+                            int h = Integer.parseInt(t.substring(11, 13));
+                            boolean isToday = t.startsWith(today);
+                            if ((isToday && h >= 21) || (!isToday && h <= 3 && cloudN < 7)) {
+                                cloudSum += hcloud.optInt(i, 0);
+                                cloudN++;
+                            }
+                            if (picked < 24 && (isToday || picked < 8)) {
+                                if (hours.length() > 0) hours.append(';');
+                                hours.append(t.substring(11, 13)).append('|')
+                                     .append(hcode.optInt(i, -1)).append('|')
+                                     .append((int) Math.round(htemp.getDouble(i))).append('|')
+                                     .append(hpop.optInt(i, 0)).append('|')
+                                     .append((int) Math.round(hwind.getDouble(i)));
+                                picked++;
+                            }
+                            if (!isToday && picked >= 8 && cloudN >= 7) break;
+                        }
+                        if (cloudN > 0) cloudNight = Math.round(cloudSum / (float) cloudN);
+                    }
+
                     prefs(c).edit()
+                            .putString("hours", hours.toString())
+                            .putInt("cloud_night", cloudNight)
                             .putString("days", days.toString())
                             .putLong("at", System.currentTimeMillis())
                             .putInt("temp", (int) Math.round(cur.getDouble("temperature_2m")))
@@ -131,6 +178,11 @@ final class Weather {
                     fetchNearby(c);
                 } catch (Exception ignored) {
                     // same: keep the last NEARBY list
+                }
+                try {
+                    fetchAurora(c);
+                } catch (Exception ignored) {
+                    // keep the last aurora reading
                 } finally {
                     if (onDone != null) onDone.run();
                 }
@@ -180,6 +232,51 @@ final class Weather {
                .append(day.getJSONArray("precipitation_probability_max").optInt(0, 0));
         }
         prefs(c).edit().putString("nearby", out.toString()).apply();
+    }
+
+    /**
+     * Aurora: NOAA's planetary Kp forecast (3-hour steps, UTC). Saves the highest Kp from now to
+     * 12 hours ahead as "kp" (x10, e.g. 43 = Kp 4.3). Handles both of NOAA's JSON layouts.
+     */
+    private static void fetchAurora(Context c) throws Exception {
+        HttpURLConnection con = (HttpURLConnection) new URL(
+                "https://services.swpc.noaa.gov/products/noaa-planetary-k-index-forecast.json").openConnection();
+        con.setConnectTimeout(12000);
+        con.setReadTimeout(12000);
+        con.setRequestProperty("User-Agent", "GrowUpLauncher/1.0");
+        if (con.getResponseCode() != 200) return;
+        InputStream in = con.getInputStream();
+        java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+        byte[] buf = new byte[4096];
+        int n;
+        while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
+        JSONArray rows = new JSONArray(bos.toString("UTF-8"));
+
+        SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US);
+        f.setTimeZone(TimeZone.getTimeZone("UTC"));
+        long now = System.currentTimeMillis(), until = now + 12L * 3600 * 1000;
+        double best = -1;
+        for (int i = 0; i < rows.length(); i++) {
+            String time;
+            double kp;
+            Object r = rows.get(i);
+            if (r instanceof JSONArray) {
+                JSONArray a = (JSONArray) r;
+                if (a.length() < 2) continue;
+                time = a.optString(0);
+                try { kp = Double.parseDouble(a.optString(1)); } catch (NumberFormatException e) { continue; } // header row
+            } else if (r instanceof JSONObject) {
+                JSONObject o = (JSONObject) r;
+                time = o.optString("time_tag");
+                kp = o.optDouble("kp", o.optDouble("kp_index", -1));
+                if (kp < 0) continue;
+            } else continue;
+            long t;
+            try { t = f.parse(time.replace('T', ' ').replace("Z", "")).getTime(); } catch (Exception e) { continue; }
+            if (t + 3L * 3600 * 1000 < now || t > until) continue;   // each value covers 3 hours
+            best = Math.max(best, kp);
+        }
+        if (best >= 0) prefs(c).edit().putInt("kp", (int) Math.round(best * 10)).putLong("kp_at", now).apply();
     }
 
     private static String tail5(String iso) {
