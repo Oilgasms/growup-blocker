@@ -41,6 +41,15 @@ final class Config {
         new Shortcut("news brief",    "read:news"),
     };
 
+    /**
+     * Music / podcast apps shown under "NOW PLAYING" on the home screen (and on the lock screen),
+     * with play / pause / skip that work without unlocking. label, package name.
+     */
+    static final HomeApp[] MEDIA_APPS = {
+        new HomeApp("spotify", "com.spotify.music"),
+        new HomeApp("podcast", "de.danoeh.antennapod"),
+    };
+
     static final class HomeApp {
         final String label, target;
         HomeApp(String label, String target) { this.label = label; this.target = target; }

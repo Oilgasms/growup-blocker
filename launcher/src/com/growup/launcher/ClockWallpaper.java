@@ -8,6 +8,9 @@ import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.media.session.MediaController;
+import android.text.TextPaint;
+import android.text.TextUtils;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -21,8 +24,8 @@ import java.util.Locale;
 
 /**
  * Live wallpaper ("Grow Up clock"): the launcher's look behind your lock screen.
- * Date, big League Spartan time, red rule, weather, moon, and a red * line for unread messages.
- * Redraws every minute while it's on screen, and follows the phone's dark mode.
+ * Date, big League Spartan time, red rule, weather, moon, what's playing, and a red * line for unread.
+ * Sits in the lower part of the screen, below Android's own lock screen clock. Redraws every minute while it's on screen, and follows the phone's dark mode.
  * Set it from APPS > setup > Set Grow Up wallpaper.
  */
 public class ClockWallpaper extends WallpaperService {
@@ -34,7 +37,7 @@ public class ClockWallpaper extends WallpaperService {
 
     private class ClockEngine extends Engine {
         private final Handler handler = new Handler(Looper.getMainLooper());
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final TextPaint paint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         private boolean visible, receiving;
 
         private final Runnable tick = new Runnable() {
@@ -143,11 +146,18 @@ public class ClockWallpaper extends WallpaperService {
                       + "   " + p.getInt("hi", 0) + "°/" + p.getInt("lo", 0) + "°";
             String moonTxt = Moon.symbol() + "  " + Moon.name();
             String unreadTxt = unread();
+            MediaController mc = Media.current(ctx);
+            String playTxt = null;
+            if (mc != null && !Media.title(mc).isEmpty()) {
+                String sub = Media.subtitle(mc);
+                playTxt = (Media.isPlaying(mc) ? "♪ " : "❚❚ ") + Media.title(mc) + (sub.isEmpty() ? "" : " — " + sub);
+            }
 
             float clockSize = 64 * sp, small = 11.5f * sp;
             float total = 10 * sp + 8 * d + (showTime ? clockSize : 0) + 20 * d
-                    + (weatherTxt != null ? small + 6 * d : 0) + small + (unreadTxt.isEmpty() ? 0 : small + 12 * d);
-            float y = c.getHeight() * 0.46f - total / 2f;
+                    + (weatherTxt != null ? small + 6 * d : 0) + small + (playTxt == null ? 0 : small + 12 * d) + (unreadTxt.isEmpty() ? 0 : small + 12 * d);
+            // Lower part of the screen, clear of Android's lock screen clock at the top.
+            float y = c.getHeight() * 0.66f - total / 2f;
 
             // date
             paint.setTypeface(Fonts.mono(ctx));
@@ -187,6 +197,14 @@ public class ClockWallpaper extends WallpaperService {
             paint.setColor(fade);
             y += small;
             c.drawText(moonTxt, cx, y, paint);
+
+            // what's playing (Spotify / AntennaPod)
+            if (playTxt != null) {
+                paint.setColor(ink);
+                y += 12 * d + small;
+                c.drawText(TextUtils.ellipsize(playTxt, paint, w * 0.82f, TextUtils.TruncateAt.END).toString(),
+                        cx, y, paint);
+            }
 
             // unread messages
             if (!unreadTxt.isEmpty()) {

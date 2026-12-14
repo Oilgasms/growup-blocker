@@ -11,6 +11,10 @@ import android.content.pm.ResolveInfo;
 import android.graphics.Canvas;
 import android.graphics.DashPathEffect;
 import android.graphics.Paint;
+import android.media.AudioManager;
+import android.media.session.MediaController;
+import android.text.TextUtils;
+import android.view.KeyEvent;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -43,6 +47,7 @@ import java.util.Locale;
 /**
  * Grow Up launcher: a receipt / vintage home screen.
  *   Home (centre): the time (tap it for the clock app) and your message apps (red * when unread).
+ *   Under them   : NOW PLAYING (Spotify / AntennaPod) with play / pause / skip, no unlock needed.
  *   Scroll down  : TODAY - workout, bible reading, news brief.
  *   Swipe right  : the weather (built for a bike commute) + moon + 7-day.
  *   Swipe left   : your apps.
@@ -65,7 +70,7 @@ public class LauncherActivity extends Activity {
     private ViewFlipper flipper;
     private TextView footer;
     private TextView clockView, dateView;
-    private LinearLayout shortcutBox, homeAppsBox, weatherBody, appsBox;
+    private LinearLayout shortcutBox, homeAppsBox, mediaBox, weatherBody, appsBox;
     private SnapScroll homeScroll;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private android.view.GestureDetector gestures;
@@ -198,6 +203,11 @@ public class LauncherActivity extends Activity {
         col.addView(homeAppsBox, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
+        mediaBox = new LinearLayout(this);
+        mediaBox.setOrientation(LinearLayout.VERTICAL);
+        col.addView(mediaBox, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
         // The home screen: centred, with a small "today" hint at the bottom.
         LinearLayout home = column();
         home.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -258,6 +268,8 @@ public class LauncherActivity extends Activity {
             homeAppsBox.addView(homeAppRow(a.label, pkg));
         }
 
+        refreshMedia();
+
         shortcutBox.removeAllViews();
         for (int i = 0; i < Config.SHORTCUTS.length; i++) {
             if (i > 0) shortcutBox.addView(divider());
@@ -293,6 +305,107 @@ public class LauncherActivity extends Activity {
         if (!"sms".equalsIgnoreCase(target)) return target;
         String def = Telephony.Sms.getDefaultSmsPackage(this);
         return def != null ? def : "com.google.android.apps.messaging";
+    }
+
+    // ---------------------------------------------------------------- now playing
+    private final Runnable refreshSoon = new Runnable() { public void run() { refreshMedia(); } };
+
+    /** NOW PLAYING: title, artist / show, and  « prev   [ pause ]   next »  (no unlock needed). */
+    private void refreshMedia() {
+        mediaBox.removeAllViews();
+        final MediaController mc = Media.current(this);
+        if (mc == null) {
+            mediaBox.addView(mediaIdleLine());
+            return;
+        }
+        final boolean playing = Media.isPlaying(mc), podcast = Media.isPodcast(mc);
+        final String pkg = mc.getPackageName();
+        mediaBox.addView(sectionLabel(playing ? "NOW PLAYING" : "PAUSED"));
+
+        TextView title = make(13, INK);
+        title.setSingleLine(true);
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        title.setText(Media.title(mc));
+        TextView sub = make(10.5f, FADE);
+        sub.setSingleLine(true);
+        sub.setEllipsize(TextUtils.TruncateAt.END);
+        String s = Media.subtitle(mc);
+        sub.setText((s.isEmpty() ? "" : s + "  ·  ") + Media.label(pkg));
+        sub.setPadding(0, (int) (2 * d), 0, 0);
+        View.OnClickListener open = new View.OnClickListener() {
+            public void onClick(View x) { launchPackage(pkg); }
+        };
+        title.setOnClickListener(open);
+        sub.setOnClickListener(open);
+        mediaBox.addView(title);
+        mediaBox.addView(sub);
+
+        final MediaController.TransportControls tc = mc.getTransportControls();
+        LinearLayout ctl = new LinearLayout(this);
+        ctl.setOrientation(LinearLayout.HORIZONTAL);
+        ctl.setPadding(0, (int) (4 * d), 0, 0);
+        ctl.addView(control(podcast ? "« back" : "« prev", false, new Runnable() {
+            public void run() { if (podcast) tc.rewind(); else tc.skipToPrevious(); }
+        }));
+        ctl.addView(control(playing ? "[ pause ]" : "[ play ]", true, new Runnable() {
+            public void run() { if (playing) tc.pause(); else tc.play(); }
+        }));
+        ctl.addView(control(podcast ? "skip »" : "next »", false, new Runnable() {
+            public void run() { if (podcast) tc.fastForward(); else tc.skipToNext(); }
+        }));
+        mediaBox.addView(ctl);
+    }
+
+    /** Nothing playing:  ♪ resume · spotify · podcast  (resume works without unlocking). */
+    private View mediaIdleLine() {
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        r.setGravity(Gravity.CENTER);
+        r.setPadding(0, (int) (14 * d), 0, 0);
+        r.addView(idleLink("♪ resume", RED, new View.OnClickListener() {
+            public void onClick(View x) { resumeLastMedia(); }
+        }));
+        for (final Config.HomeApp a : Config.MEDIA_APPS) {
+            if (getPackageManager().getLaunchIntentForPackage(a.target) == null) continue;
+            r.addView(idleLink("  ·  ", FADE, null));
+            r.addView(idleLink(a.label, FADE, new View.OnClickListener() {
+                public void onClick(View x) { launchPackage(a.target); }
+            }));
+        }
+        return r;
+    }
+
+    private TextView idleLink(String s, int color, View.OnClickListener l) {
+        TextView t = make(11, color);
+        t.setText(s);
+        t.setPadding(0, (int) (6 * d), 0, (int) (6 * d));
+        if (l != null) t.setOnClickListener(l);
+        return t;
+    }
+
+    private TextView control(String s, boolean main, final Runnable action) {
+        TextView t = make(12, main ? RED : INK);
+        if (main) t.setTypeface(Fonts.monoBold(this));
+        t.setGravity(Gravity.CENTER);
+        t.setText(s);
+        t.setPadding(0, (int) (8 * d), 0, (int) (8 * d));
+        t.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        t.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View x) {
+                try { action.run(); } catch (Exception ignored) {}
+                handler.postDelayed(refreshSoon, 500);
+            }
+        });
+        return t;
+    }
+
+    /** Press "play" on whatever played last (Spotify or AntennaPod), like a headphone button. */
+    private void resumeLastMedia() {
+        AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
+        if (am == null) return;
+        am.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY));
+        am.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY));
+        handler.postDelayed(refreshSoon, 800);
     }
 
     /** TODAY page line: "workout ........ →" (red arrow). */

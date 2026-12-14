@@ -87,6 +87,21 @@ public class SettingsActivity extends Activity {
         col.addView(notif);
 
         col.addView(gap());
+        col.addView(note("Hide notifications on the lock screen (Android setting): Notifications > "
+                + "Lock screen / Notifications on lock screen > Don't show notifications."));
+        Button lockNotifs = button("Open lock screen notification settings");
+        lockNotifs.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                String[] tries = {"android.settings.LOCK_SCREEN_SETTINGS", "android.settings.NOTIFICATION_SETTINGS",
+                        Settings.ACTION_SETTINGS};
+                for (String a : tries) {
+                    try { startActivity(new Intent(a)); return; } catch (Exception ignored) {}
+                }
+            }
+        });
+        col.addView(lockNotifs);
+
+        col.addView(gap());
         CheckBox overLock = new CheckBox(this);
         overLock.setText("Show Grow Up instead of Android's lock screen clock");
         overLock.setTextColor(0xFF2A2621);
