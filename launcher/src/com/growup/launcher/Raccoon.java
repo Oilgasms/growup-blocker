@@ -97,8 +97,91 @@ final class Raccoon extends View implements ViewTreeObserver.OnPreDrawListener,
     static final Acc Z1 = new Acc(16, -5, new String[]{"KKK", ".K.", "KKK"});
     static final Acc Z2 = new Acc(19, -9, new String[]{"KKKK", "..K.", ".K..", "KKKK"});
 
+    // The fox (O = orange): shows up instead while a text / chat from Jo is waiting.
+    static final String[] FOX_WALK1 = {
+            "...........K....K....",
+            "..........KOK..KOK...",
+            "..........KOOKKOOOK..",
+            "..........KOOOOOOOK..",
+            "..........KOKOOOKOKK.",
+            "..........KWOOOOOWWWK",
+            "...........KWWWWWWWK.",
+            "..KK.......KKOOOOKK..",
+            ".KWWK.....KOOOOOOK...",
+            "KWWWOKK.KKOOOOOOOOK..",
+            "KWWOOOOKOOOOOOOOOOK..",
+            "KWOOOOOOOOOOOOOOOWK..",
+            ".KKOOOOOOOOOOOOOWWK..",
+            "...KKKOOOOOOOOOOKK...",
+            ".....KKK....KKK......",
+            ".....KK.....KK.......",
+    };
+    static final String[] FOX_WALK2 = {
+            "...........K....K....",
+            "..........KOK..KOK...",
+            "..........KOOKKOOOK..",
+            "..........KOOOOOOOK..",
+            "..........KOKOOOKOKK.",
+            "..........KWOOOOOWWWK",
+            "...........KWWWWWWWK.",
+            "..KK.......KKOOOOKK..",
+            ".KWWK.....KOOOOOOK...",
+            "KWWWOKK.KKOOOOOOOOK..",
+            "KWWOOOOKOOOOOOOOOOK..",
+            "KWOOOOOOOOOOOOOOOWK..",
+            ".KKOOOOOOOOOOOOOWWK..",
+            "...KKKOOOOOOOOOOKK...",
+            "......KKK..KKK.......",
+            "......KK...KK........",
+    };
+    static final String[] FOX_BLINK = {
+            "...........K....K....",
+            "..........KOK..KOK...",
+            "..........KOOKKOOOK..",
+            "..........KOKOOOKOK..",
+            "..........KOOOOOOOKK.",
+            "..........KWOOOOOWWWK",
+            "...........KWWWWWWWK.",
+            "..KK.......KKOOOOKK..",
+            ".KWWK.....KOOOOOOK...",
+            "KWWWOKK.KKOOOOOOOOK..",
+            "KWWOOOOKOOOOOOOOOOK..",
+            "KWOOOOOOOOOOOOOOOWK..",
+            ".KKOOOOOOOOOOOOOWWK..",
+            "...KKKOOOOOOOOOOKK...",
+            ".....KKK....KKK......",
+            ".....KK.....KK.......",
+    };
+
     /** Lying down: the blink frame without legs, drawn 2 pixels lower. */
     static final String[] SLEEP = java.util.Arrays.copyOf(BLINK, BLINK.length - 2);
+    static final String[] FOX_SLEEP = java.util.Arrays.copyOf(FOX_BLINK, FOX_BLINK.length - 2);
+
+    /** In ReaderActivity.PREFS: comma-separated names; a waiting message from one turns it into a fox. */
+    static final String PREF_FOX = "fox_names";
+
+    /** Is there a text / chat (not email) from one of the fox names still in the notifications? */
+    static boolean foxTime(Context c) {
+        String names = c.getSharedPreferences(ReaderActivity.PREFS, Context.MODE_PRIVATE).getString(PREF_FOX, "Jo");
+        for (NotifService.Convo cv : NotifService.convos()) {
+            if (!cv.live || "email".equals(cv.app)) continue;
+            if (isFoxName(cv.title, names)) return true;
+            for (NotifService.Msg m : cv.msgs) if (!m.me && isFoxName(m.sender, names)) return true;
+        }
+        return false;
+    }
+
+    static boolean isFoxName(String who, String names) {
+        if (who == null) return false;
+        String w = who.trim().toLowerCase(java.util.Locale.US);
+        String first = w.split("[^\\p{L}]+", 2)[0];
+        for (String n : names.split(",")) {
+            n = n.trim().toLowerCase(java.util.Locale.US);
+            if (n.isEmpty()) continue;
+            if (w.equals(n) || first.equals(n) || (n.contains(" ") && w.startsWith(n))) return true;
+        }
+        return false;
+    }
 
     private static final long SLEEP_AFTER = 45000, SLEEP_AFTER_BEDTIME = 15000;
 
@@ -114,7 +197,7 @@ final class Raccoon extends View implements ViewTreeObserver.OnPreDrawListener,
 
     // mood, worked out when the selection changes (not every frame)
     private Acc hat, prop;
-    private boolean celebrate, bedtime;
+    private boolean celebrate, bedtime, fox;
 
     Raccoon(Activity a) {
         super(a);
@@ -171,6 +254,7 @@ final class Raccoon extends View implements ViewTreeObserver.OnPreDrawListener,
         android.content.SharedPreferences wx = Weather.prefs(c);
         boolean cold = wx.getLong("at", 0) != 0 && wx.getInt("temp", 1) <= 0;
         hat = bedtime ? NIGHTCAP : cold ? TOQUE : null;
+        fox = foxTime(c);
 
         String tag = tagOf(f);
         prop = null;
@@ -261,18 +345,19 @@ final class Raccoon extends View implements ViewTreeObserver.OnPreDrawListener,
 
         if (!moving && asleep()) {
             Acc cap = bedtime ? NIGHTCAP : hat;
-            paint(c, paint, SLEEP, cap, zTick ? Z1 : Z2, ox, oy + 2 * px, px, LIGHT);
+            paint(c, paint, fox ? FOX_SLEEP : SLEEP, cap, zTick ? Z1 : Z2, ox, oy + 2 * px, px, LIGHT);
             return;
         }
         Acc extra = prop;
         if (prop == NOTE1 && ((now / 600) % 2 == 1)) extra = NOTE2;
         if (celebrate && !moving) extra = ((now / 300) % 2 == 0) ? STAR1 : STAR2;
+        if (fox) frame = frame == WALK2 ? FOX_WALK2 : frame == BLINK ? FOX_BLINK : FOX_WALK1;
         paint(c, paint, frame, hat, moving && prop != LETTER ? null : extra, ox, oy + hop, px, LIGHT);
     }
 
     // ---------------------------------------------------------------- drawing (shared with the wallpaper)
-    /** Colours for K, G, L, W, R. */
-    static final int[] LIGHT = {0xFF111111, 0xFF8A8A8A, 0xFFD2D2D2, 0xFFFFFFFF, 0xFFB23A2B};
+    /** Colours for K, G, L, W, R, O. */
+    static final int[] LIGHT = {0xFF111111, 0xFF8A8A8A, 0xFFD2D2D2, 0xFFFFFFFF, 0xFFB23A2B, 0xFFD66E26};
 
     /**
      * Draws a frame plus up to two accessories, with a 1-pixel outline in the W colour.
@@ -304,6 +389,7 @@ final class Raccoon extends View implements ViewTreeObserver.OnPreDrawListener,
                         case 'L': color = col[2]; break;
                         case 'W': color = col[3]; break;
                         case 'R': color = col[4]; break;
+                        case 'O': color = col.length > 5 ? col[5] : col[4]; break;
                         default: continue;
                     }
                 }
@@ -323,6 +409,8 @@ final class Raccoon extends View implements ViewTreeObserver.OnPreDrawListener,
         postDelayed(new Runnable() {
             public void run() {
                 if (shown) {
+                    boolean f = foxTime(getContext());
+                    if (f != fox) { fox = f; invalidate(); }
                     if (asleep()) {
                         zTick = !zTick;                       // zZ drift, once every 1.5 s
                         invalidate();

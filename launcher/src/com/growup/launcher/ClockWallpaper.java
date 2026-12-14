@@ -218,12 +218,13 @@ public class ClockWallpaper extends WallpaperService {
             if (Sections.on(ctx, "raccoon")) {
                 int rpx = Math.max(1, Math.round(2.2f * d));
                 int rw = Raccoon.WALK1[0].length() * rpx;
-                int[] col = {ink, fade, dark ? 0xFF4A463C : 0xFFD2D2D2, paper, red};
+                int[] col = {ink, fade, dark ? 0xFF4A463C : 0xFFD2D2D2, paper, red, dark ? 0xFFE08A4A : 0xFFD66E26};
+                boolean fox = Raccoon.foxTime(ctx);
                 boolean cold = p.getLong("at", 0) != 0 && p.getInt("temp", 1) <= 0;
                 Raccoon.Acc hat = Raccoon.pastBedtime() ? Raccoon.NIGHTCAP : cold ? Raccoon.TOQUE : null;
                 boolean odd = (System.currentTimeMillis() / 60000) % 2 == 1;   // zZ drift each minute
                 y += 40 * d;
-                Raccoon.paint(c, paint, Raccoon.SLEEP, hat, odd ? Raccoon.Z1 : Raccoon.Z2,
+                Raccoon.paint(c, paint, fox ? Raccoon.FOX_SLEEP : Raccoon.SLEEP, hat, odd ? Raccoon.Z1 : Raccoon.Z2,
                         Math.round(cx - rw / 2f), Math.round(y), rpx, col);
             }
         }

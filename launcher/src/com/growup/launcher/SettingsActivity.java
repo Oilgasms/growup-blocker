@@ -28,7 +28,7 @@ import android.widget.Toast;
  */
 public class SettingsActivity extends Activity {
 
-    private EditText bible, workout, news, skip;
+    private EditText bible, workout, news, skip, foxNames;
     private float d;
 
     @Override
@@ -66,6 +66,12 @@ public class SettingsActivity extends Activity {
         col.addView(note("Comma-separated words. An email whose sender or subject has any of them is left out "
                 + "(your Bible, workout and Morning Paper emails)."));
 
+        col.addView(label("The raccoon turns into a fox for messages from"));
+        foxNames = field(p.getString(Raccoon.PREF_FOX, "Jo"));
+        col.addView(foxNames);
+        col.addView(note("Names as they show in Messages / Messenger / WhatsApp, comma-separated. "
+                + "While a text from them is waiting, the raccoon is a fox (on the wallpaper too)."));
+
         Button save = button("Save");
         save.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
@@ -74,6 +80,7 @@ public class SettingsActivity extends Activity {
                         .putString("url_workout", workout.getText().toString().trim())
                         .putString("url_news", news.getText().toString().trim())
                         .putString(NotifService.PREF_EMAIL_SKIP, skip.getText().toString().trim())
+                        .putString(Raccoon.PREF_FOX, foxNames.getText().toString().trim())
                         .apply();
                 Toast.makeText(SettingsActivity.this, "Saved", Toast.LENGTH_SHORT).show();
             }
