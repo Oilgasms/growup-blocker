@@ -94,8 +94,8 @@ final class Raccoon extends View implements ViewTreeObserver.OnPreDrawListener,
     static final Acc STICK = new Acc(16, 8, new String[]{"K...........", ".K..........", "..K.........", "...K........", "....K.......", ".....K......", ".....KKRRK...KK"});
     static final Acc STAR1 = new Acc(-3, 1, new String[]{".R.", "RRR", ".R."});
     static final Acc STAR2 = new Acc(21, -2, new String[]{".R.", "RRR", ".R."});
-    static final Acc SNOW1 = new Acc(-2, -6, new String[]{"L......L.....L......", ".......LL.........L.", "...L.........L......", "..........L.......L."});
-    static final Acc SNOW2 = new Acc(-2, -5, new String[]{"....L.......L......L", ".L.........L........", ".......L........L...", "..L.........L......."});
+    static final Acc SNOW1 = new Acc(-2, -6, new String[]{"G......G.....G......", ".......GG.........G.", "...G.........G......", "..........G.......G."});
+    static final Acc SNOW2 = new Acc(-2, -5, new String[]{"....G.......G......G", ".G.........G........", ".......G........G...", "..G.........G......."});
     static final Acc SHADES = new Acc(10, 3, new String[]{".KKKK.KKKKK", "KKKKKKKKKK.", ".KKK..KKK.."});
     static final Acc Z1 = new Acc(16, -5, new String[]{"KKK", ".K.", "KKK"});
     static final Acc Z2 = new Acc(19, -9, new String[]{"KKKK", "..K.", ".K..", "KKKK"});
