@@ -1,6 +1,7 @@
 package com.growup.launcher;
 
 import android.app.Activity;
+import android.app.AlarmManager;
 import android.app.KeyguardManager;
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -17,9 +18,13 @@ import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.media.session.MediaController;
+import android.text.SpannableString;
+import android.text.Spanned;
 import android.text.TextUtils;
+import android.text.style.ForegroundColorSpan;
 import android.view.KeyEvent;
 import android.net.Uri;
+import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -53,6 +58,9 @@ import java.util.Locale;
  * Grow Up launcher: a receipt / vintage home screen.
  *   Home (centre): the time (tap it for the clock app) and your message apps (red * when unread).
  *   Under them   : NOW PLAYING (Spotify / AntennaPod): big replay / pause / skip, no unlock needed.
+ *   Little extras : battery in the date line (red when low), next alarm under the clock,
+ *                   tap WEATHER's title to refresh, long-press a message app for the inbox,
+ *                   long-press an app in APPS for its App info (uninstall / notifications).
  *   D-pad        : everything is selectable (inverted highlight); left/right at the edge changes page.
  *   Scroll down  : TODAY - workout, bible reading, news brief.
  *   Swipe right  : the weather (built for a bike commute) + moon + 7-day.
@@ -61,10 +69,10 @@ import java.util.Locale;
 public class LauncherActivity extends Activity {
 
     // Warm paper, ink, and one vintage-red accent (matches the reading pages).
-    private static final int PAPER = 0xFFF2EDE1;
-    private static final int INK = 0xFF221E17;
-    private static final int FADE = 0xFF8A8271;
-    private static final int LINE = 0xFFCCC4B1;
+    private static final int PAPER = 0xFFFBFAF6;
+    private static final int INK = 0xFF1C1B19;
+    private static final int FADE = 0xFF8F8B82;
+    private static final int LINE = 0xFFD6D2C8;
     private static final int RED = 0xFFB23A2B;
 
     private static final int WEATHER = 0, HOME = 1, APPS = 2;
@@ -75,7 +83,7 @@ public class LauncherActivity extends Activity {
     private float d;
     private ViewFlipper flipper;
     private TextView footer;
-    private TextView clockView, dateView;
+    private TextView clockView, dateView, alarmView;
     private LinearLayout shortcutBox, homeAppsBox, mediaBox, weatherBody, appsBox;
     private SnapScroll homeScroll;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -160,6 +168,9 @@ public class LauncherActivity extends Activity {
         IntentFilter f = new IntentFilter(Intent.ACTION_TIME_TICK);
         f.addAction(Intent.ACTION_TIME_CHANGED);
         f.addAction(Intent.ACTION_TIMEZONE_CHANGED);
+        f.addAction(AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED);
+        f.addAction(Intent.ACTION_POWER_CONNECTED);
+        f.addAction(Intent.ACTION_POWER_DISCONNECTED);
         registerReceiver(tick, f);
         registerLocal(notif, new IntentFilter(NotifService.ACTION));
     }
@@ -216,6 +227,12 @@ public class LauncherActivity extends Activity {
         dpad(clockView, INK, "clock");
         col.addView(clockView);
 
+        alarmView = make(9.5f, FADE);
+        alarmView.setLetterSpacing(0.2f);
+        alarmView.setGravity(Gravity.CENTER);
+        alarmView.setVisibility(View.GONE);
+        col.addView(alarmView);
+
         col.addView(redRule());
 
         homeAppsBox = new LinearLayout(this);
@@ -254,7 +271,16 @@ public class LauncherActivity extends Activity {
 
     private View buildWeather() {
         LinearLayout col = column();
-        col.addView(masthead(Config.PLACE));
+        TextView place = masthead(Config.PLACE);
+        place.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View x) {
+                Toast.makeText(LauncherActivity.this, "Updating weather…", Toast.LENGTH_SHORT).show();
+                Weather.refresh(LauncherActivity.this, new Runnable() {
+                    public void run() { handler.post(new Runnable() { public void run() { renderWeather(); } }); }
+                });
+            }
+        });
+        col.addView(dpad(place, INK, "weather:refresh"));
         col.addView(redRule());
         weatherBody = new LinearLayout(this);
         weatherBody.setOrientation(LinearLayout.VERTICAL);
@@ -277,7 +303,10 @@ public class LauncherActivity extends Activity {
         Object focusTag = focusedTag();
         Date now = new Date();
         clockView.setText(new SimpleDateFormat(Config.CLOCK_24H ? "HH:mm" : "h:mm", Locale.US).format(now));
-        dateView.setText(new SimpleDateFormat("EEE · dd MMM yyyy", Locale.US).format(now).toUpperCase(Locale.US));
+        dateView.setText(kicker(now));
+        String alarm = nextAlarm();
+        alarmView.setText(alarm);
+        alarmView.setVisibility(alarm.isEmpty() ? View.GONE : View.VISIBLE);
 
         homeAppsBox.removeAllViews();
         boolean first = true;
@@ -314,7 +343,44 @@ public class LauncherActivity extends Activity {
         r.setOnClickListener(new View.OnClickListener() {
             public void onClick(View x) { launchPackage(pkg); }
         });
+        r.setOnLongClickListener(new View.OnLongClickListener() {
+            public boolean onLongClick(View x) { go(new Intent(LauncherActivity.this, InboxActivity.class)); return true; }
+        });
         return dpad(r, INK, "home:" + pkg);
+    }
+
+    /** "MON · 14 DEC · 72%" - the battery part goes red at 15% or less, "+" while charging. */
+    private CharSequence kicker(Date now) {
+        String date = new SimpleDateFormat("EEE · dd MMM", Locale.US).format(now).toUpperCase(Locale.US);
+        Intent b = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        if (b == null) return date;
+        int lvl = b.getIntExtra(BatteryManager.EXTRA_LEVEL, -1), scale = b.getIntExtra(BatteryManager.EXTRA_SCALE, -1);
+        if (lvl < 0 || scale <= 0) return date;
+        int pct = Math.round(lvl * 100f / scale);
+        int st = b.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
+        boolean charging = st == BatteryManager.BATTERY_STATUS_CHARGING || st == BatteryManager.BATTERY_STATUS_FULL;
+        String batt = pct + "%" + (charging ? "+" : "");
+        SpannableString out = new SpannableString(date + " · " + batt);
+        if (pct <= 15 && !charging) {
+            out.setSpan(new ForegroundColorSpan(RED), out.length() - batt.length(), out.length(),
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        return out;
+    }
+
+    /** "ALARM 6:30" when an alarm is set within the next 24 hours, else "". */
+    private String nextAlarm() {
+        try {
+            AlarmManager am = (AlarmManager) getSystemService(ALARM_SERVICE);
+            AlarmManager.AlarmClockInfo next = am == null ? null : am.getNextAlarmClock();
+            if (next == null) return "";
+            long at = next.getTriggerTime();
+            if (at - System.currentTimeMillis() > 24L * 3600 * 1000) return "";
+            return "ALARM " + new SimpleDateFormat(Config.CLOCK_24H ? "HH:mm" : "h:mm a", Locale.US)
+                    .format(new Date(at)).toUpperCase(Locale.US);
+        } catch (Exception e) {
+            return "";
+        }
     }
 
     private String stars(int n) {
@@ -594,6 +660,13 @@ public class LauncherActivity extends Activity {
             t.setPadding(0, vY, 0, vY);
             t.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View x) { launchPackage(pkg); }
+            });
+            t.setOnLongClickListener(new View.OnLongClickListener() {
+                public boolean onLongClick(View x) {
+                    go(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.parse("package:" + pkg)));
+                    return true;
+                }
             });
             dpad(t, INK, "app:" + pkg);
             out.add(t);

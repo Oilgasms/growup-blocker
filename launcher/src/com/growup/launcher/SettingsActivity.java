@@ -39,7 +39,7 @@ public class SettingsActivity extends Activity {
 
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setBackgroundColor(0xFFEAE7E0);
+        col.setBackgroundColor(0xFFFBFAF6);
         int pad = (int) (24 * d);
         col.setPadding(pad, pad, pad, pad);
 
@@ -104,7 +104,7 @@ public class SettingsActivity extends Activity {
         col.addView(gap());
         CheckBox overLock = new CheckBox(this);
         overLock.setText("Show Grow Up instead of Android's lock screen clock");
-        overLock.setTextColor(0xFF2A2621);
+        overLock.setTextColor(0xFF1C1B19);
         overLock.setTypeface(Typeface.MONOSPACE);
         overLock.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         overLock.setChecked(p.getBoolean(LauncherActivity.PREF_OVER_LOCK, true));
@@ -139,7 +139,7 @@ public class SettingsActivity extends Activity {
         col.addView(wall);
         CheckBox showTime = new CheckBox(this);
         showTime.setText("Show the big time on the wallpaper");
-        showTime.setTextColor(0xFF2A2621);
+        showTime.setTextColor(0xFF1C1B19);
         showTime.setTypeface(Typeface.MONOSPACE);
         showTime.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         showTime.setChecked(p.getBoolean(ClockWallpaper.PREF_SHOW_TIME, true));
@@ -166,13 +166,13 @@ public class SettingsActivity extends Activity {
         col.addView(dream);
 
         ScrollView sv = new ScrollView(this);
-        sv.setBackgroundColor(0xFFEAE7E0);
+        sv.setBackgroundColor(0xFFFBFAF6);
         sv.addView(col);
         setContentView(sv);
     }
 
     private TextView head(String s) {
-        TextView t = base(16, 0xFF2A2621);
+        TextView t = base(16, 0xFF1C1B19);
         t.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
         t.setLetterSpacing(0.3f);
         t.setText("* " + s + " *");
@@ -181,14 +181,14 @@ public class SettingsActivity extends Activity {
     }
 
     private TextView label(String s) {
-        TextView t = base(13, 0xFF2A2621);
+        TextView t = base(13, 0xFF1C1B19);
         t.setText(s);
         t.setPadding(0, (int) (14 * d), 0, (int) (4 * d));
         return t;
     }
 
     private TextView note(String s) {
-        TextView t = base(12, 0xFF8C8578);
+        TextView t = base(12, 0xFF8F8B82);
         t.setText(s);
         t.setPadding(0, (int) (3 * d), 0, (int) (6 * d));
         return t;
@@ -204,12 +204,12 @@ public class SettingsActivity extends Activity {
         EditText e = new EditText(this);
         e.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         e.setTypeface(Typeface.MONOSPACE);
-        e.setTextColor(0xFF2A2621);
+        e.setTextColor(0xFF1C1B19);
         e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         e.setSingleLine(true);
         e.setText(value);
         e.setHint("https://script.google.com/.../exec?t=...");
-        e.setHintTextColor(0xFFB5AE9F);
+        e.setHintTextColor(0xFFC2BDB2);
         return e;
     }
 
@@ -218,7 +218,7 @@ public class SettingsActivity extends Activity {
         bt.setText(s);
         bt.setAllCaps(false);
         bt.setTextColor(Color.WHITE);
-        bt.setBackgroundColor(0xFF2A2621);
+        bt.setBackgroundColor(0xFF1C1B19);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.topMargin = (int) (12 * d);

@@ -121,9 +121,9 @@ public class ClockWallpaper extends WallpaperService {
             Context ctx = ClockWallpaper.this;
             boolean dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                     == Configuration.UI_MODE_NIGHT_YES;
-            int paper = dark ? 0xFF171410 : 0xFFF2EDE1;
-            int ink = dark ? 0xFFECE5D4 : 0xFF221E17;
-            int fade = dark ? 0xFF8A8370 : 0xFF8A8271;
+            int paper = dark ? 0xFF171410 : 0xFFFBFAF6;
+            int ink = dark ? 0xFFECE5D4 : 0xFF1C1B19;
+            int fade = dark ? 0xFF8A8370 : 0xFF8F8B82;
             int red = dark ? 0xFFDE6A55 : 0xFFB23A2B;
             float d = getResources().getDisplayMetrics().density;
             float sp = getResources().getDisplayMetrics().scaledDensity;

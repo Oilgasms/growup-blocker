@@ -40,8 +40,8 @@ import java.util.Locale;
  */
 public class InboxActivity extends Activity {
 
-    private static final int PAPER = 0xFFF2EDE1, INK = 0xFF221E17, FADE = 0xFF8A8271,
-            LINE = 0xFFCCC4B1, RED = 0xFFB23A2B;
+    private static final int PAPER = 0xFFFBFAF6, INK = 0xFF1C1B19, FADE = 0xFF8F8B82,
+            LINE = 0xFFD6D2C8, RED = 0xFFB23A2B;
 
     private float d;
     private String key;                 // null = the list of chats
@@ -100,9 +100,14 @@ public class InboxActivity extends Activity {
     private void renderList() {
         body.removeAllViews();
         body.addView(masthead("Inbox"));
+        List<NotifService.Convo> all = NotifService.convos();
+        int live = 0;
+        for (NotifService.Convo c : all) if (c.live) live++;
+        body.addView(printed(new SimpleDateFormat("EEE dd MMM yyyy   " + (Config.CLOCK_24H ? "HH:mm" : "h:mm a"),
+                Locale.US).format(new Date()).toUpperCase(Locale.US)));
+        body.addView(printed(all.size() + (all.size() == 1 ? " CHAT" : " CHATS") + "   ·   " + live + " NEW"));
         body.addView(redRule());
 
-        List<NotifService.Convo> all = NotifService.convos();
         if (all.isEmpty()) {
             TextView t = text(12, FADE);
             t.setGravity(Gravity.CENTER);
@@ -118,6 +123,7 @@ public class InboxActivity extends Activity {
             first = false;
             body.addView(chatRow(c));
         }
+        body.addView(endMark());
     }
 
     /** NAME ......... 7:41  /  WHATSAPP  /  last message (2 lines). */
@@ -190,18 +196,22 @@ public class InboxActivity extends Activity {
         title.setText(c.title.toUpperCase(Locale.US));
         title.setPadding(0, (int) (2 * d), 0, 0);
         body.addView(title);
+        List<NotifService.Msg> msgs = c.all();
+        body.addView(printedLeft(msgs.size() + (msgs.size() == 1 ? " MESSAGE" : " MESSAGES")
+                + (c.live ? "" : "   ·   CLEARED")));
         body.addView(redRule());
 
-        List<NotifService.Msg> msgs = c.all();
         for (int i = 0; i < msgs.size(); i++) {
             if (i > 0) body.addView(new DashDivider(this, d));
             body.addView(messageBlock(msgs.get(i)));
         }
 
+        body.addView(endMark());
+
         // open in app  ·  mark read
         LinearLayout links = new LinearLayout(this);
         links.setOrientation(LinearLayout.HORIZONTAL);
-        links.setPadding(0, (int) (16 * d), 0, 0);
+        links.setPadding(0, (int) (4 * d), 0, 0);
         TextView open = text(11.5f, RED);
         open.setText("open in " + c.app + " →");
         open.setPadding(0, (int) (6 * d), 0, (int) (6 * d));
@@ -368,6 +378,32 @@ public class InboxActivity extends Activity {
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
         t.setTextColor(color);
         t.setTypeface(Fonts.mono(this));
+        return t;
+    }
+
+    /** A small centred "printed" line under the masthead, like a till receipt's header. */
+    private TextView printed(String s) {
+        TextView t = text(9.5f, FADE);
+        t.setLetterSpacing(0.18f);
+        t.setGravity(Gravity.CENTER);
+        t.setText(s);
+        t.setPadding(0, (int) (3 * d), 0, 0);
+        return t;
+    }
+
+    private TextView printedLeft(String s) {
+        TextView t = printed(s);
+        t.setGravity(Gravity.START);
+        return t;
+    }
+
+    /** The bottom of the receipt. */
+    private View endMark() {
+        TextView t = text(9.5f, FADE);
+        t.setLetterSpacing(0.3f);
+        t.setGravity(Gravity.CENTER);
+        t.setText("* * *   END   * * *");
+        t.setPadding(0, (int) (14 * d), 0, (int) (6 * d));
         return t;
     }
 
