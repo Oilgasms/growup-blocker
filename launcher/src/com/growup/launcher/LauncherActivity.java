@@ -127,7 +127,11 @@ public class LauncherActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
         root.addView(flipper, fill);
         root.addView(footer);
-        setContentView(root);
+        android.widget.FrameLayout stage = new android.widget.FrameLayout(this);
+        stage.addView(root);
+        stage.addView(new Raccoon(this), new android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));   // d-pad buddy
+        setContentView(stage);
 
         gestures = new android.view.GestureDetector(this, new Swiper());
         refreshFooter();
