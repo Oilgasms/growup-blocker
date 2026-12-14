@@ -86,7 +86,9 @@ public class LauncherActivity extends Activity {
     private ViewFlipper flipper;
     private TextView footer;
     private TextView clockView, dateView, alarmView, screenView, torchView;
-    private LinearLayout screenBox;
+    private LinearLayout screenBox, todoBox, usedBox;
+    private TextView eventView;
+    private Agenda.Event nextEvent;
     private boolean torchOn;
     private String torchId;
     private List<ScreenTime.App> screenApps = new ArrayList<ScreenTime.App>();
@@ -129,6 +131,9 @@ public class LauncherActivity extends Activity {
         refreshFooter();
 
         appsBox.removeAllViews();
+        usedBox = new LinearLayout(this);
+        usedBox.setOrientation(LinearLayout.VERTICAL);
+        appsBox.addView(usedBox);
         TextView setup = make(13, INK);
         setup.setTypeface(Fonts.monoBold(this));
         setup.setText("* setup *");
@@ -242,6 +247,18 @@ public class LauncherActivity extends Activity {
         alarmView.setVisibility(View.GONE);
         col.addView(alarmView);
 
+        eventView = make(9.5f, INK);
+        eventView.setLetterSpacing(0.2f);
+        eventView.setGravity(Gravity.CENTER);
+        eventView.setVisibility(View.GONE);
+        eventView.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View x) {
+                if (nextEvent != null) go(new Intent(Intent.ACTION_VIEW, nextEvent.uri()));
+            }
+        });
+        dpad(eventView, INK, "event");
+        col.addView(eventView);
+
         torchView = make(9.5f, RED);
         torchView.setLetterSpacing(0.2f);
         torchView.setGravity(Gravity.CENTER);
@@ -299,6 +316,10 @@ public class LauncherActivity extends Activity {
         shortcutBox = new LinearLayout(this);
         shortcutBox.setOrientation(LinearLayout.VERTICAL);
         today.addView(shortcutBox);
+        todoBox = new LinearLayout(this);
+        todoBox.setOrientation(LinearLayout.VERTICAL);
+        today.addView(todoBox);
+        today.addView(timerRow());
         screenBox = new LinearLayout(this);
         screenBox.setOrientation(LinearLayout.VERTICAL);
         today.addView(screenBox);
@@ -374,6 +395,9 @@ public class LauncherActivity extends Activity {
         String alarm = nextAlarm();
         alarmView.setText(alarm);
         alarmView.setVisibility(alarm.isEmpty() ? View.GONE : View.VISIBLE);
+        nextEvent = Agenda.next(this);
+        eventView.setText(nextEvent == null ? "" : nextEvent.line());
+        eventView.setVisibility(nextEvent == null ? View.GONE : View.VISIBLE);
 
         homeAppsBox.removeAllViews();
         boolean first = true;
@@ -392,6 +416,7 @@ public class LauncherActivity extends Activity {
             if (i > 0) shortcutBox.addView(divider());
             shortcutBox.addView(todayRow(Config.SHORTCUTS[i]));
         }
+        refreshTodos();
         refreshScreenTime();
         restoreFocus(focusTag);
         renderInbox();
@@ -614,6 +639,11 @@ public class LauncherActivity extends Activity {
                 : k == KeyEvent.KEYCODE_DPAD_RIGHT ? View.FOCUS_RIGHT
                 : k == KeyEvent.KEYCODE_DPAD_UP ? View.FOCUS_UP
                 : k == KeyEvent.KEYCODE_DPAD_DOWN ? View.FOCUS_DOWN : 0;
+        if (dir == 0 && flipper != null && flipper.getDisplayedChild() == APPS
+                && e.getAction() == KeyEvent.ACTION_DOWN && k >= KeyEvent.KEYCODE_A && k <= KeyEvent.KEYCODE_Z) {
+            jumpToLetter((char) ('a' + (k - KeyEvent.KEYCODE_A)));     // keyboard: type a letter, land on it
+            return true;
+        }
         if (dir == 0 || flipper == null) return super.dispatchKeyEvent(e);
         if (e.getAction() != KeyEvent.ACTION_DOWN) return true;
 
@@ -639,6 +669,18 @@ public class LauncherActivity extends Activity {
         return true;
     }
 
+    private void jumpToLetter(char ch) {
+        for (int i = 0; i < appsBox.getChildCount(); i++) {
+            View v = appsBox.getChildAt(i);
+            Object tag = v.getTag();
+            if (v instanceof TextView && tag instanceof String && ((String) tag).startsWith("app:")
+                    && ((TextView) v).getText().toString().startsWith(String.valueOf(ch))) {
+                v.requestFocus();
+                return;
+            }
+        }
+    }
+
     // ---------------------------------------------------------------- screen time
     /** Home line "PHONE TODAY · 1H 12M" (red past Config.SCREEN_GOAL_MIN) + the TODAY page breakdown. */
     private void refreshScreenTime() {
@@ -646,8 +688,9 @@ public class LauncherActivity extends Activity {
         boolean allowed = ScreenTime.allowed(this);
         if (!allowed) {
             screenView.setText("PHONE TODAY · TAP TO TURN ON");
-            screenView.setTextColor(FADE);
+            screenView.setTextColor(inverted(FADE));
             screenBox.removeAllViews();
+            refreshUsed();
             return;
         }
         long now = System.currentTimeMillis();
@@ -659,7 +702,8 @@ public class LauncherActivity extends Activity {
         boolean over = total > Config.SCREEN_GOAL_MIN * 60000L;
         screenView.setText("PHONE TODAY · " + ScreenTime.format(total).toUpperCase(Locale.US)
                 + (over ? " · OVER " + ScreenTime.format(Config.SCREEN_GOAL_MIN * 60000L).toUpperCase(Locale.US) : ""));
-        screenView.setTextColor(over ? RED : FADE);
+        screenView.setTextColor(inverted(over ? RED : FADE));
+        refreshUsed();
 
         screenBox.removeAllViews();
         screenBox.addView(sectionLabel("SCREEN TIME"));
@@ -690,6 +734,161 @@ public class LauncherActivity extends Activity {
         tr.setGravity(Gravity.END);
         tr.setText(ScreenTime.format(total) + " / " + ScreenTime.format(Config.SCREEN_GOAL_MIN * 60000L));
         screenBox.addView(leaderRow(tl, tr, 4));
+    }
+
+    /** APPS page top: the 4 apps you've used most today, so they're one tap away. */
+    private void refreshUsed() {
+        if (usedBox == null) return;
+        usedBox.removeAllViews();
+        int n = 0;
+        for (ScreenTime.App a : screenApps) {
+            if (n >= 4) break;
+            final String pkg = a.pkg;
+            if (getPackageManager().getLaunchIntentForPackage(pkg) == null) continue;
+            if (n == 0) usedBox.addView(sectionLabel("MOST USED TODAY"));
+            TextView l = make(13, INK);
+            l.setText(a.label);
+            TextView r = make(11.5f, FADE);
+            r.setGravity(Gravity.END);
+            r.setText(ScreenTime.format(a.ms));
+            LinearLayout row = leaderRow(l, r, 6);
+            row.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View x) { launchPackage(pkg); }
+            });
+            usedBox.addView(dpad(row, INK, "used:" + pkg));
+            n++;
+        }
+        if (n > 0) usedBox.addView(sectionLabel("ALL"));
+    }
+
+    // ---------------------------------------------------------------- to do + timers
+    /** TODAY page "TO DO": tap to tick, long-press to delete, "+ add" to write one. */
+    private void refreshTodos() {
+        if (todoBox == null) return;
+        todoBox.removeAllViews();
+        todoBox.addView(sectionLabel("TO DO"));
+        List<Todos.Item> items = Todos.load(this);
+        for (int i = 0; i < items.size(); i++) {
+            final int idx = i;
+            Todos.Item it = items.get(i);
+            TextView t = make(12.5f, it.done ? FADE : INK);
+            t.setText((it.done ? "■  " : "□  ") + it.text);
+            if (it.done) t.setPaintFlags(t.getPaintFlags() | Paint.STRIKE_THRU_TEXT_FLAG);
+            int v = (int) (5 * d);
+            t.setPadding(0, v, 0, v);
+            t.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View x) { Todos.toggle(LauncherActivity.this, idx); refreshHome(); }
+            });
+            t.setOnLongClickListener(new View.OnLongClickListener() {
+                public boolean onLongClick(View x) {
+                    Todos.remove(LauncherActivity.this, idx);
+                    Toast.makeText(LauncherActivity.this, "Deleted", Toast.LENGTH_SHORT).show();
+                    refreshHome();
+                    return true;
+                }
+            });
+            todoBox.addView(dpad(t, INK, "todo:" + i));
+        }
+        TextView add = make(12.5f, RED);
+        add.setTypeface(Fonts.monoBold(this));
+        add.setText("+  add");
+        int v = (int) (5 * d);
+        add.setPadding(0, v, 0, v);
+        add.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View x) { askTodo(); }
+        });
+        todoBox.addView(dpad(add, RED, "todo:add"));
+    }
+
+    private void askTodo() {
+        final android.widget.EditText in = new android.widget.EditText(this);
+        in.setSingleLine(true);
+        in.setTypeface(Fonts.mono(this));
+        in.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        in.setHint("to do…");
+        in.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        final android.app.AlertDialog dlg = new android.app.AlertDialog.Builder(this,
+                android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+                .setTitle("To do")
+                .setView(in)
+                .setPositiveButton("Add", new android.content.DialogInterface.OnClickListener() {
+                    public void onClick(android.content.DialogInterface di, int w) {
+                        Todos.add(LauncherActivity.this, in.getText().toString());
+                        refreshHome();
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .create();
+        in.setOnEditorActionListener(new TextView.OnEditorActionListener() {
+            public boolean onEditorAction(TextView v, int action, KeyEvent e) {
+                Todos.add(LauncherActivity.this, in.getText().toString());
+                dlg.dismiss();
+                refreshHome();
+                return true;
+            }
+        });
+        dlg.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+        dlg.show();
+        in.requestFocus();
+    }
+
+    /** "TIMER   5 · 10 · 25 · 60": starts a countdown in the clock app without opening it. */
+    private View timerRow() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.addView(sectionLabel("TIMER · MIN"));
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        for (final int min : Config.TIMERS) {
+            TextView t = make(13, INK);
+            t.setTypeface(Fonts.monoBold(this));
+            t.setGravity(Gravity.CENTER);
+            t.setText(String.valueOf(min));
+            int v = (int) (7 * d);
+            t.setPadding(0, v, 0, v);
+            t.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View x) { startTimer(min); }
+            });
+            dpad(t, INK, "timer:" + min);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            lp.setMargins((int) (2 * d), 0, (int) (2 * d), 0);
+            FrameBox f = new FrameBox(this, t, d);
+            r.addView(f, lp);
+        }
+        box.addView(r);
+        return box;
+    }
+
+    private void startTimer(int min) {
+        Intent i = new Intent(AlarmClock.ACTION_SET_TIMER)
+                .putExtra(AlarmClock.EXTRA_LENGTH, min * 60)
+                .putExtra(AlarmClock.EXTRA_MESSAGE, min + " min")
+                .putExtra(AlarmClock.EXTRA_SKIP_UI, true);
+        try {
+            startActivity(i);
+            Toast.makeText(this, "Timer: " + min + " min", Toast.LENGTH_SHORT).show();
+        } catch (Exception e) {
+            Toast.makeText(this, "No clock app takes timers", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    /** A thin ink box around a d-pad button (the button keeps its own highlight). */
+    private static class FrameBox extends android.widget.FrameLayout {
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        FrameBox(Context c, View child, float d) {
+            super(c);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(Math.max(1, d));
+            p.setColor(INK);
+            int m = (int) Math.max(1, d);
+            setPadding(m, m, m, m);
+            setWillNotDraw(false);
+            addView(child, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        }
+        @Override protected void onDraw(Canvas c) {
+            float h = p.getStrokeWidth() / 2;
+            c.drawRect(h, h, getWidth() - h, getHeight() - h, p);
+        }
     }
 
     // ---------------------------------------------------------------- torch
@@ -1205,7 +1404,8 @@ public class LauncherActivity extends Activity {
             post(new Runnable() {
                 public void run() {
                     top.getLayoutParams().height = h;
-                    bottom.getLayoutParams().height = h;
+                    bottom.getLayoutParams().height = ViewGroup.LayoutParams.WRAP_CONTENT;
+                    bottom.setMinimumHeight(h);          // TODAY can run longer than a screen
                     top.requestLayout();
                     bottom.requestLayout();
                     post(new Runnable() { public void run() { scrollTo(0, page * h); } });
@@ -1216,6 +1416,11 @@ public class LauncherActivity extends Activity {
         @Override
         public void fling(int velocityY) {            // replace the free fling with a snap
             flung = true;
+            int h = getHeight();
+            if (getScrollY() > h || (getScrollY() >= h - 2 && velocityY > 0)) {
+                super.fling(velocityY);               // further down the TODAY page: scroll freely
+                return;
+            }
             snapTo(velocityY > 0 ? 1 : 0);
         }
 
@@ -1230,20 +1435,26 @@ public class LauncherActivity extends Activity {
             int a = e.getActionMasked();
             if (a == MotionEvent.ACTION_DOWN) flung = false;
             boolean r = super.onTouchEvent(e);
-            if ((a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) && !flung) {
+            if ((a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) && !flung
+                    && getScrollY() < getHeight()) {
                 snapTo(getScrollY() > getHeight() / 2 ? 1 : 0);
             }
             return r;
         }
 
         @Override
-        protected int computeScrollDeltaToGetChildRectOnScreen(Rect r) { return 0; }
+        protected int computeScrollDeltaToGetChildRectOnScreen(Rect r) {
+            if (page != 1) return 0;
+            int delta = super.computeScrollDeltaToGetChildRectOnScreen(r);
+            if (getScrollY() + delta < getHeight()) delta = getHeight() - getScrollY();
+            return delta;
+        }
 
         @Override
         public void requestChildFocus(View child, View focused) {
             super.requestChildFocus(child, focused);
             int p = inside(focused, bottom) ? 1 : 0;
-            if (p != page || getScrollY() != p * getHeight()) snapTo(p);
+            if (p != page || (p == 0 && getScrollY() != 0) || (p == 1 && getScrollY() < getHeight())) snapTo(p);
         }
 
         void snapTo(int p) {

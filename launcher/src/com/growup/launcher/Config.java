@@ -39,6 +39,9 @@ final class Config {
     /** Daily phone-time goal in minutes: the home line turns red past it. */
     static final int SCREEN_GOAL_MIN = 90;
 
+    /** TODAY page one-tap timers, in minutes. */
+    static final int[] TIMERS = {5, 10, 25, 60};
+
     /**
      * Home-screen message apps, always shown, with a "*" when there's an unread notification.
      * target: "sms" means whatever texting app is set as default; otherwise a package name.

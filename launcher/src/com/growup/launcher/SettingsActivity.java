@@ -100,6 +100,16 @@ public class SettingsActivity extends Activity {
         col.addView(usage);
 
         col.addView(gap());
+        col.addView(note("Next calendar event under the clock (next 12 hours) needs calendar access."));
+        Button cal = button("Allow calendar");
+        cal.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                requestPermissions(new String[]{android.Manifest.permission.READ_CALENDAR}, 7);
+            }
+        });
+        col.addView(cal);
+
+        col.addView(gap());
         col.addView(note("Hide notifications on the lock screen (Android setting): Notifications > "
                 + "Lock screen / Notifications on lock screen > Don't show notifications."));
         Button lockNotifs = button("Open lock screen notification settings");
