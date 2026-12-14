@@ -13,6 +13,27 @@ final class Config {
     static final double LONGITUDE = -135.0568;
     static final String TIMEZONE = "America/Whitehorse";
 
+    /** The weather page's NEARBY list: now, today's high/low, and chance of rain/snow. name, lat, lon. */
+    static final Place[] NEARBY = {
+        new Place("carcross",        60.1675, -134.7069),
+        new Place("haines junction", 60.7522, -137.5108),
+        new Place("atlin",           59.5780, -133.6895),
+        new Place("white pass",      59.6253, -135.1394),
+        new Place("skagway",         59.4583, -135.3139),
+        new Place("haines",          59.2358, -135.4450),
+        new Place("teslin",          60.1653, -132.7183),
+        new Place("carmacks",        62.0886, -136.2894),
+        new Place("mayo",            63.5928, -135.8964),
+        new Place("dawson city",     64.0601, -139.4330),
+        new Place("watson lake",     60.0636, -128.7086),
+    };
+
+    static final class Place {
+        final String name;
+        final double lat, lon;
+        Place(String name, double lat, double lon) { this.name = name; this.lat = lat; this.lon = lon; }
+    }
+
     static final boolean CLOCK_24H = false;   // false = 7:45, true = 07:45
 
     /**

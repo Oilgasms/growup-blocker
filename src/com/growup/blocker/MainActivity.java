@@ -57,7 +57,7 @@ public class MainActivity extends Activity {
         CheckBox reddit = new CheckBox(this);
         reddit.setText("Block Reddit (the Reddit apps, and reddit.com in any browser)");
         reddit.setChecked(Prefs.reddit(this));
-        reddit.setOnCheckedChangeListener((b, on) ->
+        reddit.setOnCheckedChangeListener((box, on) ->
                 Prefs.get(this).edit().putBoolean(Prefs.KEY_REDDIT, on).apply());
         col.addView(reddit);
 

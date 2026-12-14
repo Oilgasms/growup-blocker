@@ -126,11 +126,60 @@ final class Weather {
                             .apply();
                 } catch (Exception ignored) {
                     // offline or the service is down: keep showing the cached reading
+                }
+                try {
+                    fetchNearby(c);
+                } catch (Exception ignored) {
+                    // same: keep the last NEARBY list
                 } finally {
                     if (onDone != null) onDone.run();
                 }
             }
         }).start();
+    }
+
+    /**
+     * All the NEARBY places in one request (Open-Meteo takes a list of coordinates and answers
+     * with a list). Packed as  name|temp|code|hi|lo|pop ; name|...  in the "nearby" pref.
+     */
+    private static void fetchNearby(Context c) throws Exception {
+        if (Config.NEARBY.length == 0) return;
+        StringBuilder lat = new StringBuilder(), lon = new StringBuilder();
+        for (int i = 0; i < Config.NEARBY.length; i++) {
+            if (i > 0) { lat.append(','); lon.append(','); }
+            lat.append(Config.NEARBY[i].lat);
+            lon.append(Config.NEARBY[i].lon);
+        }
+        String url = "https://api.open-meteo.com/v1/forecast?latitude=" + lat + "&longitude=" + lon
+                + "&timezone=auto&current=temperature_2m,weather_code"
+                + "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&forecast_days=1";
+        HttpURLConnection con = (HttpURLConnection) new URL(url).openConnection();
+        con.setConnectTimeout(12000);
+        con.setReadTimeout(12000);
+        con.setRequestProperty("User-Agent", "GrowUpLauncher/1.0");
+        if (con.getResponseCode() != 200) return;
+        InputStream in = con.getInputStream();
+        java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+        byte[] buf = new byte[4096];
+        int n;
+        while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
+        String body = bos.toString("UTF-8").trim();
+        JSONArray all = body.startsWith("[") ? new JSONArray(body) : new JSONArray().put(new JSONObject(body));
+
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < all.length() && i < Config.NEARBY.length; i++) {
+            JSONObject o = all.getJSONObject(i);
+            JSONObject cur = o.getJSONObject("current");
+            JSONObject day = o.getJSONObject("daily");
+            if (out.length() > 0) out.append(';');
+            out.append(Config.NEARBY[i].name).append('|')
+               .append((int) Math.round(cur.getDouble("temperature_2m"))).append('|')
+               .append(cur.optInt("weather_code", -1)).append('|')
+               .append((int) Math.round(day.getJSONArray("temperature_2m_max").getDouble(0))).append('|')
+               .append((int) Math.round(day.getJSONArray("temperature_2m_min").getDouble(0))).append('|')
+               .append(day.getJSONArray("precipitation_probability_max").optInt(0, 0));
+        }
+        prefs(c).edit().putString("nearby", out.toString()).apply();
     }
 
     private static String tail5(String iso) {

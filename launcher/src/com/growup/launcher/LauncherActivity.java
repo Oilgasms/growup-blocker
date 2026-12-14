@@ -632,6 +632,17 @@ public class LauncherActivity extends Activity {
             }
         }
 
+        // NEARBY: the towns around (Config.NEARBY)
+        String nearby = p.getString("nearby", "");
+        if (!nearby.isEmpty()) {
+            weatherBody.addView(sectionLabel("NEARBY"));
+            for (String entry : nearby.split(";")) {
+                String[] f = entry.split("\\|");
+                if (f.length < 6) continue;
+                weatherBody.addView(nearbyRow(f));
+            }
+        }
+
         weatherBody.addView(divider());
         TextView stamp = make(9.5f, FADE);
         stamp.setGravity(Gravity.CENTER);
@@ -921,6 +932,21 @@ public class LauncherActivity extends Activity {
         left.setText(Weather.symbol(code) + "  " + wd);
         TextView right = make(11.5f, FADE);
         right.setText(hi + "° / " + lo + "°" + (pop > 0 ? "   " + pop + "%" : ""));
+        right.setGravity(Gravity.END);
+        return leaderRow(left, right, 3);
+    }
+
+    /** "☁ dawson city ......... -22°  -18/-27  40%" */
+    private View nearbyRow(String[] f) {
+        int temp = parseIntSafe(f[1], 0), code = parseIntSafe(f[2], -1),
+                hi = parseIntSafe(f[3], 0), lo = parseIntSafe(f[4], 0), pop = parseIntSafe(f[5], 0);
+        TextView left = make(11.5f, INK);
+        left.setText(Weather.symbol(code) + "  " + f[0]);
+        TextView right = make(11.5f, INK);
+        String rest = "  " + hi + "/" + lo + (pop > 0 ? "  " + pop + "%" : "");
+        SpannableString s = new SpannableString(temp + "°" + rest);
+        s.setSpan(new ForegroundColorSpan(FADE), s.length() - rest.length(), s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        right.setText(s);
         right.setGravity(Gravity.END);
         return leaderRow(left, right, 3);
     }
