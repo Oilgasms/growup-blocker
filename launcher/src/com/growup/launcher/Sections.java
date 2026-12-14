@@ -16,6 +16,8 @@ final class Sections {
             {"torch", "Flashlight on long-press of the clock"},
             {"#TODAY PAGE", ""},
             {"streaks", "Streaks (12d, ✓) on workout / bible / news"},
+            {"#DESK PAGE", ""},
+            {"nhl", "NHL scores (today + yesterday)"},
             {"todo", "To do list"},
             {"timers", "Timers"},
             {"focus", "Focus (Do Not Disturb)"},

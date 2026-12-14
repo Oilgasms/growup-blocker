@@ -51,6 +51,9 @@ final class Config {
     /** Emails left out of the inbox: sender or subject containing any of these (editable in setup). */
     static final String EMAIL_SKIP = "cheyne, morning paper, daily paper, workout, newsletters";
 
+    /** NHL teams shown in bold on the DESK page (3-letter codes, e.g. VAN, EDM, SEA). */
+    static final String[] NHL_FAVS = {"VAN", "EDM"};
+
     /** TODAY page one-tap timers, in minutes. */
     static final int[] TIMERS = {5, 10, 25, 60};
 

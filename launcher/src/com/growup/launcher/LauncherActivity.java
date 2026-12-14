@@ -64,7 +64,8 @@ import java.util.Locale;
  *                   tap WEATHER's title to refresh, long-press a message app for the inbox,
  *                   long-press an app in APPS for its App info (uninstall / notifications).
  *   D-pad        : everything is selectable (inverted highlight); left/right at the edge changes page.
- *   Scroll down  : TODAY - workout, bible reading, news brief.
+ *   Scroll down  : TODAY - workout, bible reading, news brief (with streaks).
+ *   Again        : DESK - NHL scores, to do, timers, focus, quick panels, screen time.
  *   Swipe right  : the weather (built for a bike commute) + moon + 7-day.
  *   Swipe left   : INBOX (your chats; needs unlocking first if you have a PIN), then your apps.
  */
@@ -89,6 +90,7 @@ public class LauncherActivity extends Activity {
     private LinearLayout screenBox, todoBox, usedBox;
     private TextView glanceView, focusView, bedView;
     private View timerView, focusRowView, quickView;
+    private LinearLayout hockeyBox;
     private boolean torchOn;
     private String torchId;
     private List<ScreenTime.App> screenApps = new ArrayList<ScreenTime.App>();
@@ -163,6 +165,11 @@ public class LauncherActivity extends Activity {
         applyOverLock();
         refreshHome();
         renderWeather();
+        if (Sections.on(this, "nhl") && Hockey.isStale(this)) {
+            Hockey.refresh(this, new Runnable() {
+                public void run() { handler.post(new Runnable() { public void run() { renderHockey(); } }); }
+            });
+        }
         if (Weather.isStale(this)) {
             Weather.refresh(this, new Runnable() {
                 public void run() { handler.post(new Runnable() { public void run() { renderWeather(); } }); }
@@ -313,7 +320,7 @@ public class LauncherActivity extends Activity {
             public void onClick(View x) {
                 if (!ScreenTime.allowed(LauncherActivity.this))
                     go(new Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS));
-                else if (homeScroll != null) homeScroll.snapTo(1);
+                else if (homeScroll != null) homeScroll.snapTo(2);
             }
         });
         dpad(screenView, FADE, "screen");
@@ -330,7 +337,7 @@ public class LauncherActivity extends Activity {
         home.addView(hint("today ↓"));
         pad(home);
 
-        // Scroll down: TODAY (workout, bible reading, news brief).
+        // Scroll down once: TODAY - just workout, bible reading, news brief.
         LinearLayout today = column();
         today.addView(hint("↑ home"));
         today.addView(masthead("Today"));
@@ -338,18 +345,30 @@ public class LauncherActivity extends Activity {
         shortcutBox = new LinearLayout(this);
         shortcutBox.setOrientation(LinearLayout.VERTICAL);
         today.addView(shortcutBox);
-        todoBox = new LinearLayout(this);
-        todoBox.setOrientation(LinearLayout.VERTICAL);
-        today.addView(todoBox);
-        today.addView(timerView = timerRow());
-        today.addView(focusRowView = focusRow());
-        today.addView(quickView = quickRow());
-        screenBox = new LinearLayout(this);
-        screenBox.setOrientation(LinearLayout.VERTICAL);
-        today.addView(screenBox);
+        today.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
+        today.addView(hint("desk ↓"));
         pad(today);
 
-        homeScroll = new SnapScroll(this, home, today);
+        // Scroll down again: DESK - NHL scores, to do, timers, focus, quick panels, screen time.
+        LinearLayout desk = column();
+        desk.addView(hint("↑ today"));
+        desk.addView(masthead("Desk"));
+        desk.addView(redRule());
+        hockeyBox = new LinearLayout(this);
+        hockeyBox.setOrientation(LinearLayout.VERTICAL);
+        desk.addView(hockeyBox);
+        todoBox = new LinearLayout(this);
+        todoBox.setOrientation(LinearLayout.VERTICAL);
+        desk.addView(todoBox);
+        desk.addView(timerView = timerRow());
+        desk.addView(focusRowView = focusRow());
+        desk.addView(quickView = quickRow());
+        screenBox = new LinearLayout(this);
+        screenBox.setOrientation(LinearLayout.VERTICAL);
+        desk.addView(screenBox);
+        pad(desk);
+
+        homeScroll = new SnapScroll(this, home, today, desk);
         return homeScroll;
     }
 
@@ -445,6 +464,7 @@ public class LauncherActivity extends Activity {
             if (i > 0) shortcutBox.addView(divider());
             shortcutBox.addView(todayRow(Config.SHORTCUTS[i]));
         }
+        renderHockey();
         refreshTodos();
         timerView.setVisibility(Sections.on(this, "timers") ? View.VISIBLE : View.GONE);
         focusRowView.setVisibility(Sections.on(this, "focus") ? View.VISIBLE : View.GONE);
@@ -802,6 +822,66 @@ public class LauncherActivity extends Activity {
         if (n > 0) usedBox.addView(sectionLabel("ALL"));
     }
 
+    // ---------------------------------------------------------------- NHL
+    /** DESK page: NHL scores, today then yesterday. Favourite teams (Config.NHL_FAVS) in bold. */
+    private void renderHockey() {
+        if (hockeyBox == null) return;
+        Object focusTag = focusedTag();
+        hockeyBox.removeAllViews();
+        if (!Sections.on(this, "nhl")) return;
+        SharedPreferences p = Hockey.prefs(this);
+        String[][] days = {{"NHL · TODAY", Hockey.day(0)}, {"NHL · YESTERDAY", Hockey.day(-1)}};
+        for (String[] dday : days) {
+            View label = sectionLabel(dday[0]);
+            label.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View x) {
+                    Toast.makeText(LauncherActivity.this, "Updating scores…", Toast.LENGTH_SHORT).show();
+                    Hockey.refresh(LauncherActivity.this, new Runnable() {
+                        public void run() { handler.post(new Runnable() { public void run() { renderHockey(); } }); }
+                    });
+                }
+            });
+            hockeyBox.addView(dpad(label, INK, "nhl:" + dday[0]));
+            String games = p.getString(dday[1], null);
+            if (games == null) {
+                hockeyBox.addView(row(p.getLong("at", 0) == 0 ? "scores appear once you're online" : "-", ""));
+                continue;
+            }
+            if (games.isEmpty()) {
+                hockeyBox.addView(row("no games", ""));
+                continue;
+            }
+            for (String g : games.split(";")) {
+                String[] f = g.split("\\|", -1);
+                if (f.length < 6) continue;
+                hockeyBox.addView(gameRow(f));
+            }
+        }
+        restoreFocus(focusTag);
+    }
+
+    /** "EDM  4  @  VAN  2 ........ final/ot" */
+    private View gameRow(String[] f) {
+        boolean upcoming = f[5].equals("U"), live = f[5].equals("L");
+        boolean fav = isFav(f[0]) || isFav(f[2]);
+        String left = upcoming
+                ? String.format(Locale.US, "%-3s     @  %-3s", f[0], f[2])
+                : String.format(Locale.US, "%-3s %2s  @  %-3s %2s", f[0], f[1], f[2], f[3]);
+        TextView l = make(11.5f, INK);
+        if (fav) l.setTypeface(Fonts.monoBold(this));
+        l.setText(left);
+        TextView r = make(11.5f, live ? RED : upcoming ? INK : FADE);
+        if (live) r.setTypeface(Fonts.monoBold(this));
+        r.setGravity(Gravity.END);
+        r.setText(f[4]);
+        return leaderRow(l, r, 3);
+    }
+
+    private static boolean isFav(String team) {
+        for (String t : Config.NHL_FAVS) if (t.equalsIgnoreCase(team)) return true;
+        return false;
+    }
+
     // ---------------------------------------------------------------- to do + timers
     /** TODAY page "TO DO": tap to tick, long-press to delete, "+ add" to write one. */
     private void refreshTodos() {
@@ -1047,9 +1127,9 @@ public class LauncherActivity extends Activity {
 
     /** TODAY page line: "workout ........ →" (red arrow). */
     private View todayRow(final Config.Shortcut s) {
-        TextView l = make(13, INK);
+        TextView l = make(15, INK);
         l.setText(s.label.toLowerCase(Locale.US));
-        TextView arrow = make(13, RED);
+        TextView arrow = make(15, RED);
         arrow.setTypeface(Fonts.monoBold(this));
         arrow.setGravity(Gravity.END);
         boolean done = Streaks.doneToday(this, s.target);
@@ -1065,7 +1145,7 @@ public class LauncherActivity extends Activity {
             arrow.setText(tail);
         }
         if (done) l.setTextColor(FADE);
-        LinearLayout r = leaderRow(l, arrow, 7);
+        LinearLayout r = leaderRow(l, arrow, 14);
         r.setOnClickListener(new View.OnClickListener() {
             public void onClick(View x) { launchTarget(s); }
         });
@@ -1512,24 +1592,25 @@ public class LauncherActivity extends Activity {
      * halfway moves to the other page, anything less springs back.
      */
     private static class SnapScroll extends ScrollView {
-        private final View top, bottom;
+        private final View[] pages;
         private boolean flung;
         private int page;
 
-        SnapScroll(Context c, View top, View bottom) {
+        SnapScroll(Context c, View... pages) {
             super(c);
-            this.top = top;
-            this.bottom = bottom;
+            this.pages = pages;
             setVerticalScrollBarEnabled(false);
             setOverScrollMode(OVER_SCROLL_NEVER);
             setBackgroundColor(PAPER);
             LinearLayout inner = new LinearLayout(c);
             inner.setOrientation(LinearLayout.VERTICAL);
-            inner.addView(top, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1));
-            inner.addView(bottom, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1));
+            for (View v : pages)
+                inner.addView(v, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1));
             addView(inner, new ScrollView.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         }
+
+        private int last() { return pages.length - 1; }
 
         @Override
         protected void onSizeChanged(final int w, final int h, int ow, int oh) {
@@ -1537,11 +1618,14 @@ public class LauncherActivity extends Activity {
             if (h <= 0 || h == oh) return;
             post(new Runnable() {
                 public void run() {
-                    top.getLayoutParams().height = h;
-                    bottom.getLayoutParams().height = ViewGroup.LayoutParams.WRAP_CONTENT;
-                    bottom.setMinimumHeight(h);          // TODAY can run longer than a screen
-                    top.requestLayout();
-                    bottom.requestLayout();
+                    for (int i = 0; i < pages.length; i++) {
+                        if (i < last()) pages[i].getLayoutParams().height = h;
+                        else {
+                            pages[i].getLayoutParams().height = ViewGroup.LayoutParams.WRAP_CONTENT;
+                            pages[i].setMinimumHeight(h);     // the last page can run longer than a screen
+                        }
+                        pages[i].requestLayout();
+                    }
                     post(new Runnable() { public void run() { scrollTo(0, page * h); } });
                 }
             });
@@ -1550,12 +1634,14 @@ public class LauncherActivity extends Activity {
         @Override
         public void fling(int velocityY) {            // replace the free fling with a snap
             flung = true;
-            int h = getHeight();
-            if (getScrollY() > h || (getScrollY() >= h - 2 && velocityY > 0)) {
-                super.fling(velocityY);               // further down the TODAY page: scroll freely
+            int h = getHeight(), y = getScrollY(), end = last() * h;
+            if (h <= 0) return;
+            if (y > end || (y >= end - 2 && velocityY > 0)) {
+                super.fling(velocityY);               // further down the last page: scroll freely
                 return;
             }
-            snapTo(velocityY > 0 ? 1 : 0);
+            int target = velocityY > 0 ? y / h + 1 : (y + h - 1) / h - 1;
+            snapTo(Math.max(0, Math.min(last(), target)));
         }
 
         @Override
@@ -1569,26 +1655,31 @@ public class LauncherActivity extends Activity {
             int a = e.getActionMasked();
             if (a == MotionEvent.ACTION_DOWN) flung = false;
             boolean r = super.onTouchEvent(e);
-            if ((a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) && !flung
-                    && getScrollY() < getHeight()) {
-                snapTo(getScrollY() > getHeight() / 2 ? 1 : 0);
+            int h = getHeight();
+            if ((a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) && !flung && h > 0
+                    && getScrollY() < last() * h) {
+                snapTo(Math.round(getScrollY() / (float) h));
             }
             return r;
         }
 
         @Override
         protected int computeScrollDeltaToGetChildRectOnScreen(Rect r) {
-            if (page != 1) return 0;
+            if (page != last()) return 0;
             int delta = super.computeScrollDeltaToGetChildRectOnScreen(r);
-            if (getScrollY() + delta < getHeight()) delta = getHeight() - getScrollY();
+            int end = last() * getHeight();
+            if (getScrollY() + delta < end) delta = end - getScrollY();
             return delta;
         }
 
         @Override
         public void requestChildFocus(View child, View focused) {
             super.requestChildFocus(child, focused);
-            int p = inside(focused, bottom) ? 1 : 0;
-            if (p != page || (p == 0 && getScrollY() != 0) || (p == 1 && getScrollY() < getHeight())) snapTo(p);
+            int p = 0;
+            for (int i = 0; i < pages.length; i++) if (inside(focused, pages[i])) p = i;
+            int y = getScrollY(), h = getHeight();
+            boolean off = p < last() ? y != p * h : y < p * h;
+            if (p != page || off) snapTo(p);
         }
 
         void snapTo(int p) {
