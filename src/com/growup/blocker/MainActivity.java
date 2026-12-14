@@ -19,7 +19,7 @@ import android.widget.Toast;
 public class MainActivity extends Activity {
 
     private TextView status, log;
-    private EditText reelWords, labelWords, fbWords, apps, textWords;
+    private EditText reelWords, labelWords, fbWords, apps, textWords, redditWords;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -54,6 +54,13 @@ public class MainActivity extends Activity {
                 Prefs.get(this).edit().putBoolean(Prefs.KEY_INSPECTOR, on).apply());
         col.addView(inspector);
 
+        CheckBox reddit = new CheckBox(this);
+        reddit.setText("Block Reddit (the Reddit apps, and reddit.com in any browser)");
+        reddit.setChecked(Prefs.reddit(this));
+        reddit.setOnCheckedChangeListener((b, on) ->
+                Prefs.get(this).edit().putBoolean(Prefs.KEY_REDDIT, on).apply());
+        col.addView(reddit);
+
         col.addView(text("Apps to watch (internal names, comma separated):", 12));
         apps = edit(p.getString(Prefs.KEY_APPS, Prefs.DEFAULT_APPS));
         col.addView(apps);
@@ -69,6 +76,9 @@ public class MainActivity extends Activity {
         col.addView(text("Web addresses that mean Facebook (Messenger's browser only):", 12));
         fbWords = edit(p.getString(Prefs.KEY_FB_WORDS, Prefs.DEFAULT_FB_WORDS));
         col.addView(fbWords);
+        col.addView(text("Web addresses that mean Reddit (any browser):", 12));
+        redditWords = edit(p.getString(Prefs.KEY_REDDIT_WORDS, Prefs.DEFAULT_REDDIT_WORDS));
+        col.addView(redditWords);
 
         col.addView(button("Save words", v -> {
             Prefs.get(this).edit()
@@ -77,6 +87,7 @@ public class MainActivity extends Activity {
                     .putString(Prefs.KEY_FB_WORDS, fbWords.getText().toString())
                     .putString(Prefs.KEY_APPS, apps.getText().toString())
                     .putString(Prefs.KEY_TEXT_WORDS, textWords.getText().toString())
+                    .putString(Prefs.KEY_REDDIT_WORDS, redditWords.getText().toString())
                     .apply();
             toast("Saved");
         }));
@@ -86,6 +97,7 @@ public class MainActivity extends Activity {
             fbWords.setText(Prefs.DEFAULT_FB_WORDS);
             apps.setText(Prefs.DEFAULT_APPS);
             textWords.setText(Prefs.DEFAULT_TEXT_WORDS);
+            redditWords.setText(Prefs.DEFAULT_REDDIT_WORDS);
             toast("Reset (press Save to keep)");
         }));
 

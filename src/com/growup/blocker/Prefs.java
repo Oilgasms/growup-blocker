@@ -17,6 +17,8 @@ final class Prefs {
     static final String KEY_FB_WORDS = "fb_words2"; // renamed so old saved lists get the new defaults
     static final String KEY_APPS = "apps";
     static final String KEY_TEXT_WORDS = "text_words";
+    static final String KEY_REDDIT = "block_reddit";
+    static final String KEY_REDDIT_WORDS = "reddit_words";
     static final String KEY_INSPECTOR = "inspector";
     static final String KEY_LOG = "log";
     static final String KEY_SCREEN = "screen";
@@ -38,6 +40,20 @@ final class Prefs {
     static final String DEFAULT_APPS = "com.facebook.orca, com.facebook.mlite";
     /** Short on-screen text that, if it appears exactly, means Reels. Empty until tuned. */
     static final String DEFAULT_TEXT_WORDS = "";
+
+    /** Reddit: in any browser, an address bar containing one of these means Reddit. */
+    static final String DEFAULT_REDDIT_WORDS = "reddit.com, redd.it, reddit.app.link, redditmedia.com";
+    /** Reddit apps (the official one and the common third-party ones): never allowed. */
+    static final String[] REDDIT_APPS = {
+        "com.reddit.frontpage", "com.reddit.redditlite", "ml.docilealligator.infinityforreddit",
+        "com.laurencedawson.reddit_sync", "com.laurencedawson.reddit_sync.pro", "free.reddit.news",
+        "reddit.news", "com.rubenmayayo.reddit", "me.ccrama.redditslide", "com.onelouder.baconreader",
+        "com.andrewshu.android.reddit", "com.andrewshu.android.redditdonation", "com.phyora.apps.reddit_now",
+    };
+
+    static boolean reddit(Context c) {
+        return get(c).getBoolean(KEY_REDDIT, true);
+    }
 
     private Prefs() {}
 

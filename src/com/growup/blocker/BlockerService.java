@@ -1,6 +1,10 @@
 package com.growup.blocker;
 
 import android.accessibilityservice.AccessibilityService;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.net.Uri;
 import android.content.SharedPreferences;
 import android.graphics.PixelFormat;
 import android.media.AudioManager;
@@ -14,12 +18,16 @@ import android.view.accessibility.AccessibilityNodeInfo;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 /**
  * Watches Messenger (and the Facebook apps). When it sees Reels or Facebook,
  * it presses Back and covers the screen with a retro "GROW UP LOSER" error box.
+ * Also Reddit: the Reddit apps are never allowed, and in any browser (or Messenger's
+ * built-in one) a reddit.com address gets the same treatment.
  *
  * How it recognises a screen: it looks at the screen's internal class name,
  * the internal IDs of the things on screen, and their accessibility labels,
@@ -42,6 +50,10 @@ public class BlockerService extends AccessibilityService {
     private String watchedPkg = MESSENGER;
     private boolean newScreen = true;
     private final Runnable autoHide = this::hidePopup;
+    private final Set<String> browsers = new HashSet<>();
+
+    /** Re-checks the screen after Back: returns a reason if it's still blocked, else null. */
+    private interface Check { String run(); }
 
     // Screens in Messenger whose class name contains one of these count as an in-app browser.
     private static final String[] BROWSER_CLASS_HINTS = {"browser", "webview"};
@@ -52,6 +64,7 @@ public class BlockerService extends AccessibilityService {
     protected void onServiceConnected() {
         instance = this;
         windowManager = (WindowManager) getSystemService(WINDOW_SERVICE);
+        findBrowsers();
         Prefs.log(this, "Blocker switched on");
     }
 
@@ -82,7 +95,26 @@ public class BlockerService extends AccessibilityService {
         // The Facebook app itself: never allowed.
         for (String fb : FACEBOOK_APPS) {
             if (fb.equals(pkg)) {
-                trigger("Facebook app opened");
+                trigger("Facebook app opened", null);
+                return;
+            }
+        }
+
+        // Reddit: the apps are never allowed; in browsers, a reddit.com address is.
+        if (Prefs.reddit(this)) {
+            for (String r : Prefs.REDDIT_APPS) {
+                if (r.equals(pkg)) {
+                    trigger("Reddit app opened", null);
+                    return;
+                }
+            }
+            if (isBrowser(pkg)) {
+                long t = System.currentTimeMillis();
+                if (!stateChange && t - lastScanAt < 350) return;
+                lastScanAt = t;
+                final String browser = pkg;
+                String why = checkBrowser(browser);
+                if (why != null) trigger(why, () -> checkBrowser(browser));
                 return;
             }
         }
@@ -102,7 +134,7 @@ public class BlockerService extends AccessibilityService {
 
         newScreen |= stateChange;
         String reason = check();
-        if (reason != null) trigger(reason);
+        if (reason != null) trigger(reason, this::check);
     }
 
     /** Returns why the current Messenger screen should be blocked, or null if it's fine. */
@@ -119,6 +151,8 @@ public class BlockerService extends AccessibilityService {
         boolean inBrowser = firstMatch(cls, java.util.Arrays.asList(BROWSER_CLASS_HINTS)) != null;
 
         List<String> textWords = Prefs.words(p, Prefs.KEY_TEXT_WORDS, Prefs.DEFAULT_TEXT_WORDS);
+        List<String> redditWords = Prefs.reddit(this)
+                ? Prefs.words(p, Prefs.KEY_REDDIT_WORDS, Prefs.DEFAULT_REDDIT_WORDS) : new ArrayList<String>();
 
         // Look at every window on screen that belongs to the watched app
         // (Reels or the browser can sit in a separate window from the chats).
@@ -179,6 +213,8 @@ public class BlockerService extends AccessibilityService {
                 if ((hit = firstMatch(text, fbWords)) != null
                         || (hit = firstMatch(desc, fbWords)) != null) {
                     result = "Facebook in browser (" + hit + ")";
+                } else if ((hit = firstMatch(text, redditWords)) != null) {
+                    result = "Reddit in Messenger's browser (" + hit + ")";
                 } else {
                     for (String t : Prefs.FB_TITLES) {
                         if (t.equals(shortText) || t.equals(desc.trim())) {
@@ -203,7 +239,73 @@ public class BlockerService extends AccessibilityService {
         return result;
     }
 
-    private void trigger(String reason) {
+    // ---------------------------------------------------------------- Reddit in browsers
+    /** Every installed app that opens web links counts as a browser (Chrome, Firefox, Samsung...). */
+    private void findBrowsers() {
+        browsers.clear();
+        try {
+            Intent web = new Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com"))
+                    .addCategory(Intent.CATEGORY_BROWSABLE);
+            for (ResolveInfo ri : getPackageManager().queryIntentActivities(web, PackageManager.MATCH_ALL)) {
+                browsers.add(ri.activityInfo.packageName);
+            }
+        } catch (RuntimeException ignored) {
+        }
+        browsers.remove(getPackageName());
+    }
+
+    private boolean isBrowser(String pkg) {
+        if (browsers.contains(pkg)) return true;
+        String l = pkg.toLowerCase(Locale.ROOT);
+        return l.contains("browser") || l.contains("chrome") || l.contains("firefox") || l.contains("fenix");
+    }
+
+    /**
+     * Reddit open in this browser? Reads only the address bar (so a Google result that merely
+     * mentions Reddit is fine) and the page title.
+     */
+    private String checkBrowser(String pkg) {
+        List<String> words = Prefs.words(Prefs.get(this), Prefs.KEY_REDDIT_WORDS, Prefs.DEFAULT_REDDIT_WORDS);
+        AccessibilityNodeInfo root = getRootInActiveWindow();
+        if (root == null || root.getPackageName() == null || !pkg.equals(root.getPackageName().toString())) {
+            return null;
+        }
+        ArrayDeque<AccessibilityNodeInfo> queue = new ArrayDeque<>();
+        queue.add(root);
+        int count = 0;
+        while (!queue.isEmpty() && count < MAX_NODES) {
+            AccessibilityNodeInfo n = queue.poll();
+            if (n == null) continue;
+            count++;
+            String id = lower(n.getViewIdResourceName());
+            String hit;
+            if (id.contains("url") || id.contains("omnibar") || id.contains("location_bar")
+                    || id.contains("address") || id.contains("search_box")) {
+                if ((hit = firstMatch(lower(n.getText()), words)) != null) return "Reddit in browser (" + hit + ")";
+            }
+            if (lower(n.getClassName()).contains("webview")) {
+                if (redditTitle(lower(n.getText())) || redditTitle(lower(n.getContentDescription()))) {
+                    return "Reddit page in browser";
+                }
+            }
+            for (int i = 0; i < n.getChildCount(); i++) {
+                AccessibilityNodeInfo c = n.getChild(i);
+                if (c != null) queue.add(c);
+            }
+        }
+        return null;
+    }
+
+    /** "reddit", "r/bikes : reddit", "... - reddit", "reddit - dive into anything" (but not a search page). */
+    private static boolean redditTitle(String t) {
+        t = t.trim();
+        if (t.isEmpty() || t.contains("search")) return false;
+        return t.equals("reddit") || t.endsWith(": reddit") || t.endsWith("- reddit") || t.endsWith("| reddit")
+                || t.startsWith("reddit - ");
+    }
+
+    // ---------------------------------------------------------------- the popup
+    private void trigger(String reason, final Check again) {
         long now = System.currentTimeMillis();
         if (popup != null) {
             // Already showing. Keep pressing Back so they can't sneak past behind it.
@@ -215,7 +317,7 @@ public class BlockerService extends AccessibilityService {
         performGlobalAction(GLOBAL_ACTION_BACK);
         handler.postDelayed(() -> {
             // Still there after one Back (e.g. swiping between reels)? Press it again.
-            if (check() != null) performGlobalAction(GLOBAL_ACTION_BACK);
+            if (again != null && again.run() != null) performGlobalAction(GLOBAL_ACTION_BACK);
         }, 450);
         showPopup();
     }
