@@ -16,7 +16,6 @@ import android.graphics.Rect;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
-import android.media.AudioManager;
 import android.media.session.MediaController;
 import android.text.TextUtils;
 import android.view.KeyEvent;
@@ -190,12 +189,12 @@ public class LauncherActivity extends Activity {
         LinearLayout col = column();
         col.setGravity(Gravity.CENTER);
 
-        dateView = make(10, FADE);
+        dateView = make(9.5f, FADE);
         dateView.setGravity(Gravity.CENTER);
         dateView.setLetterSpacing(0.28f);
         col.addView(dateView);
 
-        clockView = make(58, INK);
+        clockView = make(48, INK);
         clockView.setTypeface(Fonts.display(this));
         clockView.setGravity(Gravity.CENTER);
         clockView.setPadding(0, (int) (2 * d), 0, 0);
@@ -290,16 +289,16 @@ public class LauncherActivity extends Activity {
 
     /** "messages" ....... * (red when unread). */
     private View homeAppRow(String label, final String pkg) {
-        TextView l = make(14, INK);
+        TextView l = make(13, INK);
         l.setText(label.toLowerCase(Locale.US));
 
         int n = NotifService.count(pkg);
-        TextView star = make(14, RED);
+        TextView star = make(13, RED);
         star.setTypeface(Fonts.monoBold(this));
         star.setGravity(Gravity.END);
         star.setText(n > 0 ? stars(n) : "");
 
-        LinearLayout r = leaderRow(l, star, 7);
+        LinearLayout r = leaderRow(l, star, 5);
         r.setOnClickListener(new View.OnClickListener() {
             public void onClick(View x) { launchPackage(pkg); }
         });
@@ -322,100 +321,59 @@ public class LauncherActivity extends Activity {
     private final Runnable refreshSoon = new Runnable() { public void run() { refreshMedia(); } };
 
     /**
-     * NOW PLAYING: title, artist / show, then three big boxes:  « replay   [ pause ]   skip »
-     * They work without unlocking. With nothing playing they act on whatever played last.
+     * NOW PLAYING (only while something plays, or was just paused): title, artist / show,
+     * then  « replay   [ pause ]   skip »  - no unlock needed.
      */
     private void refreshMedia() {
         Object focusTag = focusedTag();
         mediaBox.removeAllViews();
         final MediaController mc = Media.current(this);
-        final boolean playing = mc != null && Media.isPlaying(mc);
-        final boolean podcast = mc != null && Media.isPodcast(mc);
+        if (mc == null) { restoreFocus(focusTag); return; }
+        final boolean playing = Media.isPlaying(mc), podcast = Media.isPodcast(mc);
+        final String pkg = mc.getPackageName();
 
-        mediaBox.addView(sectionLabel(mc == null ? "MUSIC · PODCASTS" : playing ? "NOW PLAYING" : "PAUSED"));
+        mediaBox.addView(sectionLabel(playing ? "NOW PLAYING" : "PAUSED"));
 
-        if (mc != null) {
-            final String pkg = mc.getPackageName();
-            LinearLayout info = new LinearLayout(this);
-            info.setOrientation(LinearLayout.VERTICAL);
-            TextView title = make(13, INK);
-            title.setSingleLine(true);
-            title.setEllipsize(TextUtils.TruncateAt.END);
-            title.setText(Media.title(mc));
-            TextView sub = make(10.5f, FADE);
-            sub.setSingleLine(true);
-            sub.setEllipsize(TextUtils.TruncateAt.END);
-            String st = Media.subtitle(mc);
-            sub.setText((st.isEmpty() ? "" : st + "  ·  ") + Media.label(pkg));
-            sub.setPadding(0, (int) (2 * d), 0, 0);
-            info.addView(title);
-            info.addView(sub);
-            info.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View x) { launchPackage(pkg); }
-            });
-            mediaBox.addView(dpad(info, INK, "media:info"));
-        } else {
-            mediaBox.addView(mediaAppLinks());
-        }
+        LinearLayout info = new LinearLayout(this);
+        info.setOrientation(LinearLayout.VERTICAL);
+        TextView title = make(12, INK);
+        title.setSingleLine(true);
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        title.setText(Media.title(mc));
+        TextView sub = make(9.5f, FADE);
+        sub.setSingleLine(true);
+        sub.setEllipsize(TextUtils.TruncateAt.END);
+        String st = Media.subtitle(mc);
+        sub.setText((st.isEmpty() ? "" : st + "  ·  ") + Media.label(pkg));
+        sub.setPadding(0, (int) (1 * d), 0, 0);
+        info.addView(title);
+        info.addView(sub);
+        info.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View x) { launchPackage(pkg); }
+        });
+        mediaBox.addView(dpad(info, INK, "media:info"));
 
-        final MediaController.TransportControls tc = mc == null ? null : mc.getTransportControls();
+        final MediaController.TransportControls tc = mc.getTransportControls();
         LinearLayout ctl = new LinearLayout(this);
         ctl.setOrientation(LinearLayout.HORIZONTAL);
-        ctl.setPadding(0, (int) (10 * d), 0, (int) (2 * d));
+        ctl.setPadding(0, (int) (7 * d), 0, 0);
         ctl.addView(control("« replay", false, "media:replay", new Runnable() {
-            public void run() {
-                if (tc == null) mediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS);
-                else if (podcast) tc.rewind();          // back by AntennaPod's skip-back amount
-                else tc.seekTo(0);                       // start the song again
-            }
+            public void run() { if (podcast) tc.rewind(); else tc.seekTo(0); }
         }));
         ctl.addView(control(playing ? "pause" : "play", true, "media:main", new Runnable() {
-            public void run() {
-                if (tc == null) mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY);
-                else if (playing) tc.pause();
-                else tc.play();
-            }
+            public void run() { if (playing) tc.pause(); else tc.play(); }
         }));
         ctl.addView(control("skip »", false, "media:skip", new Runnable() {
-            public void run() {
-                if (tc == null) mediaKey(KeyEvent.KEYCODE_MEDIA_NEXT);
-                else if (podcast) tc.fastForward();     // ahead by AntennaPod's skip amount
-                else tc.skipToNext();
-            }
+            public void run() { if (podcast) tc.fastForward(); else tc.skipToNext(); }
         }));
         mediaBox.addView(ctl);
         restoreFocus(focusTag);
     }
 
-    /** Nothing playing:  spotify · podcast  (opening them unlocks first). */
-    private View mediaAppLinks() {
-        LinearLayout r = new LinearLayout(this);
-        r.setOrientation(LinearLayout.HORIZONTAL);
-        r.setGravity(Gravity.CENTER_VERTICAL);
-        boolean first = true;
-        for (final Config.HomeApp a : Config.MEDIA_APPS) {
-            if (getPackageManager().getLaunchIntentForPackage(a.target) == null) continue;
-            if (!first) {
-                TextView dot = make(12, FADE);
-                dot.setText("  ·  ");
-                r.addView(dot);
-            }
-            first = false;
-            TextView t = make(12, FADE);
-            t.setText(a.label + " →");
-            t.setPadding(0, (int) (6 * d), 0, (int) (6 * d));
-            t.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View x) { launchPackage(a.target); }
-            });
-            r.addView(dpad(t, INK, "mediaapp:" + a.target));
-        }
-        return r;
-    }
-
     /** A big receipt-style box button: outlined, filled (inverted) when pressed or D-pad selected. */
     private TextView control(String s, boolean main, String tag, final Runnable action) {
         int color = main ? RED : INK;
-        TextView t = make(13, color);
+        TextView t = make(11.5f, color);
         t.setTypeface(Fonts.monoBold(this));
         t.setGravity(Gravity.CENTER);
         t.setText(s);
@@ -435,8 +393,8 @@ public class LauncherActivity extends Activity {
         bg.addState(new int[]{}, off);
         t.setBackground(bg);
 
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, (int) (54 * d), main ? 1.25f : 1f);
-        int m = (int) (4 * d);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, (int) (40 * d), main ? 1.25f : 1f);
+        int m = (int) (3 * d);
         lp.setMargins(m, 0, m, 0);
         t.setLayoutParams(lp);
         t.setOnClickListener(new View.OnClickListener() {
@@ -447,14 +405,6 @@ public class LauncherActivity extends Activity {
             }
         });
         return t;
-    }
-
-    /** Send a headphone-style media key to whatever played last (Spotify or AntennaPod). */
-    private void mediaKey(int code) {
-        AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
-        if (am == null) return;
-        am.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, code));
-        am.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, code));
     }
 
     // ---------------------------------------------------------------- D-pad
@@ -544,13 +494,13 @@ public class LauncherActivity extends Activity {
 
     /** TODAY page line: "workout ........ →" (red arrow). */
     private View todayRow(final Config.Shortcut s) {
-        TextView l = make(14, INK);
+        TextView l = make(13, INK);
         l.setText(s.label.toLowerCase(Locale.US));
-        TextView arrow = make(14, RED);
+        TextView arrow = make(13, RED);
         arrow.setTypeface(Fonts.monoBold(this));
         arrow.setGravity(Gravity.END);
         arrow.setText("→");
-        LinearLayout r = leaderRow(l, arrow, 9);
+        LinearLayout r = leaderRow(l, arrow, 7);
         r.setOnClickListener(new View.OnClickListener() {
             public void onClick(View x) { launchTarget(s); }
         });
@@ -776,7 +726,7 @@ public class LauncherActivity extends Activity {
 
     private View pad(View v) {
         int h = (int) (20 * d);
-        v.setPadding(h, (int) (20 * d), h, (int) (16 * d));
+        v.setPadding(h, (int) (14 * d), h, (int) (10 * d));
         return v;
     }
 
@@ -798,7 +748,7 @@ public class LauncherActivity extends Activity {
 
     /** Big League Spartan page title, like the WORKOUT masthead. */
     private TextView masthead(String s) {
-        TextView t = make(28, INK);
+        TextView t = make(24, INK);
         t.setTypeface(Fonts.display(this));
         t.setGravity(Gravity.CENTER);
         t.setText(s.toUpperCase(Locale.US));
@@ -857,8 +807,8 @@ public class LauncherActivity extends Activity {
         LinearLayout r = new LinearLayout(this);
         r.setOrientation(LinearLayout.HORIZONTAL);
         r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setPadding(0, (int) (16 * d), 0, (int) (8 * d));
-        TextView t = make(9.5f, FADE);
+        r.setPadding(0, (int) (12 * d), 0, (int) (6 * d));
+        TextView t = make(9, FADE);
         t.setLetterSpacing(0.3f);
         t.setText(s);
         r.addView(t);
@@ -900,7 +850,7 @@ public class LauncherActivity extends Activity {
         v.setBackgroundColor(RED);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, (int) (2.2f * d));
-        lp.setMargins(0, (int) (10 * d), 0, (int) (6 * d));
+        lp.setMargins(0, (int) (8 * d), 0, (int) (4 * d));
         v.setLayoutParams(lp);
         return v;
     }
