@@ -8,9 +8,14 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.ResolveInfo;
+import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.DashPathEffect;
 import android.graphics.Paint;
+import android.graphics.Rect;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.media.AudioManager;
 import android.media.session.MediaController;
 import android.text.TextUtils;
@@ -23,6 +28,7 @@ import android.os.Looper;
 import android.provider.AlarmClock;
 import android.provider.Telephony;
 import android.util.TypedValue;
+import android.view.FocusFinder;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -47,7 +53,8 @@ import java.util.Locale;
 /**
  * Grow Up launcher: a receipt / vintage home screen.
  *   Home (centre): the time (tap it for the clock app) and your message apps (red * when unread).
- *   Under them   : NOW PLAYING (Spotify / AntennaPod) with play / pause / skip, no unlock needed.
+ *   Under them   : NOW PLAYING (Spotify / AntennaPod): big replay / pause / skip, no unlock needed.
+ *   D-pad        : everything is selectable (inverted highlight); left/right at the edge changes page.
  *   Scroll down  : TODAY - workout, bible reading, news brief.
  *   Swipe right  : the weather (built for a bike commute) + moon + 7-day.
  *   Swipe left   : your apps.
@@ -114,6 +121,7 @@ public class LauncherActivity extends Activity {
         setup.setOnClickListener(new View.OnClickListener() {
             public void onClick(View x) { go(new Intent(LauncherActivity.this, SettingsActivity.class)); }
         });
+        dpad(setup, INK, "setup");
         appsBox.addView(setup);
         appsBox.addView(divider());
         for (View v : appRows()) appsBox.addView(v);
@@ -194,6 +202,7 @@ public class LauncherActivity extends Activity {
         clockView.setOnClickListener(new View.OnClickListener() {
             public void onClick(View x) { openClock(); }
         });
+        dpad(clockView, INK, "clock");
         col.addView(clockView);
 
         col.addView(redRule());
@@ -254,6 +263,7 @@ public class LauncherActivity extends Activity {
 
     // ---------------------------------------------------------------- home content
     private void refreshHome() {
+        Object focusTag = focusedTag();
         Date now = new Date();
         clockView.setText(new SimpleDateFormat(Config.CLOCK_24H ? "HH:mm" : "h:mm", Locale.US).format(now));
         dateView.setText(new SimpleDateFormat("EEE · dd MMM yyyy", Locale.US).format(now).toUpperCase(Locale.US));
@@ -275,6 +285,7 @@ public class LauncherActivity extends Activity {
             if (i > 0) shortcutBox.addView(divider());
             shortcutBox.addView(todayRow(Config.SHORTCUTS[i]));
         }
+        restoreFocus(focusTag);
     }
 
     /** "messages" ....... * (red when unread). */
@@ -292,7 +303,7 @@ public class LauncherActivity extends Activity {
         r.setOnClickListener(new View.OnClickListener() {
             public void onClick(View x) { launchPackage(pkg); }
         });
-        return r;
+        return dpad(r, INK, "home:" + pkg);
     }
 
     private String stars(int n) {
@@ -310,102 +321,225 @@ public class LauncherActivity extends Activity {
     // ---------------------------------------------------------------- now playing
     private final Runnable refreshSoon = new Runnable() { public void run() { refreshMedia(); } };
 
-    /** NOW PLAYING: title, artist / show, and  « prev   [ pause ]   next »  (no unlock needed). */
+    /**
+     * NOW PLAYING: title, artist / show, then three big boxes:  « replay   [ pause ]   skip »
+     * They work without unlocking. With nothing playing they act on whatever played last.
+     */
     private void refreshMedia() {
+        Object focusTag = focusedTag();
         mediaBox.removeAllViews();
         final MediaController mc = Media.current(this);
-        if (mc == null) {
-            mediaBox.addView(mediaIdleLine());
-            return;
+        final boolean playing = mc != null && Media.isPlaying(mc);
+        final boolean podcast = mc != null && Media.isPodcast(mc);
+
+        mediaBox.addView(sectionLabel(mc == null ? "MUSIC · PODCASTS" : playing ? "NOW PLAYING" : "PAUSED"));
+
+        if (mc != null) {
+            final String pkg = mc.getPackageName();
+            LinearLayout info = new LinearLayout(this);
+            info.setOrientation(LinearLayout.VERTICAL);
+            TextView title = make(13, INK);
+            title.setSingleLine(true);
+            title.setEllipsize(TextUtils.TruncateAt.END);
+            title.setText(Media.title(mc));
+            TextView sub = make(10.5f, FADE);
+            sub.setSingleLine(true);
+            sub.setEllipsize(TextUtils.TruncateAt.END);
+            String st = Media.subtitle(mc);
+            sub.setText((st.isEmpty() ? "" : st + "  ·  ") + Media.label(pkg));
+            sub.setPadding(0, (int) (2 * d), 0, 0);
+            info.addView(title);
+            info.addView(sub);
+            info.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View x) { launchPackage(pkg); }
+            });
+            mediaBox.addView(dpad(info, INK, "media:info"));
+        } else {
+            mediaBox.addView(mediaAppLinks());
         }
-        final boolean playing = Media.isPlaying(mc), podcast = Media.isPodcast(mc);
-        final String pkg = mc.getPackageName();
-        mediaBox.addView(sectionLabel(playing ? "NOW PLAYING" : "PAUSED"));
 
-        TextView title = make(13, INK);
-        title.setSingleLine(true);
-        title.setEllipsize(TextUtils.TruncateAt.END);
-        title.setText(Media.title(mc));
-        TextView sub = make(10.5f, FADE);
-        sub.setSingleLine(true);
-        sub.setEllipsize(TextUtils.TruncateAt.END);
-        String s = Media.subtitle(mc);
-        sub.setText((s.isEmpty() ? "" : s + "  ·  ") + Media.label(pkg));
-        sub.setPadding(0, (int) (2 * d), 0, 0);
-        View.OnClickListener open = new View.OnClickListener() {
-            public void onClick(View x) { launchPackage(pkg); }
-        };
-        title.setOnClickListener(open);
-        sub.setOnClickListener(open);
-        mediaBox.addView(title);
-        mediaBox.addView(sub);
-
-        final MediaController.TransportControls tc = mc.getTransportControls();
+        final MediaController.TransportControls tc = mc == null ? null : mc.getTransportControls();
         LinearLayout ctl = new LinearLayout(this);
         ctl.setOrientation(LinearLayout.HORIZONTAL);
-        ctl.setPadding(0, (int) (4 * d), 0, 0);
-        ctl.addView(control(podcast ? "« back" : "« prev", false, new Runnable() {
-            public void run() { if (podcast) tc.rewind(); else tc.skipToPrevious(); }
+        ctl.setPadding(0, (int) (10 * d), 0, (int) (2 * d));
+        ctl.addView(control("« replay", false, "media:replay", new Runnable() {
+            public void run() {
+                if (tc == null) mediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS);
+                else if (podcast) tc.rewind();          // back by AntennaPod's skip-back amount
+                else tc.seekTo(0);                       // start the song again
+            }
         }));
-        ctl.addView(control(playing ? "[ pause ]" : "[ play ]", true, new Runnable() {
-            public void run() { if (playing) tc.pause(); else tc.play(); }
+        ctl.addView(control(playing ? "pause" : "play", true, "media:main", new Runnable() {
+            public void run() {
+                if (tc == null) mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY);
+                else if (playing) tc.pause();
+                else tc.play();
+            }
         }));
-        ctl.addView(control(podcast ? "skip »" : "next »", false, new Runnable() {
-            public void run() { if (podcast) tc.fastForward(); else tc.skipToNext(); }
+        ctl.addView(control("skip »", false, "media:skip", new Runnable() {
+            public void run() {
+                if (tc == null) mediaKey(KeyEvent.KEYCODE_MEDIA_NEXT);
+                else if (podcast) tc.fastForward();     // ahead by AntennaPod's skip amount
+                else tc.skipToNext();
+            }
         }));
         mediaBox.addView(ctl);
+        restoreFocus(focusTag);
     }
 
-    /** Nothing playing:  ♪ resume · spotify · podcast  (resume works without unlocking). */
-    private View mediaIdleLine() {
+    /** Nothing playing:  spotify · podcast  (opening them unlocks first). */
+    private View mediaAppLinks() {
         LinearLayout r = new LinearLayout(this);
         r.setOrientation(LinearLayout.HORIZONTAL);
-        r.setGravity(Gravity.CENTER);
-        r.setPadding(0, (int) (14 * d), 0, 0);
-        r.addView(idleLink("♪ resume", RED, new View.OnClickListener() {
-            public void onClick(View x) { resumeLastMedia(); }
-        }));
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        boolean first = true;
         for (final Config.HomeApp a : Config.MEDIA_APPS) {
             if (getPackageManager().getLaunchIntentForPackage(a.target) == null) continue;
-            r.addView(idleLink("  ·  ", FADE, null));
-            r.addView(idleLink(a.label, FADE, new View.OnClickListener() {
+            if (!first) {
+                TextView dot = make(12, FADE);
+                dot.setText("  ·  ");
+                r.addView(dot);
+            }
+            first = false;
+            TextView t = make(12, FADE);
+            t.setText(a.label + " →");
+            t.setPadding(0, (int) (6 * d), 0, (int) (6 * d));
+            t.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View x) { launchPackage(a.target); }
-            }));
+            });
+            r.addView(dpad(t, INK, "mediaapp:" + a.target));
         }
         return r;
     }
 
-    private TextView idleLink(String s, int color, View.OnClickListener l) {
-        TextView t = make(11, color);
-        t.setText(s);
-        t.setPadding(0, (int) (6 * d), 0, (int) (6 * d));
-        if (l != null) t.setOnClickListener(l);
-        return t;
-    }
-
-    private TextView control(String s, boolean main, final Runnable action) {
-        TextView t = make(12, main ? RED : INK);
-        if (main) t.setTypeface(Fonts.monoBold(this));
+    /** A big receipt-style box button: outlined, filled (inverted) when pressed or D-pad selected. */
+    private TextView control(String s, boolean main, String tag, final Runnable action) {
+        int color = main ? RED : INK;
+        TextView t = make(13, color);
+        t.setTypeface(Fonts.monoBold(this));
         t.setGravity(Gravity.CENTER);
         t.setText(s);
-        t.setPadding(0, (int) (8 * d), 0, (int) (8 * d));
-        t.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        t.setTag(tag);
+        t.setFocusable(true);
+        t.setTextColor(inverted(color));
+
+        GradientDrawable off = new GradientDrawable();
+        off.setColor(PAPER);
+        off.setStroke((int) ((main ? 2.2f : 1.5f) * d), color);
+        GradientDrawable on = new GradientDrawable();
+        on.setColor(color);
+        on.setStroke((int) ((main ? 2.2f : 1.5f) * d), color);
+        StateListDrawable bg = new StateListDrawable();
+        bg.addState(new int[]{android.R.attr.state_pressed}, on);
+        bg.addState(new int[]{android.R.attr.state_focused}, on);
+        bg.addState(new int[]{}, off);
+        t.setBackground(bg);
+
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, (int) (54 * d), main ? 1.25f : 1f);
+        int m = (int) (4 * d);
+        lp.setMargins(m, 0, m, 0);
+        t.setLayoutParams(lp);
         t.setOnClickListener(new View.OnClickListener() {
             public void onClick(View x) {
                 try { action.run(); } catch (Exception ignored) {}
                 handler.postDelayed(refreshSoon, 500);
+                handler.postDelayed(refreshSoon, 1500);
             }
         });
         return t;
     }
 
-    /** Press "play" on whatever played last (Spotify or AntennaPod), like a headphone button. */
-    private void resumeLastMedia() {
+    /** Send a headphone-style media key to whatever played last (Spotify or AntennaPod). */
+    private void mediaKey(int code) {
         AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
         if (am == null) return;
-        am.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY));
-        am.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY));
-        handler.postDelayed(refreshSoon, 800);
+        am.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, code));
+        am.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, code));
+    }
+
+    // ---------------------------------------------------------------- D-pad
+    /** Text color that flips to paper when the row is selected / pressed (the row goes ink). */
+    private ColorStateList inverted(int normal) {
+        return new ColorStateList(
+                new int[][]{{android.R.attr.state_pressed}, {android.R.attr.state_focused}, {}},
+                new int[]{PAPER, PAPER, normal});
+    }
+
+    /** Make a row / link D-pad selectable: it inverts (ink block, paper text) when selected. */
+    private <T extends View> T dpad(T v, int fill, String tag) {
+        v.setFocusable(true);
+        v.setTag(tag);
+        StateListDrawable bg = new StateListDrawable();
+        bg.addState(new int[]{android.R.attr.state_pressed}, new ColorDrawable(fill));
+        bg.addState(new int[]{android.R.attr.state_focused}, new ColorDrawable(fill));
+        bg.addState(new int[]{}, new ColorDrawable(0));
+        v.setBackground(bg);
+        int h = (int) (6 * d);
+        v.setPadding(Math.max(h, v.getPaddingLeft()), v.getPaddingTop(),
+                Math.max(h, v.getPaddingRight()), v.getPaddingBottom());
+        if (v instanceof TextView) {
+            ((TextView) v).setTextColor(inverted(((TextView) v).getCurrentTextColor()));
+        } else if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                View c = g.getChildAt(i);
+                c.setDuplicateParentStateEnabled(true);
+                if (c instanceof TextView) ((TextView) c).setTextColor(inverted(((TextView) c).getCurrentTextColor()));
+            }
+        }
+        return v;
+    }
+
+    private Object focusedTag() {
+        View f = getCurrentFocus();
+        return f == null ? null : f.getTag();
+    }
+
+    private void restoreFocus(Object tag) {
+        if (tag == null || flipper == null) return;
+        View v = flipper.findViewWithTag(tag);
+        if (v != null && !v.isFocused()) v.requestFocus();
+    }
+
+    private static boolean inside(View v, View parent) {
+        for (View x = v; x != null; ) {
+            if (x == parent) return true;
+            x = x.getParent() instanceof View ? (View) x.getParent() : null;
+        }
+        return false;
+    }
+
+    /** Arrows move the selection; past the left/right edge they change page; weather scrolls. */
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent e) {
+        int k = e.getKeyCode();
+        int dir = k == KeyEvent.KEYCODE_DPAD_LEFT ? View.FOCUS_LEFT
+                : k == KeyEvent.KEYCODE_DPAD_RIGHT ? View.FOCUS_RIGHT
+                : k == KeyEvent.KEYCODE_DPAD_UP ? View.FOCUS_UP
+                : k == KeyEvent.KEYCODE_DPAD_DOWN ? View.FOCUS_DOWN : 0;
+        if (dir == 0 || flipper == null) return super.dispatchKeyEvent(e);
+        if (e.getAction() != KeyEvent.ACTION_DOWN) return true;
+
+        View page = flipper.getCurrentView();
+        View cur = getCurrentFocus();
+        if (cur != null && !inside(cur, page)) cur = null;
+        View next = page instanceof ViewGroup
+                ? FocusFinder.getInstance().findNextFocus((ViewGroup) page, cur, dir) : null;
+        if (next != null) {
+            next.requestFocus(dir);
+            return true;
+        }
+        if (dir == View.FOCUS_LEFT || dir == View.FOCUS_RIGHT) {
+            showPage(flipper.getDisplayedChild() + (dir == View.FOCUS_LEFT ? -1 : 1));
+            View np = flipper.getCurrentView();
+            if (np instanceof ViewGroup) {
+                View first = FocusFinder.getInstance().findNextFocus((ViewGroup) np, null, View.FOCUS_DOWN);
+                if (first != null) first.requestFocus();
+            }
+        } else if (page instanceof ScrollView && !(page instanceof SnapScroll)) {
+            ((ScrollView) page).smoothScrollBy(0, (dir == View.FOCUS_DOWN ? 1 : -1) * page.getHeight() / 2);
+        }
+        return true;
     }
 
     /** TODAY page line: "workout ........ →" (red arrow). */
@@ -420,7 +554,7 @@ public class LauncherActivity extends Activity {
         r.setOnClickListener(new View.OnClickListener() {
             public void onClick(View x) { launchTarget(s); }
         });
-        return r;
+        return dpad(r, INK, "today:" + s.target);
     }
 
     /** Small faded hint, e.g. "today ↓". */
@@ -499,6 +633,7 @@ public class LauncherActivity extends Activity {
             t.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View x) { launchPackage(pkg); }
             });
+            dpad(t, INK, "app:" + pkg);
             out.add(t);
             out.add(divider());
         }
@@ -834,6 +969,16 @@ public class LauncherActivity extends Activity {
                 snapTo(getScrollY() > getHeight() / 2 ? 1 : 0);
             }
             return r;
+        }
+
+        @Override
+        protected int computeScrollDeltaToGetChildRectOnScreen(Rect r) { return 0; }
+
+        @Override
+        public void requestChildFocus(View child, View focused) {
+            super.requestChildFocus(child, focused);
+            int p = inside(focused, bottom) ? 1 : 0;
+            if (p != page || getScrollY() != p * getHeight()) snapTo(p);
         }
 
         void snapTo(int p) {
