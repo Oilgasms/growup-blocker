@@ -91,6 +91,7 @@ public class LauncherActivity extends Activity {
     private TextView glanceView, focusView, bedView;
     private View timerView, focusRowView, quickView;
     private LinearLayout hockeyBox;
+    private Raccoon raccoon;
     private boolean torchOn;
     private String torchId;
     private List<ScreenTime.App> screenApps = new ArrayList<ScreenTime.App>();
@@ -129,7 +130,8 @@ public class LauncherActivity extends Activity {
         root.addView(footer);
         android.widget.FrameLayout stage = new android.widget.FrameLayout(this);
         stage.addView(root);
-        stage.addView(new Raccoon(this), new android.widget.FrameLayout.LayoutParams(
+        raccoon = new Raccoon(this);
+        stage.addView(raccoon, new android.widget.FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));   // d-pad buddy
         setContentView(stage);
 
@@ -690,6 +692,7 @@ public class LauncherActivity extends Activity {
     /** Arrows move the selection; past the left/right edge they change page; weather scrolls. */
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
+        if (raccoon != null && e.getAction() == KeyEvent.ACTION_DOWN) raccoon.poke();
         int k = e.getKeyCode();
         int dir = k == KeyEvent.KEYCODE_DPAD_LEFT ? View.FOCUS_LEFT
                 : k == KeyEvent.KEYCODE_DPAD_RIGHT ? View.FOCUS_RIGHT
@@ -965,6 +968,17 @@ public class LauncherActivity extends Activity {
         int code = p.getInt("code", -1), pop = p.getInt("pop", 0);
         String g = p.getInt("temp", 0) + "° " + Weather.symbol(code) + " " + Weather.condition(code);
         if (pop >= 30) g += " · " + pop + "% " + (p.getInt("hi", 0) <= 0 ? "SNOW" : "RAIN");
+        // and when it gets dark, while it's still light out
+        String sunset = p.getString("sunset", "");
+        String nowHm = new SimpleDateFormat("HH:mm", Locale.US).format(new Date());
+        if (sunset.length() == 5 && nowHm.compareTo(sunset) < 0) {
+            String shown = sunset;
+            if (!Config.CLOCK_24H) {
+                int hh = parseIntSafe(sunset.substring(0, 2), 0);
+                shown = (hh % 12 == 0 ? 12 : hh % 12) + sunset.substring(2);
+            }
+            g += " · DARK " + shown;
+        }
         glanceView.setText(g.toUpperCase(Locale.US));
         glanceView.setVisibility(View.VISIBLE);
     }

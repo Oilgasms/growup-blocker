@@ -4,19 +4,27 @@ import android.app.Activity;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.media.session.MediaController;
 import android.view.View;
 import android.view.ViewTreeObserver;
 
+import java.util.Calendar;
+
 /**
  * A tiny 8-bit raccoon that walks to whatever the d-pad has selected and sits beside it.
- * It walks (two frames, a little hop) only while moving, then sits still and blinks now and
- * then, so an e-ink screen isn't redrawing all the time. Hidden while you use touch.
+ *   - wears a red toque when it's below zero, a nightcap after bedtime
+ *   - curls up asleep (zZ) when you leave the d-pad alone for a while
+ *   - holds up a letter in the inbox when there's something new
+ *   - music notes on the NOW PLAYING buttons, a hockey stick on the NHL scores
+ *   - a happy hop with sparkles on a TODAY item you've already done
+ * It only animates while moving or for a moment on arriving, so an e-ink screen isn't
+ * redrawing all the time. Hidden while you use touch.
  */
 final class Raccoon extends View implements ViewTreeObserver.OnPreDrawListener,
         ViewTreeObserver.OnGlobalFocusChangeListener, ViewTreeObserver.OnTouchModeChangeListener {
 
-    // K ink, G grey fur, L light fur, W white (mask brows, muzzle).
-    private static final String[] WALK1 = {
+    // K ink, G grey fur, L light fur, W white, R red.
+    static final String[] WALK1 = {
             "............K...K....",
             "...........KGK.KGK...",
             "..........KGGGGGGGK..",
@@ -34,7 +42,7 @@ final class Raccoon extends View implements ViewTreeObserver.OnPreDrawListener,
             ".....KGK....KGK......",
             ".....KK.....KK.......",
     };
-    private static final String[] WALK2 = {
+    static final String[] WALK2 = {
             "............K...K....",
             "...........KGK.KGK...",
             "..........KGGGGGGGK..",
@@ -52,7 +60,7 @@ final class Raccoon extends View implements ViewTreeObserver.OnPreDrawListener,
             "......KGK..KGK.......",
             "......KK...KK........",
     };
-    private static final String[] BLINK = {
+    static final String[] BLINK = {
             "............K...K....",
             "...........KGK.KGK...",
             "..........KGGGGGGGK..",
@@ -71,15 +79,42 @@ final class Raccoon extends View implements ViewTreeObserver.OnPreDrawListener,
             ".....KK.....KK.......",
     };
 
+    /** An accessory: pixels drawn at (x, y) in sprite pixels from the raccoon's top-left. */
+    static final class Acc {
+        final int x, y;
+        final String[] px;
+        Acc(int x, int y, String[] px) { this.x = x; this.y = y; this.px = px; }
+    }
+
+    static final Acc TOQUE = new Acc(10, -4, new String[]{"....W....", "...RRR...", "..RRRRR..", ".RRRRRRR.", "WWWWWWWWW"});
+    static final Acc NIGHTCAP = new Acc(8, -4, new String[]{"W..........", "KG.........", ".KGGL......", "..LGGGLG...", "...LLLLLLL."});
+    static final Acc LETTER = new Acc(18, 5, new String[]{"KKKKKKK", "KKWWWKK", "KWKWKWK", "KWWRWWK", "KKKKKKK"});
+    static final Acc NOTE1 = new Acc(3, -5, new String[]{"..K.", "..KK", "..K.", "KKK.", "KK.."});
+    static final Acc NOTE2 = new Acc(7, -3, new String[]{"..K.", "..KK", "..K.", "KKK.", "KK.."});
+    static final Acc STICK = new Acc(16, 8, new String[]{"K...........", ".K..........", "..K.........", "...K........", "....K.......", ".....K......", ".....KKRRK...KK"});
+    static final Acc STAR1 = new Acc(-3, 1, new String[]{".R.", "RRR", ".R."});
+    static final Acc STAR2 = new Acc(21, -2, new String[]{".R.", "RRR", ".R."});
+    static final Acc Z1 = new Acc(16, -5, new String[]{"KKK", ".K.", "KKK"});
+    static final Acc Z2 = new Acc(19, -9, new String[]{"KKKK", "..K.", ".K..", "KKKK"});
+
+    /** Lying down: the blink frame without legs, drawn 2 pixels lower. */
+    static final String[] SLEEP = java.util.Arrays.copyOf(BLINK, BLINK.length - 2);
+
+    private static final long SLEEP_AFTER = 45000, SLEEP_AFTER_BEDTIME = 15000;
+
     private final Activity act;
     private final Paint paint = new Paint();
     private final int px, w, h;
     private final float density;
     private float x = Float.NaN, y;
     private int step;
-    private long lastStep;
-    private boolean blinking, shown;
+    private long lastStep, lastPoke = System.currentTimeMillis(), arrived;
+    private boolean blinking, shown, wasMoving, zTick;
     private final int[] tmp = new int[2], me = new int[2];
+
+    // mood, worked out when the selection changes (not every frame)
+    private Acc hat, prop;
+    private boolean celebrate, bedtime;
 
     Raccoon(Activity a) {
         super(a);
@@ -91,7 +126,18 @@ final class Raccoon extends View implements ViewTreeObserver.OnPreDrawListener,
         setClickable(false);
         setFocusable(false);
         setWillNotDraw(false);
-        scheduleBlink();
+        tick();
+    }
+
+    /** Any key press: wake up. */
+    void poke() {
+        boolean wasAsleep = asleep();
+        lastPoke = System.currentTimeMillis();
+        if (wasAsleep) invalidate();
+    }
+
+    private boolean asleep() {
+        return System.currentTimeMillis() - lastPoke > (bedtime ? SLEEP_AFTER_BEDTIME : SLEEP_AFTER);
     }
 
     @Override protected void onAttachedToWindow() {
@@ -110,9 +156,53 @@ final class Raccoon extends View implements ViewTreeObserver.OnPreDrawListener,
         super.onDetachedFromWindow();
     }
 
-    @Override public void onGlobalFocusChanged(View oldFocus, View newFocus) { invalidate(); }
+    @Override public void onGlobalFocusChanged(View oldFocus, View newFocus) {
+        lastPoke = System.currentTimeMillis();
+        mood(newFocus);
+        invalidate();
+    }
+
     @Override public void onTouchModeChanged(boolean touch) { invalidate(); }
 
+    // ---------------------------------------------------------------- mood
+    private void mood(View f) {
+        Context c = getContext();
+        bedtime = pastBedtime();
+        android.content.SharedPreferences wx = Weather.prefs(c);
+        boolean cold = wx.getLong("at", 0) != 0 && wx.getInt("temp", 1) <= 0;
+        hat = bedtime ? NIGHTCAP : cold ? TOQUE : null;
+
+        String tag = tagOf(f);
+        prop = null;
+        celebrate = false;
+        if (tag.startsWith("media:")) {
+            MediaController mc = Media.current(c);
+            if (mc != null && Media.isPlaying(mc)) prop = NOTE1;
+        } else if (tag.startsWith("nhl:")) {
+            prop = STICK;
+        } else if (tag.startsWith("home:")) {
+            if (NotifService.count(tag.substring("home:".length())) > 0) prop = LETTER;
+        } else if (tag.startsWith("inbox:")) {
+            for (NotifService.Convo cv : NotifService.convos()) if (cv.live) { prop = LETTER; break; }
+        } else if (tag.startsWith("today:")) {
+            celebrate = Streaks.doneToday(c, tag.substring("today:".length()));
+        }
+    }
+
+    private static String tagOf(View v) {
+        for (View x = v; x != null; x = x.getParent() instanceof View ? (View) x.getParent() : null)
+            if (x.getTag() instanceof String) return (String) x.getTag();
+        return "";
+    }
+
+    static boolean pastBedtime() {
+        Calendar c = Calendar.getInstance();
+        int m = c.get(Calendar.HOUR_OF_DAY) * 60 + c.get(Calendar.MINUTE);
+        int bed = Config.BEDTIME_HOUR * 60 + Config.BEDTIME_MIN, wake = Config.WAKE_HOUR * 60;
+        return bed > wake ? (m >= bed || m < wake) : (m >= bed && m < wake);
+    }
+
+    // ---------------------------------------------------------------- position
     /** Where it should sit: just left of the selected thing, vertically centred on it. */
     private boolean target(float[] out) {
         if (isInTouchMode() || !Sections.on(getContext(), "raccoon")) return false;
@@ -133,7 +223,11 @@ final class Raccoon extends View implements ViewTreeObserver.OnPreDrawListener,
 
     @Override public boolean onPreDraw() {
         boolean want = target(t);
-        if (want != shown) { shown = want; invalidate(); }
+        if (want != shown) {
+            shown = want;
+            if (shown) mood(act.getCurrentFocus());
+            invalidate();
+        }
         if (shown && (Float.isNaN(x) || Math.abs(t[0] - x) > 0.5f || Math.abs(t[1] - y) > 0.5f)) invalidate();
         return true;
     }
@@ -143,67 +237,105 @@ final class Raccoon extends View implements ViewTreeObserver.OnPreDrawListener,
         if (Float.isNaN(x)) { x = -w; y = t[1]; }           // first time: walk in from the edge
         float dx = t[0] - x, dy = t[1] - y;
         boolean moving = Math.abs(dx) > 0.5f || Math.abs(dy) > 0.5f;
+        long now = System.currentTimeMillis();
         String[] frame = WALK1;
-        float hop = 0;
+        int hop = 0;
         if (moving) {
             x += dx * 0.22f + Math.signum(dx) * Math.min(Math.abs(dx), px * 0.6f);
             y += dy * 0.22f + Math.signum(dy) * Math.min(Math.abs(dy), px * 0.6f);
-            long now = System.currentTimeMillis();
             if (now - lastStep > 110) { step++; lastStep = now; }
             if (step % 2 == 1) { frame = WALK2; hop = -px; }
             postInvalidateOnAnimation();
         } else {
             x = t[0];
             y = t[1];
+            if (wasMoving) arrived = now;
             if (blinking) frame = BLINK;
+            if (celebrate && now - arrived < 900) {          // two little hops
+                if (((now - arrived) / 150) % 2 == 0) hop = -2 * px;
+                postInvalidateOnAnimation();
+            }
         }
-        draw(c, frame, Math.round(x), Math.round(y + hop));
+        wasMoving = moving;
+        int ox = Math.round(x), oy = Math.round(y);
+
+        if (!moving && asleep()) {
+            Acc cap = bedtime ? NIGHTCAP : hat;
+            paint(c, paint, SLEEP, cap, zTick ? Z1 : Z2, ox, oy + 2 * px, px, LIGHT);
+            return;
+        }
+        Acc extra = prop;
+        if (prop == NOTE1 && ((now / 600) % 2 == 1)) extra = NOTE2;
+        if (celebrate && !moving) extra = ((now / 300) % 2 == 0) ? STAR1 : STAR2;
+        paint(c, paint, frame, hat, moving && prop != LETTER ? null : extra, ox, oy + hop, px, LIGHT);
     }
 
-    private void draw(Canvas c, String[] f, int ox, int oy) {
-        // white outline first, so it reads on the black selection too
-        paint.setColor(0xFFFFFFFF);
+    // ---------------------------------------------------------------- drawing (shared with the wallpaper)
+    /** Colours for K, G, L, W, R. */
+    static final int[] LIGHT = {0xFF111111, 0xFF8A8A8A, 0xFFD2D2D2, 0xFFFFFFFF, 0xFFB23A2B};
+
+    /**
+     * Draws a frame plus up to two accessories, with a 1-pixel outline in the W colour.
+     */
+    static void paint(Canvas c, Paint p, String[] frame, Acc a1, Acc a2, int ox, int oy, int px, int[] col) {
+        // outline pass, then fill pass
+        for (int pass = 0; pass < 2; pass++) {
+            draw(c, p, frame, 0, 0, ox, oy, px, col, pass == 0);
+            if (a1 != null) draw(c, p, a1.px, a1.x, a1.y, ox, oy, px, col, pass == 0);
+            if (a2 != null) draw(c, p, a2.px, a2.x, a2.y, ox, oy, px, col, pass == 0);
+        }
+    }
+
+    private static void draw(Canvas c, Paint p, String[] f, int ax, int ay, int ox, int oy, int px, int[] col, boolean outline) {
         for (int r = -1; r <= f.length; r++) {
-            for (int col = -1; col <= f[0].length(); col++) {
-                if (solid(f, r, col)) continue;
-                if (solid(f, r - 1, col) || solid(f, r + 1, col) || solid(f, r, col - 1) || solid(f, r, col + 1))
-                    c.drawRect(ox + col * px, oy + r * px, ox + (col + 1) * px, oy + (r + 1) * px, paint);
-            }
-        }
-        for (int r = 0; r < f.length; r++) {
-            String row = f[r];
-            for (int col = 0; col < row.length(); col++) {
+            int len = 0;
+            for (String row : f) len = Math.max(len, row.length());
+            for (int k = -1; k <= len; k++) {
+                char ch = at(f, r, k);
                 int color;
-                switch (row.charAt(col)) {
-                    case 'K': color = 0xFF111111; break;
-                    case 'G': color = 0xFF8A8A8A; break;
-                    case 'L': color = 0xFFD2D2D2; break;
-                    case 'W': color = 0xFFFFFFFF; break;
-                    default: continue;
+                if (outline) {
+                    if (ch != '.') continue;
+                    if (at(f, r - 1, k) == '.' && at(f, r + 1, k) == '.' && at(f, r, k - 1) == '.' && at(f, r, k + 1) == '.') continue;
+                    color = col[3];
+                } else {
+                    switch (ch) {
+                        case 'K': color = col[0]; break;
+                        case 'G': color = col[1]; break;
+                        case 'L': color = col[2]; break;
+                        case 'W': color = col[3]; break;
+                        case 'R': color = col[4]; break;
+                        default: continue;
+                    }
                 }
-                paint.setColor(color);
-                c.drawRect(ox + col * px, oy + r * px, ox + (col + 1) * px, oy + (r + 1) * px, paint);
+                p.setColor(color);
+                int x0 = ox + (ax + k) * px, y0 = oy + (ay + r) * px;
+                c.drawRect(x0, y0, x0 + px, y0 + px, p);
             }
         }
     }
 
-    private static boolean solid(String[] f, int r, int col) {
-        return r >= 0 && r < f.length && col >= 0 && col < f[r].length() && f[r].charAt(col) != '.';
+    private static char at(String[] f, int r, int k) {
+        return r >= 0 && r < f.length && k >= 0 && k < f[r].length() ? f[r].charAt(k) : '.';
     }
 
-    /** Blink for a moment every few seconds (only redraws itself, and only while shown). */
-    private void scheduleBlink() {
+    // ---------------------------------------------------------------- slow timer: blinks, snores
+    private void tick() {
         postDelayed(new Runnable() {
             public void run() {
                 if (shown) {
-                    blinking = true;
-                    invalidate();
-                    postDelayed(new Runnable() {
-                        public void run() { blinking = false; invalidate(); }
-                    }, 160);
+                    if (asleep()) {
+                        zTick = !zTick;                       // zZ drift, once every 1.5 s
+                        invalidate();
+                    } else if (Math.random() < 0.4) {
+                        blinking = true;
+                        invalidate();
+                        postDelayed(new Runnable() {
+                            public void run() { blinking = false; invalidate(); }
+                        }, 160);
+                    }
                 }
-                scheduleBlink();
+                tick();
             }
-        }, 3500 + (long) (Math.random() * 3000));
+        }, 1500);
     }
 }

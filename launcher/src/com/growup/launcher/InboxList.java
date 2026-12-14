@@ -52,6 +52,7 @@ final class InboxList {
             t.setText("unlock to read →");
             t.setPadding(0, (int) (14 * d), 0, (int) (14 * d));
             t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { unlock.run(); } });
+            t.setTag("inbox:unlock");
             body.addView(dpad(t));
             return;
         }
@@ -116,6 +117,7 @@ final class InboxList {
                 onOpen.open(c.key);
             }
         });
+        box.setTag("inbox:" + c.key);
         return dpad(box);
     }
 
