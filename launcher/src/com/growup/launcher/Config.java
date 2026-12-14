@@ -28,16 +28,17 @@ final class Config {
     };
 
     /**
-     * Small home-screen shortcuts, shown all day under the message apps.
+     * The TODAY page (scroll down from the home screen).
      * target:
-     *   "read:bible"  / "read:workout"  open today's reading/workout inside the launcher
-     *                 (set the web-app links once from the setup screen on the APPS page),
+     *   "read:bible" / "read:workout" / "read:news"  open that page inside the launcher
+     *                 (set the links once from the setup screen on the APPS page),
      *   "email"       opens your mail app,
      *   a package name (e.g. "com.whatever.app"), a link ("https://..."), or "mailto:you@example.com".
      */
     static final Shortcut[] SHORTCUTS = {
         new Shortcut("workout",       "read:workout"),
         new Shortcut("bible reading", "read:bible"),
+        new Shortcut("news brief",    "read:news"),
     };
 
     static final class HomeApp {

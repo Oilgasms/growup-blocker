@@ -15,6 +15,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.AlarmClock;
 import android.provider.Telephony;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -39,7 +40,8 @@ import java.util.Locale;
 
 /**
  * Grow Up launcher: a receipt / vintage home screen.
- *   Home (centre): the time, your message apps (with a red * when unread), and small all-day links.
+ *   Home (centre): the time (tap it for the clock app) and your message apps (red * when unread).
+ *   Scroll down  : TODAY - workout, bible reading, news brief.
  *   Swipe right  : the weather (built for a bike commute) + moon + 7-day.
  *   Swipe left   : your apps.
  */
@@ -59,6 +61,7 @@ public class LauncherActivity extends Activity {
     private TextView footer;
     private TextView clockView, dateView;
     private LinearLayout shortcutBox, homeAppsBox, weatherBody, appsBox;
+    private SnapScroll homeScroll;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private android.view.GestureDetector gestures;
 
@@ -146,6 +149,15 @@ public class LauncherActivity extends Activity {
     @Override
     public void onBackPressed() {
         if (flipper.getDisplayedChild() != HOME) showPage(HOME);
+        else if (homeScroll != null) homeScroll.snapTo(0);
+    }
+
+    @Override
+    protected void onNewIntent(Intent i) {          // Home button pressed: back to the clock
+        super.onNewIntent(i);
+        if (flipper == null) return;
+        if (flipper.getDisplayedChild() != HOME) showPage(HOME);
+        if (homeScroll != null) homeScroll.snapTo(0);
     }
 
     @Override
@@ -168,6 +180,9 @@ public class LauncherActivity extends Activity {
         clockView.setTypeface(Fonts.display(this));
         clockView.setGravity(Gravity.CENTER);
         clockView.setPadding(0, (int) (2 * d), 0, 0);
+        clockView.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View x) { openClock(); }
+        });
         col.addView(clockView);
 
         col.addView(redRule());
@@ -177,15 +192,28 @@ public class LauncherActivity extends Activity {
         col.addView(homeAppsBox, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
+        // The home screen: centred, with a small "today" hint at the bottom.
+        LinearLayout home = column();
+        home.setGravity(Gravity.CENTER_HORIZONTAL);
+        home.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
+        home.addView(col, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        home.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
+        home.addView(hint("today ↓"));
+        pad(home);
+
+        // Scroll down: TODAY (workout, bible reading, news brief).
+        LinearLayout today = column();
+        today.addView(hint("↑ home"));
+        today.addView(masthead("Today"));
+        today.addView(redRule());
         shortcutBox = new LinearLayout(this);
         shortcutBox.setOrientation(LinearLayout.VERTICAL);
-        shortcutBox.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = (int) (10 * d);
-        col.addView(shortcutBox, lp);
+        today.addView(shortcutBox);
+        pad(today);
 
-        return pad(col);
+        homeScroll = new SnapScroll(this, home, today);
+        return homeScroll;
     }
 
     private View buildWeather() {
@@ -225,7 +253,10 @@ public class LauncherActivity extends Activity {
         }
 
         shortcutBox.removeAllViews();
-        for (Config.Shortcut s : Config.SHORTCUTS) shortcutBox.addView(shortcutRow(s));
+        for (int i = 0; i < Config.SHORTCUTS.length; i++) {
+            if (i > 0) shortcutBox.addView(divider());
+            shortcutBox.addView(todayRow(Config.SHORTCUTS[i]));
+        }
     }
 
     /** "messages" ....... * (red when unread). */
@@ -258,26 +289,31 @@ public class LauncherActivity extends Activity {
         return def != null ? def : "com.google.android.apps.messaging";
     }
 
-    /** Small, all-day: "→ workout", "→ bible reading" (red arrow). */
-    private View shortcutRow(final Config.Shortcut s) {
-        LinearLayout r = new LinearLayout(this);
-        r.setOrientation(LinearLayout.HORIZONTAL);
-        r.setGravity(Gravity.CENTER);
-        int v = (int) (3 * d);
-        r.setPadding(0, v, 0, v);
-
-        TextView arrow = make(11.5f, RED);
-        arrow.setText("→ ");
-        TextView t = make(11.5f, FADE);
-        t.setLetterSpacing(0.05f);
-        t.setText(s.label.toLowerCase(Locale.US));
-
-        r.addView(arrow);
-        r.addView(t);
+    /** TODAY page line: "workout ........ →" (red arrow). */
+    private View todayRow(final Config.Shortcut s) {
+        TextView l = make(14, INK);
+        l.setText(s.label.toLowerCase(Locale.US));
+        TextView arrow = make(14, RED);
+        arrow.setTypeface(Fonts.monoBold(this));
+        arrow.setGravity(Gravity.END);
+        arrow.setText("→");
+        LinearLayout r = leaderRow(l, arrow, 9);
         r.setOnClickListener(new View.OnClickListener() {
             public void onClick(View x) { launchTarget(s); }
         });
         return r;
+    }
+
+    /** Small faded hint, e.g. "today ↓". */
+    private TextView hint(String s) {
+        TextView t = make(9.5f, FADE);
+        t.setLetterSpacing(0.2f);
+        t.setGravity(Gravity.CENTER);
+        t.setText(s.toUpperCase(Locale.US));
+        t.setPadding(0, (int) (4 * d), 0, (int) (8 * d));
+        t.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return t;
     }
 
     // ---------------------------------------------------------------- weather content
@@ -377,6 +413,21 @@ public class LauncherActivity extends Activity {
         Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
         if (i != null) startActivity(i);
         else Toast.makeText(this, "Can't find: " + pkg, Toast.LENGTH_LONG).show();
+    }
+
+    /** Tap the time: open the phone's clock app (alarms). */
+    private void openClock() {
+        try {
+            Intent i = new Intent(AlarmClock.ACTION_SHOW_ALARMS);
+            if (i.resolveActivity(getPackageManager()) != null) { startActivity(i); return; }
+        } catch (Exception ignored) {}
+        String[] known = {"com.google.android.deskclock", "com.android.deskclock",
+                "com.sec.android.app.clockpackage", "com.oneplus.deskclock", "com.simplemobiletools.clock"};
+        for (String pkg : known) {
+            Intent li = getPackageManager().getLaunchIntentForPackage(pkg);
+            if (li != null) { startActivity(li); return; }
+        }
+        Toast.makeText(this, "No clock app found", Toast.LENGTH_LONG).show();
     }
 
     private void openEmail() {
@@ -572,6 +623,74 @@ public class LauncherActivity extends Activity {
 
     private View divider() {
         return new DashDivider(this, d);
+    }
+
+    /**
+     * Two full-screen pages stacked vertically (home, then TODAY) that snap: a flick or a drag past
+     * halfway moves to the other page, anything less springs back.
+     */
+    private static class SnapScroll extends ScrollView {
+        private final View top, bottom;
+        private boolean flung;
+        private int page;
+
+        SnapScroll(Context c, View top, View bottom) {
+            super(c);
+            this.top = top;
+            this.bottom = bottom;
+            setVerticalScrollBarEnabled(false);
+            setOverScrollMode(OVER_SCROLL_NEVER);
+            setBackgroundColor(PAPER);
+            LinearLayout inner = new LinearLayout(c);
+            inner.setOrientation(LinearLayout.VERTICAL);
+            inner.addView(top, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1));
+            inner.addView(bottom, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1));
+            addView(inner, new ScrollView.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+
+        @Override
+        protected void onSizeChanged(final int w, final int h, int ow, int oh) {
+            super.onSizeChanged(w, h, ow, oh);
+            if (h <= 0 || h == oh) return;
+            post(new Runnable() {
+                public void run() {
+                    top.getLayoutParams().height = h;
+                    bottom.getLayoutParams().height = h;
+                    top.requestLayout();
+                    bottom.requestLayout();
+                    post(new Runnable() { public void run() { scrollTo(0, page * h); } });
+                }
+            });
+        }
+
+        @Override
+        public void fling(int velocityY) {            // replace the free fling with a snap
+            flung = true;
+            snapTo(velocityY > 0 ? 1 : 0);
+        }
+
+        @Override
+        public boolean onInterceptTouchEvent(MotionEvent e) {
+            if (e.getActionMasked() == MotionEvent.ACTION_DOWN) flung = false;
+            return super.onInterceptTouchEvent(e);
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent e) {
+            int a = e.getActionMasked();
+            if (a == MotionEvent.ACTION_DOWN) flung = false;
+            boolean r = super.onTouchEvent(e);
+            if ((a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) && !flung) {
+                snapTo(getScrollY() > getHeight() / 2 ? 1 : 0);
+            }
+            return r;
+        }
+
+        void snapTo(int p) {
+            page = p;
+            smoothScrollTo(0, p * getHeight());
+        }
     }
 
     /** A faint dashed separator between list rows. */

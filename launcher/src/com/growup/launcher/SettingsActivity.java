@@ -24,7 +24,7 @@ import android.widget.Toast;
  */
 public class SettingsActivity extends Activity {
 
-    private EditText bible, workout;
+    private EditText bible, workout, news;
     private float d;
 
     @Override
@@ -50,12 +50,19 @@ public class SettingsActivity extends Activity {
         col.addView(workout);
         col.addView(note("From your workout Apps Script after you deploy it and run setupWorkoutListen."));
 
+        col.addView(label("News brief link"));
+        news = field(p.getString("url_news", ""));
+        news.setHint("https://...");
+        col.addView(news);
+        col.addView(note("Any web link, e.g. the \"view in browser\" link of your daily news email."));
+
         Button save = button("Save links");
         save.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 getSharedPreferences(ReaderActivity.PREFS, MODE_PRIVATE).edit()
                         .putString("url_bible", bible.getText().toString().trim())
                         .putString("url_workout", workout.getText().toString().trim())
+                        .putString("url_news", news.getText().toString().trim())
                         .apply();
                 Toast.makeText(SettingsActivity.this, "Saved", Toast.LENGTH_SHORT).show();
             }
@@ -74,6 +81,19 @@ public class SettingsActivity extends Activity {
             }
         });
         col.addView(notif);
+
+        col.addView(gap());
+        col.addView(note("Screen saver: pick \"Grow Up clock\" (shows while charging):"));
+        Button dream = button("Open Screen saver settings");
+        dream.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                try { startActivity(new Intent(Settings.ACTION_DREAM_SETTINGS)); }
+                catch (Exception e) {
+                    try { startActivity(new Intent(Settings.ACTION_DISPLAY_SETTINGS)); } catch (Exception ignored) {}
+                }
+            }
+        });
+        col.addView(dream);
 
         ScrollView sv = new ScrollView(this);
         sv.setBackgroundColor(0xFFEAE7E0);

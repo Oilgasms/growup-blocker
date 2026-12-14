@@ -26,7 +26,7 @@ public class ReaderActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        String key = getIntent().getStringExtra("key");          // "bible" / "workout"
+        String key = getIntent().getStringExtra("key");          // "bible" / "workout" / "news"
         if (key == null) key = "";
 
         WebView web = new WebView(this);
@@ -46,8 +46,12 @@ public class ReaderActivity extends Activity {
             web.loadDataWithBaseURL(null, hint(key), "text/html", "utf-8", null);
             return;
         }
-        String today = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
-        String full = url + (url.contains("?") ? "&" : "?") + "d=" + today;
+        // Our own Apps Script pages get today's date; any other link (e.g. a news site) loads as-is.
+        String full = url;
+        if (url.contains("script.google.com")) {
+            String today = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
+            full = url + (url.contains("?") ? "&" : "?") + "d=" + today;
+        }
         web.loadUrl(full);
         this.web = web;
     }
@@ -69,7 +73,7 @@ public class ReaderActivity extends Activity {
     }
 
     private String hint(String key) {
-        String name = "workout".equals(key) ? "workout" : "reading";
+        String name = "workout".equals(key) ? "workout" : "news".equals(key) ? "news brief" : "reading";
         return "<!DOCTYPE html><html><head><meta name='viewport' content='width=device-width, initial-scale=1'>"
                 + "<style>body{font-family:Georgia,serif;background:#fff;color:#222;margin:0;padding:28px;line-height:1.6}"
                 + "code{background:#eee;padding:1px 4px;border-radius:3px}</style></head><body>"

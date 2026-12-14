@@ -41,6 +41,18 @@
             android:exported="false"
             android:theme="@android:style/Theme.NoTitleBar" />
 
+        <!-- Screen saver: the launcher's clock, shown while charging. Pick it in Settings > Display > Screen saver. -->
+        <service
+            android:name=".ClockDream"
+            android:label="Grow Up clock"
+            android:permission="android.permission.BIND_DREAM_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.dreams.DreamService" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </service>
+
         <!-- Reads only which app has a notification (for the "*" dots). You enable it once. -->
         <service
             android:name=".NotifService"
