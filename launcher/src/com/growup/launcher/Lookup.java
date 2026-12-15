@@ -79,10 +79,12 @@ final class Lookup {
     }
 
     /** A film or show by exact title and year ("Oppenheimer", 2023), for the links in a card. */
-    static String findWork(String title, int year, boolean tv) throws Exception {
+    static String findWork(String title, int year, String kind) throws Exception {
         String t = title.replace("\\", "").replace("\"", "");
         JSONArray b = sparql("SELECT ?x WHERE { VALUES ?l { \"" + t + "\"@en \"" + t + "\"@mul }"
-                + " ?x rdfs:label ?l ; wdt:P31/wdt:P279* wd:" + (tv ? "Q5398426" : "Q11424") + " ."
+                + (kind.equals("book") ? " ?x rdfs:label ?l ; wdt:P31 ?t . VALUES ?t { " + BOOKS + " }"
+                   : kind.equals("album") ? " ?x rdfs:label ?l ; wdt:P31 ?t . VALUES ?t { " + ALBUMS + " }"
+                   : " ?x rdfs:label ?l ; wdt:P31/wdt:P279* wd:" + (kind.startsWith("tv") ? "Q5398426" : "Q11424") + " .")
                 + " OPTIONAL { ?x wdt:P577 ?d } OPTIONAL { ?x wdt:P580 ?s }"
                 + " FILTER(YEAR(COALESCE(?d, ?s)) = " + year + ") } LIMIT 1");
         if (b == null || b.length() == 0) return null;
@@ -97,7 +99,9 @@ final class Lookup {
             + " (GROUP_CONCAT(DISTINCT ?tl; separator=\"|\") AS ?types) (SAMPLE(?posl) AS ?pos) (SAMPLE(?img) AS ?image)"
             + " (SAMPLE(?lb) AS ?letterboxd) (SAMPLE(?rt) AS ?runtime) (MIN(?pub) AS ?released) (SAMPLE(?st) AS ?started)"
             + " (GROUP_CONCAT(DISTINCT ?dirl; separator=\"|\") AS ?directors) (MAX(?box) AS ?boxoffice)"
-            + " (GROUP_CONCAT(DISTINCT ?gl; separator=\"|\") AS ?genres) (SAMPLE(?ns) AS ?seasons) WHERE {"
+            + " (GROUP_CONCAT(DISTINCT ?gl; separator=\"|\") AS ?genres) (SAMPLE(?ns) AS ?seasons)"
+            + " (GROUP_CONCAT(DISTINCT ?aul; separator=\"|\") AS ?authors) (GROUP_CONCAT(DISTINCT ?pfl; separator=\"|\") AS ?artists)"
+            + " (SAMPLE(?pg) AS ?pages) (SAMPLE(?sel) AS ?series) (SAMPLE(?rll) AS ?label) (MIN(?inc) AS ?formed) WHERE {"
             + " OPTIONAL { wd:QID schema:description ?d FILTER(lang(?d)=\"en\") }"
             + " OPTIONAL { wd:QID wdt:P31 ?t } OPTIONAL { wd:QID wdt:P569 ?b } OPTIONAL { wd:QID wdt:P570 ?dd }"
             + " OPTIONAL { wd:QID p:P2048/psv:P2048 [wikibase:quantityAmount ?hv; wikibase:quantityUnit ?hu] }"
@@ -106,8 +110,15 @@ final class Lookup {
             + " OPTIONAL { wd:QID wdt:P18 ?img } OPTIONAL { wd:QID wdt:P6127 ?lb } OPTIONAL { wd:QID wdt:P2047 ?rt }"
             + " OPTIONAL { wd:QID wdt:P577 ?pub } OPTIONAL { wd:QID wdt:P580 ?st } OPTIONAL { wd:QID wdt:P57 ?di }"
             + " OPTIONAL { wd:QID wdt:P2142 ?box } OPTIONAL { wd:QID wdt:P136 ?g } OPTIONAL { wd:QID wdt:P2437 ?ns }"
+            + " OPTIONAL { wd:QID wdt:P50 ?au } OPTIONAL { wd:QID wdt:P175 ?pf } OPTIONAL { wd:QID wdt:P1104 ?pg }"
+            + " OPTIONAL { wd:QID wdt:P179 ?se } OPTIONAL { wd:QID wdt:P264 ?rl } OPTIONAL { wd:QID wdt:P571 ?inc }"
             + " SERVICE wikibase:label { bd:serviceParam wikibase:language \"en,mul\". wd:QID rdfs:label ?lab . ?t rdfs:label ?tl ."
-            + " ?p rdfs:label ?pl . ?o rdfs:label ?ol . ?po rdfs:label ?posl . ?di rdfs:label ?dirl . ?g rdfs:label ?gl . } }";
+            + " ?p rdfs:label ?pl . ?o rdfs:label ?ol . ?po rdfs:label ?posl . ?di rdfs:label ?dirl . ?g rdfs:label ?gl ."
+            + " ?au rdfs:label ?aul . ?pf rdfs:label ?pfl . ?se rdfs:label ?sel . ?rl rdfs:label ?rll . } }";
+
+    /** novel, literary work, book, written work, novel series, novella */
+    private static final String BOOKS = "wd:Q7725634 wd:Q8261 wd:Q571 wd:Q47461344 wd:Q1667921 wd:Q149537";
+    private static final String ALBUMS = "wd:Q482994 wd:Q208569";
 
     private static final String WORKS = "SELECT ?k ?x (SAMPLE(?lab) AS ?name) (MIN(?s) AS ?start) (MAX(?e) AS ?end) (MAX(?bo) AS ?box)"
             + " (MAX(?ln) AS ?links) (SAMPLE(?nm) AS ?num) (MAX(?tv) AS ?series) WHERE {"
@@ -116,7 +127,10 @@ final class Lookup {
             + "   ?x wdt:P31/wdt:P279* ?root . VALUES ?root { wd:Q11424 wd:Q5398426 wd:Q18011172 }"
             + "   BIND(IF(?root = wd:Q5398426, 1, 0) AS ?tv)"
             + "   OPTIONAL{?x wdt:P577 ?s} OPTIONAL{?x wdt:P580 ?s} OPTIONAL{?x wdt:P2142 ?bo} ?x wikibase:sitelinks ?ln }"
-            + " UNION { BIND(\"album\" AS ?k) ?x wdt:P175 wd:QID ; wdt:P31 wd:Q482994 . OPTIONAL{?x wdt:P577 ?s} ?x wikibase:sitelinks ?ln }"
+            + " UNION { BIND(\"album\" AS ?k) ?x wdt:P175 wd:QID ; wdt:P31 ?at . VALUES ?at { wd:Q482994 wd:Q208569 }"
+            + "   BIND(IF(EXISTS{ ?x wdt:P7937|wdt:P31 wd:Q208569 }, 1, 0) AS ?tv) OPTIONAL{?x wdt:P577 ?s} ?x wikibase:sitelinks ?ln }"
+            + " UNION { BIND(\"book\" AS ?k) ?x wdt:P50 wd:QID ; wdt:P31 ?bt . VALUES ?bt { " + BOOKS + " }"
+            + "   BIND(IF(?bt = wd:Q1667921, 1, 0) AS ?tv) OPTIONAL{?x wdt:P577 ?s} ?x wikibase:sitelinks ?ln }"
             + " UNION { BIND(\"star\" AS ?k) wd:QID wdt:P161 ?x . ?x wikibase:sitelinks ?ln }"
             + " SERVICE wikibase:label { bd:serviceParam wikibase:language \"en,mul\". ?x rdfs:label ?lab . }"
             + "} GROUP BY ?k ?x";
@@ -125,7 +139,8 @@ final class Lookup {
         String k, name, start = "", end = "", num = "";
         double box;
         int links;
-        boolean series;
+        boolean series;                                     // a tv show; a book series; a studio album
+        String kind = "film";
         int year() { return start.length() >= 4 ? Integer.parseInt(start.substring(0, 4)) : 0; }
     }
 
@@ -137,9 +152,12 @@ final class Lookup {
         String types = "|" + val(f, "types").toLowerCase(Locale.US) + "|";
         String desc = val(f, "desc");
         boolean person = types.contains("|human|");
+        boolean group = types.matches(".*\\|[^|]*(musical group|band|musical duo|girl group|boy band)\\|.*");
+        boolean album = !person && types.matches(".*\\|[^|]*album\\|.*");
+        boolean book = !person && !album && types.matches(".*\\|(novel|literary work|book|written work|novel series|novella|short story collection)\\|.*");
         boolean show = types.contains("television series") || types.contains("miniseries");
         boolean film = !person && (types.contains("film") || show || desc.toLowerCase(Locale.US).matches(".*\\bfilm\\b.*"));
-        if (!person && !film) return null;
+        if (!person && !group && !album && !book && !film) return null;
 
         List<Work> works = new ArrayList<Work>();
         JSONArray wb = sparql(WORKS.replace("QID", hit.qid));
@@ -155,10 +173,12 @@ final class Lookup {
             w.box = num(val(o, "box"));
             w.links = (int) num(val(o, "links"));
             w.series = val(o, "series").equals("1");
+            if (w.k.equals("book") || w.k.equals("album")) w.kind = w.k;
             works.add(w);
         }
         String name = val(f, "name").isEmpty() ? hit.title : val(f, "name");
-        Ask.Answer a = person ? person(c, hit, f, name, works) : film(hit, f, name, works, show);
+        Ask.Answer a = person || group ? person(c, hit, f, name, works, group) : album ? album(f, name)
+                : book ? book(f, name) : film(hit, f, name, works, show);
         if (!hit.extract.isEmpty() && !hit.extract.endsWith("may refer to:")) {
             a.lines.add("");
             a.lines.add(sentences(hit.extract, 2, 320));
@@ -174,19 +194,31 @@ final class Lookup {
 
     private static String nhlShot;
 
-    private static Ask.Answer person(Context c, Hit hit, JSONObject f, String name, List<Work> works) {
+    private static Ask.Answer person(Context c, Hit hit, JSONObject f, String name, List<Work> works, boolean group) {
         String occ = "|" + val(f, "occ").toLowerCase(Locale.US) + "|";
         boolean hockey = occ.contains("ice hockey");
-        List<Work> cast = filter(works, "cast"), dir = filter(works, "dir"), albums = filter(works, "album"), teams = filter(works, "team");
+        List<Work> cast = filter(works, "cast"), dir = filter(works, "dir"), albums = filter(works, "album"), books = filter(works, "book"), teams = filter(works, "team");
         int notable = 0;
         for (Work w : cast) if (w.links >= 15) notable++;
         boolean actor = (occ.contains("actor") || occ.contains("actress")) && notable >= 2;
         boolean director = dir.size() >= 2 && (occ.contains("director") || occ.contains("filmmaker"));
-        boolean music = albums.size() >= 1 && (occ.contains("singer") || occ.contains("musician") || occ.contains("rapper") || occ.contains("songwriter"));
+        boolean music = albums.size() >= 1 && (group || occ.matches(".*(singer|musician|rapper|songwriter|guitarist|composer|pianist|drummer|disc jockey|record producer).*"));
+        boolean writer = books.size() >= 1 && occ.matches(".*\\b(?<!song)(?<!screen)(writer|novelist|author|poet|essayist|playwright|journalist|historian).*");
         boolean athlete = !teams.isEmpty() || occ.contains("player") || occ.contains("athlete");
+        // what they're known as comes first: "English musician and actor" → albums, then films
+        String d = val(f, "desc").toLowerCase(Locale.US);
+        int at = first(d, "actor", "actress", "comedian", "entertainer", "filmmaker", "director");
+        int mt = first(d, "musician", "singer", "rapper", "songwriter", "band", "composer", "guitarist", "dj", "producer");
+        int wt = first(d, "novelist", "writer", "author", "poet", "essayist", "playwright", "journalist", "historian");
+        if (actor && at < 0 && (mt >= 0 && music || wt >= 0 && writer)) actor = false;   // a few cameos
+        if (writer && wt < 0 && (actor || director || music)) writer = false;            // a screenplay in print
+        boolean artsFirst = (music && mt >= 0 || writer && wt >= 0) && (at < 0 || Math.min(mt < 0 ? 999 : mt, wt < 0 ? 999 : wt) < at);
 
-        String kind = hockey ? "HOCKEY" : actor && director ? "ACTOR · DIRECTOR" : director ? "DIRECTOR" : actor ? "ACTOR"
-                : music ? "MUSIC" : athlete ? "ATHLETE" : "PERSON";
+        String film = actor && director ? "ACTOR · DIRECTOR" : director ? "DIRECTOR" : actor ? "ACTOR" : null;
+        String art = music ? "MUSIC" : writer ? "AUTHOR" : null;
+        String kind = group ? "BAND" : hockey ? "HOCKEY"
+                : film != null && art != null ? (artsFirst ? art + " · " + film.replace(" · DIRECTOR", "") : film + " · " + art)
+                : film != null ? film : art != null ? art : athlete ? "ATHLETE" : "PERSON";
         Ask.Answer a = new Ask.Answer(kind, name);
         String sub = val(f, "desc").replaceAll("\\s*\\((born|\\d{4}).*\\)$", "");
         if (!sub.isEmpty()) a.lines.add("~" + sub);
@@ -216,10 +248,17 @@ final class Lookup {
         }
         if (kg > 0) a.lines.add("=WEIGHT|" + Math.round(kg / 0.45359237) + " lb · " + Math.round(kg) + " kg");
         if (!val(f, "place").isEmpty()) a.lines.add("=FROM|" + val(f, "place"));
+        if (group && !val(f, "formed").isEmpty()) a.lines.add("=FORMED|" + val(f, "formed").substring(0, 4));
 
         if (nhl != null) nhlRows(a, nhl);
         else if (athlete && !teams.isEmpty()) teamRows(a, teams, val(f, "pos"));
 
+        if (artsFirst) { artRows(a, albums, books, music, writer); filmRows(a, cast, dir, actor, director); }
+        else { filmRows(a, cast, dir, actor, director); artRows(a, albums, books, music, writer); }
+        return a;
+    }
+
+    private static void filmRows(Ask.Answer a, List<Work> cast, List<Work> dir, boolean actor, boolean director) {
         if (actor && !cast.isEmpty()) castRows(a, cast, !director);
         if (director) {
             a.lines.add("#DIRECTED");
@@ -230,27 +269,81 @@ final class Lookup {
                 a.lines.add("=" + yearOrSoon(w) + "|" + title(w) + (w.series ? " (tv)" : "") + (w.box > 0 ? "  " + money(w.box) : ""));
             }
         }
+    }
+
+    private static void artRows(Ask.Answer a, List<Work> albums, List<Work> books, boolean music, boolean writer) {
         if (music) {
-            List<Work> big = new ArrayList<Work>();
-            for (Work w : albums) if (w.links >= 10) big.add(w);
-            if (big.isEmpty()) big = albums;
-            sortNewest(big);
-            a.lines.add("=LATEST|" + big.get(0).name + (big.get(0).year() > 0 ? " · " + big.get(0).year() : ""));
-            a.lines.add("#ALBUMS");
-            for (int i = 0; i < big.size() && i < 8; i++)
-                a.lines.add("=" + (big.get(i).year() > 0 ? big.get(i).year() : "") + "|" + big.get(i).name);
+            List<Work> studio = new ArrayList<Work>();
+            for (Work w : albums) if (w.series && !reissue(w.name)) studio.add(w);
+            if (studio.isEmpty()) for (Work w : albums) if (w.links >= 10 && !reissue(w.name)) studio.add(w);
+            if (studio.isEmpty()) studio = albums;
+            shelf(a, studio, "ALBUMS");
         }
-        return a;
+        if (writer) {
+            List<Work> real = new ArrayList<Work>();
+            for (Work w : books) if (w.links >= 2) real.add(w);
+            shelf(a, real.isEmpty() ? books : real, "BOOKS");
+        }
+    }
+
+    /** where the first of these words is in s, or -1 */
+    private static int first(String s, String... words) {
+        int best = -1;
+        for (String w : words) {
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\b" + w + "\\b").matcher(s);
+            if (m.find() && (best < 0 || m.start() < best)) best = m.start();
+        }
+        return best;
+    }
+
+    /** KNOWN FOR · LATEST · NEXT, then the list (newest first; just the best-known 12 when there are lots). */
+    private static void shelf(Ask.Answer a, List<Work> all, String heading) {
+        boolean under = false;
+        for (String l : a.lines) if (l.startsWith("=LATEST|") || l.startsWith("#")) under = true;
+        if (under) a.lines.add("#" + heading);
+        String today = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
+        List<Work> out = new ArrayList<Work>(), soon = new ArrayList<Work>();
+        for (Work w : all) (w.start.length() >= 10 && w.start.substring(0, 10).compareTo(today) > 0 ? soon : out).add(w);
+        List<Work> known = new ArrayList<Work>(out);
+        Collections.sort(known, new Comparator<Work>() { public int compare(Work x, Work y) { return y.links - x.links; } });
+        if (known.size() > 3) {
+            StringBuilder k = new StringBuilder();
+            for (int i = 0; i < 3; i++) k.append(i > 0 ? " · " : "").append(title(known.get(i)));
+            a.lines.add("=KNOWN FOR|" + k);
+        }
+        List<Work> dated = new ArrayList<Work>();
+        for (Work w : out) if (w.year() > 0) dated.add(w);
+        sortNewest(dated);
+        if (!dated.isEmpty()) a.lines.add("=LATEST|" + title(dated.get(0)) + " · " + dated.get(0).year());
+        if (!soon.isEmpty()) {
+            sortNewest(soon);
+            Work n = soon.get(soon.size() - 1);
+            a.lines.add("=NEXT|" + title(n) + " · " + monthYear(n.start));
+        }
+        List<Work> list = out.size() > 12 ? new ArrayList<Work>(known.subList(0, 12)) : out;
+        sortNewest(list);
+        if (!under) a.lines.add("#" + heading);
+        if (out.size() > 12) a.lines.add("~best known 12 of " + out.size());
+        for (Work w : list)
+            a.lines.add("=" + (w.year() > 0 ? String.valueOf(w.year()) : "—") + "|" + title(w) + (w.kind.equals("book") && w.series ? " (series)" : ""));
+    }
+
+    /** "Red (Taylor's Version)", "… (Deluxe Edition)", "… (Live …)": the same album again. */
+    private static boolean reissue(String n) {
+        return n.matches("(?i).*(\\(.*(version|edition|deluxe|remaster|live|sessions).*\\)|anniversary|remaster|deluxe|: .*edition).*");
     }
 
     private static void castRows(Ask.Answer a, List<Work> cast, boolean list) {
+        boolean under = false;
+        for (String l : a.lines) if (l.startsWith("#")) under = true;   // after albums or books: a heading first
+        if (under) a.lines.add("#FILMS + TV");
         String today = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
         List<Work> out = new ArrayList<Work>(), soon = new ArrayList<Work>();
         for (Work w : cast) (w.start.isEmpty() || w.start.substring(0, 10).compareTo(today) > 0 ? soon : out).add(w);
         List<Work> known = new ArrayList<Work>(out);
         Collections.sort(known, new Comparator<Work>() { public int compare(Work x, Work y) { return y.links - x.links; } });
         StringBuilder k = new StringBuilder();
-        for (int i = 0; i < known.size() && i < 3; i++) k.append(i > 0 ? " · " : "").append(known.get(i).name);
+        for (int i = 0; i < known.size() && i < 3; i++) k.append(i > 0 ? " · " : "").append(title(known.get(i)));
         if (k.length() > 0) a.lines.add("=KNOWN FOR|" + k);
         Work big = null;
         for (Work w : out) if (w.box > 0 && (big == null || w.box > big.box)) big = w;
@@ -263,7 +356,7 @@ final class Lookup {
             a.lines.add("=NEXT|" + title(n) + (n.start.isEmpty() ? " · tba" : " · " + monthYear(n.start)));
         }
         if (!list) return;
-        a.lines.add("#FILMS + TV");
+        if (!under) a.lines.add("#FILMS + TV");
         int n = 0;
         for (Work w : out) {
             if (w.links < 3) continue;
@@ -326,6 +419,48 @@ final class Lookup {
             for (int i = 0; i < stars.size() && i < 6; i++) a.lines.add(">" + link(stars.get(i).name, stars.get(i).name));
         }
         return a;
+    }
+
+    // ------------------------------------------------------------------ albums + books
+    private static Ask.Answer album(JSONObject f, String name) {
+        Ask.Answer a = new Ask.Answer("ALBUM", name);
+        if (!val(f, "desc").isEmpty()) a.lines.add("~" + val(f, "desc"));
+        people(a, val(f, "artists"), "ARTIST", "ARTISTS");
+        if (!val(f, "released").isEmpty()) a.lines.add("=RELEASED|" + day(val(f, "released")));
+        double rt = num(val(f, "runtime"));
+        if (rt > 600) rt = Math.round(rt / 60);
+        if (rt > 0) a.lines.add("=LENGTH|" + (int) rt + " min");
+        genres(a, f);
+        if (!val(f, "label").isEmpty()) a.lines.add("=LABEL|" + val(f, "label"));
+        return a;
+    }
+
+    private static Ask.Answer book(JSONObject f, String name) {
+        boolean series = ("|" + val(f, "types").toLowerCase(Locale.US) + "|").contains("|novel series|");
+        Ask.Answer a = new Ask.Answer(series ? "BOOK SERIES" : "BOOK", name);
+        if (!val(f, "desc").isEmpty()) a.lines.add("~" + val(f, "desc"));
+        people(a, val(f, "authors"), "AUTHOR", "AUTHORS");
+        if (!val(f, "released").isEmpty()) a.lines.add("=PUBLISHED|" + day(val(f, "released")));
+        if (!val(f, "series").isEmpty()) a.lines.add("=SERIES|" + val(f, "series"));
+        if (num(val(f, "pages")) > 0) a.lines.add("=PAGES|" + (int) num(val(f, "pages")));
+        genres(a, f);
+        return a;
+    }
+
+    /** "=AUTHOR|{Stephen King}": each name a link. */
+    private static void people(Ask.Answer a, String names, String one, String many) {
+        if (names.isEmpty()) return;
+        StringBuilder l = new StringBuilder();
+        for (String n : names.split("\\|")) l.append(l.length() > 0 ? " · " : "").append(link(n, n));
+        a.lines.add("=" + (names.contains("|") ? many : one) + "|" + l);
+    }
+
+    private static void genres(Ask.Answer a, JSONObject f) {
+        if (val(f, "genres").isEmpty()) return;
+        StringBuilder g = new StringBuilder();
+        String[] gs = val(f, "genres").split("\\|");
+        for (int i = 0; i < gs.length && i < 2; i++) g.append(i > 0 ? " · " : "").append(gs[i]);
+        a.lines.add("=GENRE|" + g);
     }
 
     /** "4.24" from the film's Letterboxd page, or null. */
@@ -475,7 +610,8 @@ final class Lookup {
 
     /** A film or show as a link that searches "Title 2023 film" (so it finds the right one). */
     private static String title(Work w) {
-        return link(w.name, w.name + (w.year() > 0 ? " " + w.year() : "") + (w.series ? " tv series" : " film"));
+        String what = w.kind.equals("film") ? (w.series ? "tv series" : "film") : w.kind;
+        return link(w.name, w.name + (w.year() > 0 ? " " + w.year() : "") + " " + what);
     }
 
     // ------------------------------------------------------------------ helpers

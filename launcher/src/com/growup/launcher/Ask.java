@@ -109,10 +109,10 @@ final class Ask {
                     if (card != null) return card;
                 } catch (Exception ignored) {}
             }
-            java.util.regex.Matcher work = java.util.regex.Pattern.compile("^(.+?)\\s+(\\d{4})\\s+(film|tv series)$").matcher(q);
+            java.util.regex.Matcher work = java.util.regex.Pattern.compile("^(.+?)\\s+(\\d{4})\\s+(film|tv series|book|album)$").matcher(q);
             if (work.find()) {                                    // a title from a card's link: find exactly that one
                 try {
-                    String qid = Lookup.findWork(work.group(1), Integer.parseInt(work.group(2)), work.group(3).startsWith("tv"));
+                    String qid = Lookup.findWork(work.group(1), Integer.parseInt(work.group(2)), work.group(3));
                     if (qid != null) {
                         Lookup.Hit h = new Lookup.Hit();
                         h.title = work.group(1);
