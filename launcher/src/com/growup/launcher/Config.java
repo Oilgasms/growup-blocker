@@ -60,7 +60,7 @@ final class Config {
     /** TODAY page Focus (Do Not Disturb) lengths, in minutes. */
     static final int[] FOCUS = {25, 50, 90};
 
-    /** Bedtime nudge on the home screen: from BEDTIME until WAKE_HOUR. */
+    /** Night: the raccoon wears a nightcap (and nods off sooner) from BEDTIME until WAKE_HOUR. */
     static final int BEDTIME_HOUR = 22, BEDTIME_MIN = 30, WAKE_HOUR = 6;
 
     /**

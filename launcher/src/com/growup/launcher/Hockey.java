@@ -18,8 +18,11 @@ import java.util.TimeZone;
 
 /**
  * NHL scores for yesterday and today, from the NHL's public score feed (no key).
- * Saved per day as lines: away|awayScore|home|homeScore|status|state ; ...
+ * Saved per day as lines: away|awayScore|home|homeScore|status|state|gameId ; ...
  *   state: F = final, L = live, U = upcoming.
+ * For favourite teams' games (Config.NHL_FAVS) that have started, also who got points and
+ * both goalies' saves, saved as "det:<gameId>":
+ *   EDM=mcdavid 1g 2a,draisaitl 2g \n CGY=kadri 1g \n SV=skinner 28/30,markstrom 31/35
  */
 final class Hockey {
     private Hockey() {}
@@ -43,6 +46,7 @@ final class Hockey {
     }
 
     static void refresh(final Context c, final Runnable onDone) {
+        ctx = c.getApplicationContext();
         new Thread(new Runnable() {
             public void run() {
                 try {
@@ -62,8 +66,10 @@ final class Hockey {
         }).start();
     }
 
-    private static String fetch(String date) throws Exception {
-        HttpURLConnection con = (HttpURLConnection) new URL("https://api-web.nhle.com/v1/score/" + date).openConnection();
+    private static Context ctx;
+
+    private static JSONObject get(String url) throws Exception {
+        HttpURLConnection con = (HttpURLConnection) new URL(url).openConnection();
         con.setConnectTimeout(12000);
         con.setReadTimeout(12000);
         con.setInstanceFollowRedirects(true);
@@ -74,10 +80,95 @@ final class Hockey {
         byte[] buf = new byte[8192];
         int n;
         while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
-        JSONObject root = new JSONObject(bos.toString("UTF-8"));
+        return new JSONObject(bos.toString("UTF-8"));
+    }
+
+    /** "Connor" or {"default": "Connor"} -> "Connor". */
+    private static String text(JSONObject o, String key) {
+        if (o == null) return "";
+        Object v = o.opt(key);
+        if (v instanceof JSONObject) return ((JSONObject) v).optString("default", "");
+        return v == null ? "" : String.valueOf(v);
+    }
+
+    private static String last(JSONObject p) {
+        String l = text(p, "lastName");
+        if (l.isEmpty()) {
+            String n = text(p, "name");                       // "C. McDavid"
+            int dot = n.indexOf(". ");
+            l = dot >= 0 ? n.substring(dot + 2) : n;
+        }
+        return l.toLowerCase(Locale.US);
+    }
+
+    /** Points (from the scoring summary) and goalies' saves (from the box score). */
+    private static String details(long id) throws Exception {
+        java.util.LinkedHashMap<String, java.util.LinkedHashMap<String, int[]>> pts =
+                new java.util.LinkedHashMap<String, java.util.LinkedHashMap<String, int[]>>();
+        JSONObject landing = get("https://api-web.nhle.com/v1/gamecenter/" + id + "/landing");
+        if (landing != null) {
+            JSONObject sum = landing.optJSONObject("summary");
+            JSONArray periods = sum == null ? null : sum.optJSONArray("scoring");
+            for (int i = 0; periods != null && i < periods.length(); i++) {
+                JSONArray goals = periods.getJSONObject(i).optJSONArray("goals");
+                for (int k = 0; goals != null && k < goals.length(); k++) {
+                    JSONObject gl = goals.getJSONObject(k);
+                    String team = text(gl, "teamAbbrev");
+                    if (!pts.containsKey(team)) pts.put(team, new java.util.LinkedHashMap<String, int[]>());
+                    java.util.LinkedHashMap<String, int[]> tm = pts.get(team);
+                    String scorer = last(gl);
+                    if (!tm.containsKey(scorer)) tm.put(scorer, new int[2]);
+                    tm.get(scorer)[0]++;
+                    JSONArray as = gl.optJSONArray("assists");
+                    for (int a = 0; as != null && a < as.length(); a++) {
+                        String helper = last(as.getJSONObject(a));
+                        if (!tm.containsKey(helper)) tm.put(helper, new int[2]);
+                        tm.get(helper)[1]++;
+                    }
+                }
+            }
+        }
+        StringBuilder out = new StringBuilder();
+        for (java.util.Map.Entry<String, java.util.LinkedHashMap<String, int[]>> t : pts.entrySet()) {
+            if (out.length() > 0) out.append('\n');
+            out.append(t.getKey()).append('=');
+            boolean first = true;
+            for (java.util.Map.Entry<String, int[]> p : t.getValue().entrySet()) {
+                if (!first) out.append(',');
+                first = false;
+                int g = p.getValue()[0], a = p.getValue()[1];
+                out.append(p.getKey()).append(' ')
+                   .append(g > 0 ? g + "g" : "").append(g > 0 && a > 0 ? " " : "").append(a > 0 ? a + "a" : "");
+            }
+        }
+
+        JSONObject box = get("https://api-web.nhle.com/v1/gamecenter/" + id + "/boxscore");
+        JSONObject by = box == null ? null : box.optJSONObject("playerByGameStats");
+        StringBuilder sv = new StringBuilder();
+        for (String side : new String[]{"awayTeam", "homeTeam"}) {
+            JSONObject team = by == null ? null : by.optJSONObject(side);
+            JSONArray goalies = team == null ? null : team.optJSONArray("goalies");
+            for (int i = 0; goalies != null && i < goalies.length(); i++) {
+                JSONObject gk = goalies.getJSONObject(i);
+                String toi = gk.optString("toi", "");
+                if (toi.isEmpty() || toi.equals("00:00")) continue;   // the backup who didn't play
+                String ssa = gk.optString("saveShotsAgainst", "");
+                if (ssa.isEmpty() && gk.has("saves")) ssa = gk.optInt("saves") + "/" + gk.optInt("shotsAgainst");
+                if (sv.length() > 0) sv.append(',');
+                sv.append(last(gk)).append(' ').append(ssa);
+            }
+        }
+        if (sv.length() > 0) out.append(out.length() > 0 ? "\n" : "").append("SV=").append(sv);
+        return out.length() == 0 ? null : out.toString();
+    }
+
+    private static String fetch(String date) throws Exception {
+        JSONObject root = get("https://api-web.nhle.com/v1/score/" + date);
+        if (root == null) return null;
         JSONArray games = root.optJSONArray("games");
         StringBuilder out = new StringBuilder();
         if (games == null) return "";
+        SharedPreferences.Editor det = null;
         SimpleDateFormat utc = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US);
         utc.setTimeZone(TimeZone.getTimeZone("UTC"));
         SimpleDateFormat local = new SimpleDateFormat(Config.CLOCK_24H ? "HH:mm" : "h:mm a", Locale.US);
@@ -120,8 +211,28 @@ final class Hockey {
                .append(home.optString("abbrev", "?")).append('|')
                .append(st.equals("U") ? "" : String.valueOf(home.optInt("score", 0))).append('|')
                .append(status.trim()).append('|')
-               .append(st);
+               .append(st).append('|')
+               .append(g.optLong("id", 0));
+
+            // favourite team, started: points + saves
+            long id = g.optLong("id", 0);
+            boolean fav = false;
+            for (String t : Config.NHL_FAVS)
+                if (t.equalsIgnoreCase(away.optString("abbrev")) || t.equalsIgnoreCase(home.optString("abbrev"))) fav = true;
+            if (fav && id != 0 && !st.equals("U") && ctx != null) {
+                boolean have = prefs(ctx).contains("det:" + id);
+                if (st.equals("L") || !have || !prefs(ctx).getBoolean("detFinal:" + id, false)) {
+                    try {
+                        String d = details(id);
+                        if (d != null) {
+                            if (det == null) det = prefs(ctx).edit();
+                            det.putString("det:" + id, d).putBoolean("detFinal:" + id, st.equals("F"));
+                        }
+                    } catch (Exception ignored) {}
+                }
+            }
         }
+        if (det != null) det.apply();
         return out.toString();
     }
 }

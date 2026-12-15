@@ -11,7 +11,6 @@ final class Sections {
             {"#HOME", ""},
             {"glance", "Weather line under the clock"},
             {"phone", "Time on the phone today"},
-            {"bedtime", "Bedtime nudge (after 10:30 pm)"},
             {"media", "Now playing controls (Spotify / AntennaPod)"},
             {"torch", "Flashlight on long-press of the clock"},
             {"raccoon", "8-bit raccoon that follows the d-pad"},

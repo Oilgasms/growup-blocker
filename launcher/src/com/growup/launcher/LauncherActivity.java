@@ -19,6 +19,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.media.session.MediaController;
 import android.text.SpannableString;
+import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextUtils;
 import android.text.style.ForegroundColorSpan;
@@ -77,6 +78,8 @@ public class LauncherActivity extends Activity {
     private static final int FADE = 0xFF8A8A8A;
     private static final int LINE = 0xFFD2D2D2;
     private static final int RED = 0xFFB23A2B;
+    /** The one cool note: a deep ink-blue, used sparingly (Oilers, streak marks, current page, weather line). */
+    private static final int BLUE = 0xFF2C4F7C;
 
     private static final int WEATHER = 0, HOME = 1, INBOX = 2, APPS = 3;
 
@@ -88,9 +91,10 @@ public class LauncherActivity extends Activity {
     private TextView footer;
     private TextView clockView, dateView, alarmView, screenView, torchView;
     private LinearLayout screenBox, todoBox, usedBox;
-    private TextView glanceView, focusView, bedView;
+    private TextView glanceView, focusView;
     private View timerView, focusRowView, quickView;
-    private LinearLayout hockeyBox;
+    private LinearLayout hockeyBox, weekBox;
+    private TextView todayDate, tallyView;
     private Raccoon raccoon;
     private boolean torchOn;
     private String torchId;
@@ -258,14 +262,14 @@ public class LauncherActivity extends Activity {
         dpad(clockView, INK, "clock");
         col.addView(clockView);
 
-        glanceView = make(9.5f, FADE);
+        glanceView = make(9.5f, BLUE);
         glanceView.setLetterSpacing(0.2f);
         glanceView.setGravity(Gravity.CENTER);
         glanceView.setVisibility(View.GONE);
         glanceView.setOnClickListener(new View.OnClickListener() {
             public void onClick(View x) { showPage(WEATHER); }
         });
-        dpad(glanceView, FADE, "glance");
+        dpad(glanceView, BLUE, "glance");
         col.addView(glanceView);
 
         alarmView = make(9.5f, FADE);
@@ -309,15 +313,6 @@ public class LauncherActivity extends Activity {
         col.addView(mediaBox, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        bedView = make(9.5f, RED);
-        bedView.setLetterSpacing(0.2f);
-        bedView.setGravity(Gravity.CENTER);
-        bedView.setTypeface(Fonts.monoBold(this));
-        bedView.setPadding(0, (int) (10 * d), 0, 0);
-        bedView.setVisibility(View.GONE);
-        col.addView(bedView, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
         screenView = make(9.5f, FADE);
         screenView.setLetterSpacing(0.2f);
         screenView.setGravity(Gravity.CENTER);
@@ -343,14 +338,28 @@ public class LauncherActivity extends Activity {
         home.addView(hint("today ↓"));
         pad(home);
 
-        // Scroll down once: TODAY - just workout, bible reading, news brief.
+        // Scroll down once: TODAY - workout, bible reading, news brief, and how the week's gone.
         LinearLayout today = column();
         today.addView(hint("↑ home"));
+        today.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
         today.addView(masthead("Today"));
+        todayDate = make(9.5f, FADE);
+        todayDate.setGravity(Gravity.CENTER);
+        todayDate.setLetterSpacing(0.28f);
+        todayDate.setPadding(0, (int) (4 * d), 0, 0);
+        today.addView(todayDate);
         today.addView(redRule());
         shortcutBox = new LinearLayout(this);
         shortcutBox.setOrientation(LinearLayout.VERTICAL);
         today.addView(shortcutBox);
+        weekBox = new LinearLayout(this);
+        weekBox.setOrientation(LinearLayout.VERTICAL);
+        today.addView(weekBox);
+        tallyView = make(9.5f, FADE);
+        tallyView.setGravity(Gravity.CENTER);
+        tallyView.setLetterSpacing(0.25f);
+        tallyView.setPadding(0, (int) (14 * d), 0, 0);
+        today.addView(tallyView);
         today.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
         today.addView(hint("desk ↓"));
         pad(today);
@@ -445,9 +454,6 @@ public class LauncherActivity extends Activity {
         long fu = Focus.until(this);
         focusView.setText(fu == 0 ? "" : "FOCUS · " + Math.max(1, (fu - now.getTime() + 59999) / 60000) + " MIN LEFT · TAP TO END");
         focusView.setVisibility(fu == 0 ? View.GONE : View.VISIBLE);
-        boolean bed = Sections.on(this, "bedtime") && pastBedtime();
-        bedView.setText(bed ? "PAST BEDTIME · PUT IT DOWN" : "");
-        bedView.setVisibility(bed ? View.VISIBLE : View.GONE);
         String alarm = nextAlarm();
         alarmView.setText(alarm);
         alarmView.setVisibility(alarm.isEmpty() ? View.GONE : View.VISIBLE);
@@ -470,6 +476,7 @@ public class LauncherActivity extends Activity {
             if (i > 0) shortcutBox.addView(divider());
             shortcutBox.addView(todayRow(Config.SHORTCUTS[i]));
         }
+        refreshWeek();
         renderHockey();
         refreshTodos();
         timerView.setVisibility(Sections.on(this, "timers") ? View.VISIBLE : View.GONE);
@@ -829,6 +836,71 @@ public class LauncherActivity extends Activity {
         if (n > 0) usedBox.addView(sectionLabel("ALL"));
     }
 
+    // ---------------------------------------------------------------- TODAY: the week
+    /**
+     * Under the three TODAY rows: a printed date, "THIS WEEK" with a mark per day
+     * (■ done, □ missed, · still to come; today underlined in bold) and a tally.
+     */
+    private void refreshWeek() {
+        if (weekBox == null) return;
+        java.util.Calendar cal = java.util.Calendar.getInstance();
+        todayDate.setText(new SimpleDateFormat("EEEE · d MMMM", Locale.US).format(cal.getTime()).toUpperCase(Locale.US)
+                + " · DAY " + cal.get(java.util.Calendar.DAY_OF_YEAR));
+
+        // Monday of this week
+        java.util.Calendar mon = (java.util.Calendar) cal.clone();
+        int dow = (mon.get(java.util.Calendar.DAY_OF_WEEK) + 5) % 7;          // Mon = 0 ... Sun = 6
+        mon.add(java.util.Calendar.DAY_OF_YEAR, -dow);
+        SimpleDateFormat ymd = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+        String[] dates = new String[7];
+        for (int i = 0; i < 7; i++) {
+            java.util.Calendar x = (java.util.Calendar) mon.clone();
+            x.add(java.util.Calendar.DAY_OF_YEAR, i);
+            dates[i] = ymd.format(x.getTime());
+        }
+
+        weekBox.removeAllViews();
+        weekBox.addView(sectionLabel("THIS WEEK"));
+        weekBox.addView(weekLine("", "M T W T F S S", dow, null, dates));
+        int doneToday = 0;
+        for (Config.Shortcut sc : Config.SHORTCUTS) {
+            weekBox.addView(weekLine(sc.label.toLowerCase(Locale.US), null, dow, sc.target, dates));
+            if (Streaks.doneToday(this, sc.target)) doneToday++;
+        }
+        int all = Config.SHORTCUTS.length;
+        tallyView.setText(doneToday == all ? "ALL " + all + " DONE TODAY  ✓" : doneToday + " OF " + all + " DONE TODAY");
+        tallyView.setTextColor(doneToday == all ? BLUE : FADE);
+        tallyView.setTypeface(doneToday == all ? Fonts.monoBold(this) : Fonts.mono(this));
+    }
+
+    /** "workout ........ ■ ■ □ ■ · · ·" (or the M T W header when target is null). */
+    private View weekLine(String label, String header, int today, String target, String[] dates) {
+        TextView l = make(11.5f, FADE);
+        l.setText(label);
+        TextView r = make(11.5f, INK);
+        r.setGravity(Gravity.END);
+        if (header != null) {
+            SpannableString sp = new SpannableString(header);
+            sp.setSpan(new ForegroundColorSpan(FADE), 0, sp.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            sp.setSpan(new ForegroundColorSpan(INK), today * 2, today * 2 + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            sp.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), today * 2, today * 2 + 1,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            r.setText(sp);
+            return leaderRow(l, r, 2);
+        }
+        SpannableStringBuilder sb = new SpannableStringBuilder();
+        for (int i = 0; i < 7; i++) {
+            if (i > 0) sb.append(' ');
+            int start = sb.length();
+            boolean done = i <= today && Streaks.doneOn(this, target, dates[i]);
+            sb.append(i > today ? "·" : done ? "■" : "□");
+            sb.setSpan(new ForegroundColorSpan(done ? BLUE : i > today ? LINE : FADE), start, sb.length(),
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        r.setText(sb);
+        return leaderRow(l, r, 3);
+    }
+
     // ---------------------------------------------------------------- NHL
     /** DESK page: NHL scores, today then yesterday. Favourite teams (Config.NHL_FAVS) in bold. */
     private void renderHockey() {
@@ -862,9 +934,44 @@ public class LauncherActivity extends Activity {
                 String[] f = g.split("\\|", -1);
                 if (f.length < 6) continue;
                 hockeyBox.addView(gameRow(f));
+                if (f.length >= 7 && (isFav(f[0]) || isFav(f[2]))) {
+                    String det = p.getString("det:" + f[6], "");
+                    if (!det.isEmpty()) hockeyBox.addView(gameDetails(det, f[0]));
+                }
             }
         }
         restoreFocus(focusTag);
+    }
+
+    /**
+     * Under an Oilers game: who got points for each team (favourite first) and both goalies' saves.
+     *   EDM   mcdavid 1g 2a · draisaitl 2g
+     *   CGY   kadri 1g
+     *   SV    skinner 28/30 · markstrom 31/35
+     */
+    private View gameDetails(String det, String awayTeam) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding((int) (10 * d), 0, 0, (int) (6 * d));
+        List<String> lines = new ArrayList<String>(java.util.Arrays.asList(det.split("\n")));
+        Collections.sort(lines, new Comparator<String>() {             // favourite team, other team, saves
+            public int compare(String a, String b) { return rank(a) - rank(b); }
+            int rank(String l) { return l.startsWith("SV=") ? 2 : isFav(l.split("=", 2)[0]) ? 0 : 1; }
+        });
+        for (String line : lines) {
+            String[] kv = line.split("=", 2);
+            if (kv.length < 2 || kv[1].isEmpty()) continue;
+            String head = kv[0].equals("SV") ? "SV " : kv[0];
+            String body = kv[1].replace(",", " · ");
+            SpannableString sp = new SpannableString(head + "  " + body);
+            sp.setSpan(new ForegroundColorSpan(isFav(kv[0]) ? BLUE : INK), 0, head.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            sp.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, head.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            TextView t = make(10.5f, FADE);
+            t.setText(sp);
+            t.setPadding(0, (int) (1 * d), 0, (int) (1 * d));
+            box.addView(t);
+        }
+        return box;
     }
 
     /** "EDM  4  @  VAN  2 ........ final/ot" */
@@ -874,7 +981,7 @@ public class LauncherActivity extends Activity {
         String left = upcoming
                 ? String.format(Locale.US, "%-3s     @  %-3s", f[0], f[2])
                 : String.format(Locale.US, "%-3s %2s  @  %-3s %2s", f[0], f[1], f[2], f[3]);
-        TextView l = make(11.5f, INK);
+        TextView l = make(11.5f, fav ? BLUE : INK);
         if (fav) l.setTypeface(Fonts.monoBold(this));
         l.setText(left);
         TextView r = make(11.5f, live ? RED : upcoming ? INK : FADE);
@@ -983,13 +1090,6 @@ public class LauncherActivity extends Activity {
         }
         glanceView.setText(g.toUpperCase(Locale.US));
         glanceView.setVisibility(View.VISIBLE);
-    }
-
-    private boolean pastBedtime() {
-        java.util.Calendar c = java.util.Calendar.getInstance();
-        int m = c.get(java.util.Calendar.HOUR_OF_DAY) * 60 + c.get(java.util.Calendar.MINUTE);
-        int bed = Config.BEDTIME_HOUR * 60 + Config.BEDTIME_MIN, wake = Config.WAKE_HOUR * 60;
-        return bed > wake ? (m >= bed || m < wake) : (m >= bed && m < wake);
     }
 
     /** "FOCUS · MIN  25 · 50 · 90": Do Not Disturb for that long, then back on by itself. */
@@ -1171,6 +1271,7 @@ public class LauncherActivity extends Activity {
         int streak = Streaks.count(this, s.target);
         if (!Sections.on(this, "streaks")) { done = false; streak = 0; }
         String tail = done ? "✓" : "→";
+        if (done) arrow.setTextColor(BLUE);
         if (streak > 1 || (done && streak > 0)) {
             String n = streak + "d  ";
             SpannableString sp = new SpannableString(n + tail);
@@ -1430,8 +1531,15 @@ public class LauncherActivity extends Activity {
 
     private void refreshFooter() {
         int i = flipper.getDisplayedChild();
-        footer.setText(mark("WEATHER", i == WEATHER) + "  ·  " + mark("HOME", i == HOME)
-                + "  ·  " + mark("INBOX", i == INBOX) + "  ·  " + mark("APPS", i == APPS));
+        String txt = mark("WEATHER", i == WEATHER) + "  ·  " + mark("HOME", i == HOME)
+                + "  ·  " + mark("INBOX", i == INBOX) + "  ·  " + mark("APPS", i == APPS);
+        SpannableString sp = new SpannableString(txt);
+        int a = txt.indexOf('['), b = txt.indexOf(']');
+        if (a >= 0 && b > a) {
+            sp.setSpan(new ForegroundColorSpan(BLUE), a, b + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            sp.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), a, b + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        footer.setText(sp);
     }
 
     private String mark(String s, boolean on) { return on ? "[" + s + "]" : s; }
