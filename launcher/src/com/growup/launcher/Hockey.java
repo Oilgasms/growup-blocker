@@ -17,10 +17,10 @@ import java.util.Locale;
 import java.util.TimeZone;
 
 /**
- * NHL scores for yesterday and today, from the NHL's public score feed (no key).
- * Saved per day as lines: away|awayScore|home|homeScore|status|state|gameId ; ...
- *   state: F = final, L = live, U = upcoming.
- * For favourite teams' games (Config.NHL_FAVS) that have started, also who got points and
+ * Your team's NHL games (previous, today, next), standings and points leaders, from the NHL's
+ * public feeds (no key).
+ * Saved as "oil": see oilers().  state: F = final, L = live, U = upcoming.
+ * For the previous game and today's (once started), also who got points and
  * both goalies' saves, saved as "det:<gameId>":
  *   EDM=mcdavid 1g 2a,draisaitl 2g \n CGY=kadri 1g \n SV=skinner 28/30,markstrom 31/35
  */
@@ -35,7 +35,7 @@ final class Hockey {
     static boolean isStale(Context c) {
         SharedPreferences p = prefs(c);
         long age = System.currentTimeMillis() - p.getLong("at", 0);
-        boolean live = p.getString(day(0), "").contains("|L");
+        boolean live = p.getString("oil", "").contains("|L|");
         return age > (live ? 3 : 20) * 60 * 1000L;
     }
 
@@ -50,12 +50,9 @@ final class Hockey {
         new Thread(new Runnable() {
             public void run() {
                 try {
+                    String oil = oilers();
                     SharedPreferences.Editor e = prefs(c).edit();
-                    for (int off = -1; off <= 0; off++) {
-                        String d = day(off);
-                        String games = fetch(d);
-                        if (games != null) e.putString(d, games);
-                    }
+                    if (oil != null) e.putString("oil", oil);
                     e.putLong("at", System.currentTimeMillis()).apply();
                     // standings + leaders change slowly: every 2 hours
                     if (System.currentTimeMillis() - prefs(c).getLong("at3", 0) > 2 * 3600 * 1000L) {
@@ -238,77 +235,98 @@ final class Hockey {
         return out.toString();
     }
 
-    private static String fetch(String date) throws Exception {
-        JSONObject root = get("https://api-web.nhle.com/v1/score/" + date);
-        if (root == null) return null;
-        JSONArray games = root.optJSONArray("games");
+    /**
+     * Your team's games only (Config.NHL_FAVS[0]): the previous one, today's, and the next one.
+     * Lines (\n): PREV|TODAY|NEXT # away|awayScore|home|homeScore|status|state|gameId|date
+     */
+    private static String oilers() throws Exception {
+        String team = Config.NHL_FAVS.length > 0 ? Config.NHL_FAVS[0] : "EDM";
+        JSONObject sched = get("https://api-web.nhle.com/v1/club-schedule-season/" + team + "/now");
+        JSONArray games = sched == null ? null : sched.optJSONArray("games");
+        if (games == null) return null;
+        String today = day(0);
+        JSONObject prev = null, now = null, next = null;
+        for (int i = 0; i < games.length(); i++) {
+            JSONObject g = games.getJSONObject(i);
+            String d = g.optString("gameDate", "");
+            String state = g.optString("gameState", "FUT");
+            boolean over = state.equals("FINAL") || state.equals("OFF");
+            if (d.compareTo(today) < 0) { if (over) prev = g; }
+            else if (d.equals(today)) now = g;
+            else if (next == null) next = g;
+        }
+        // today's game: the live score feed has the clock
+        if (now != null) {
+            try {
+                JSONObject sc = get("https://api-web.nhle.com/v1/score/" + today);
+                JSONArray gs = sc == null ? null : sc.optJSONArray("games");
+                for (int i = 0; gs != null && i < gs.length(); i++)
+                    if (gs.getJSONObject(i).optLong("id") == now.optLong("id")) now = gs.getJSONObject(i);
+            } catch (Exception ignored) {}
+        }
         StringBuilder out = new StringBuilder();
-        if (games == null) return "";
+        if (prev != null) out.append("PREV#").append(encode(prev)).append('\n');
+        if (now != null) out.append("TODAY#").append(encode(now)).append('\n');
+        if (next != null) out.append("NEXT#").append(encode(next)).append('\n');
+
+        // points + saves for the previous game (once) and today's (while it's on)
         SharedPreferences.Editor det = null;
+        for (JSONObject g : new JSONObject[]{prev, now}) {
+            if (g == null || ctx == null) continue;
+            long id = g.optLong("id", 0);
+            String st = g.optString("gameState", "FUT");
+            boolean started = !(st.equals("FUT") || st.equals("PRE") || st.equals("PPD"));
+            boolean fin = st.equals("FINAL") || st.equals("OFF");
+            if (id == 0 || !started) continue;
+            if (prefs(ctx).getBoolean("detFinal:" + id, false)) continue;
+            try {
+                String dd = details(id);
+                if (dd != null) {
+                    if (det == null) det = prefs(ctx).edit();
+                    det.putString("det:" + id, dd).putBoolean("detFinal:" + id, fin);
+                }
+            } catch (Exception ignored) {}
+        }
+        if (det != null) det.apply();
+        return out.toString().trim();
+    }
+
+    /** One game as away|awayScore|home|homeScore|status|state|gameId|date (state F / L / U). */
+    private static String encode(JSONObject g) {
         SimpleDateFormat utc = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US);
         utc.setTimeZone(TimeZone.getTimeZone("UTC"));
         SimpleDateFormat local = new SimpleDateFormat(Config.CLOCK_24H ? "HH:mm" : "h:mm a", Locale.US);
-        for (int i = 0; i < games.length(); i++) {
-            JSONObject g = games.getJSONObject(i);
-            if (!date.equals(g.optString("gameDate", date))) continue;
-            JSONObject away = g.optJSONObject("awayTeam"), home = g.optJSONObject("homeTeam");
-            if (away == null || home == null) continue;
-            String state = g.optString("gameState", "FUT");
-            String st, status;
-            if (state.equals("FINAL") || state.equals("OFF")) {
-                st = "F";
-                JSONObject outcome = g.optJSONObject("gameOutcome");
-                String last = outcome == null ? "REG" : outcome.optString("lastPeriodType", "REG");
-                status = last.equals("OT") ? "final/ot" : last.equals("SO") ? "final/so" : "final";
-            } else if (state.equals("LIVE") || state.equals("CRIT")) {
-                st = "L";
-                JSONObject pd = g.optJSONObject("periodDescriptor");
-                int per = pd == null ? g.optInt("period", 0) : pd.optInt("number", 0);
-                String type = pd == null ? "REG" : pd.optString("periodType", "REG");
-                String perName = type.equals("OT") ? "ot" : type.equals("SO") ? "so"
-                        : per == 1 ? "1st" : per == 2 ? "2nd" : per == 3 ? "3rd" : per + "th";
-                JSONObject clock = g.optJSONObject("clock");
-                if (clock != null && clock.optBoolean("inIntermission", false)) status = perName + " int";
-                else status = perName + (clock == null ? "" : " " + clock.optString("timeRemaining", ""));
-            } else {
-                st = "U";
-                String start = g.optString("startTimeUTC", "");
-                try {
-                    Date t = utc.parse(start.replace("Z", ""));
-                    status = local.format(t).toLowerCase(Locale.US);
-                } catch (Exception ex) {
-                    status = state.toLowerCase(Locale.US);
-                }
-                if (state.equals("PPD")) status = "postponed";
+        JSONObject away = g.optJSONObject("awayTeam"), home = g.optJSONObject("homeTeam");
+        String state = g.optString("gameState", "FUT");
+        String st, status;
+        if (state.equals("FINAL") || state.equals("OFF")) {
+            st = "F";
+            JSONObject outcome = g.optJSONObject("gameOutcome");
+            String last = outcome == null ? "REG" : outcome.optString("lastPeriodType", "REG");
+            status = last.equals("OT") ? "final/ot" : last.equals("SO") ? "final/so" : "final";
+        } else if (state.equals("LIVE") || state.equals("CRIT")) {
+            st = "L";
+            JSONObject pd = g.optJSONObject("periodDescriptor");
+            int per = pd == null ? g.optInt("period", 0) : pd.optInt("number", 0);
+            String type = pd == null ? "REG" : pd.optString("periodType", "REG");
+            String perName = type.equals("OT") ? "ot" : type.equals("SO") ? "so"
+                    : per == 1 ? "1st" : per == 2 ? "2nd" : per == 3 ? "3rd" : per + "th";
+            JSONObject clock = g.optJSONObject("clock");
+            if (clock != null && clock.optBoolean("inIntermission", false)) status = perName + " int";
+            else status = perName + (clock == null ? "" : " " + clock.optString("timeRemaining", ""));
+        } else {
+            st = "U";
+            try {
+                Date t = utc.parse(g.optString("startTimeUTC", "").replace("Z", ""));
+                status = local.format(t).toLowerCase(Locale.US);
+            } catch (Exception ex) {
+                status = state.toLowerCase(Locale.US);
             }
-            if (out.length() > 0) out.append(';');
-            out.append(away.optString("abbrev", "?")).append('|')
-               .append(st.equals("U") ? "" : String.valueOf(away.optInt("score", 0))).append('|')
-               .append(home.optString("abbrev", "?")).append('|')
-               .append(st.equals("U") ? "" : String.valueOf(home.optInt("score", 0))).append('|')
-               .append(status.trim()).append('|')
-               .append(st).append('|')
-               .append(g.optLong("id", 0));
-
-            // favourite team, started: points + saves
-            long id = g.optLong("id", 0);
-            boolean fav = false;
-            for (String t : Config.NHL_FAVS)
-                if (t.equalsIgnoreCase(away.optString("abbrev")) || t.equalsIgnoreCase(home.optString("abbrev"))) fav = true;
-            if (fav && id != 0 && !st.equals("U") && ctx != null) {
-                boolean have = prefs(ctx).contains("det:" + id);
-                if (st.equals("L") || !have || !prefs(ctx).getBoolean("detFinal:" + id, false)) {
-                    try {
-                        String d = details(id);
-                        if (d != null) {
-                            if (det == null) det = prefs(ctx).edit();
-                            det.putString("det:" + id, d).putBoolean("detFinal:" + id, st.equals("F"));
-                        }
-                    } catch (Exception ignored) {}
-                }
-            }
+            if (state.equals("PPD")) status = "postponed";
         }
-        if (det != null) det.apply();
-        return out.toString();
+        String a = away == null ? "?" : away.optString("abbrev", "?"), h = home == null ? "?" : home.optString("abbrev", "?");
+        return a + "|" + (st.equals("U") || away == null ? "" : String.valueOf(away.optInt("score", 0))) + "|"
+                + h + "|" + (st.equals("U") || home == null ? "" : String.valueOf(home.optInt("score", 0))) + "|"
+                + status.trim() + "|" + st + "|" + g.optLong("id", 0) + "|" + g.optString("gameDate", "");
     }
 }

@@ -51,6 +51,9 @@ final class Config {
     /** Emails left out of the inbox: sender or subject containing any of these (editable in setup). */
     static final String EMAIL_SKIP = "cheyne, morning paper, daily paper, workout, newsletters";
 
+    /** The news brief's blurb on TODAY: the top 3 headlines of this feed (the Morning Paper's front page). */
+    static final String NEWS_FEED = "https://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml";
+
     /** NHL teams shown in bold on the DESK page (3-letter codes, e.g. VAN, EDM, SEA). */
     static final String[] NHL_FAVS = {"EDM"};
 

@@ -94,7 +94,6 @@ public class LauncherActivity extends Activity {
     private TextView glanceView, focusView;
     private View timerView, focusRowView, quickView;
     private LinearLayout hockeyBox;
-    private TextView todayDate, tallyView;
     private Raccoon raccoon;
     private boolean torchOn;
     private String torchId;
@@ -179,6 +178,11 @@ public class LauncherActivity extends Activity {
                 && Hockey.isStale(this)) {
             Hockey.refresh(this, new Runnable() {
                 public void run() { handler.post(new Runnable() { public void run() { renderHockey(); } }); }
+            });
+        }
+        if (Sections.on(this, "blurbs") && Brief.isStale(this)) {
+            Brief.refresh(this, new Runnable() {
+                public void run() { handler.post(new Runnable() { public void run() { refreshHome(); } }); }
             });
         }
         if (Weather.isStale(this)) {
@@ -352,20 +356,6 @@ public class LauncherActivity extends Activity {
         LinearLayout inner = new LinearLayout(this);
         inner.setOrientation(LinearLayout.VERTICAL);
         inner.setBackground(border(0.8f));
-        TextView due = make(17, INK);
-        due.setTypeface(Fonts.display(this));
-        due.setLetterSpacing(0.12f);
-        due.setGravity(Gravity.CENTER);
-        due.setText("DATE DUE");
-        due.setPadding(0, (int) (10 * d), 0, 0);
-        inner.addView(due);
-        todayDate = make(9.5f, FADE);
-        todayDate.setGravity(Gravity.CENTER);
-        todayDate.setLetterSpacing(0.25f);
-        todayDate.setPadding(0, (int) (4 * d), 0, (int) (8 * d));
-        inner.addView(todayDate);
-        inner.addView(new DoubleRule(this, d), new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, (int) (5 * d)));
         shortcutBox = new CardColumns(this, (int) (6 * d) + cardNumW(), (int) (6 * d) + cardStampW(), LINE);
         shortcutBox.setOrientation(LinearLayout.VERTICAL);
         inner.addView(shortcutBox);
@@ -376,11 +366,7 @@ public class LauncherActivity extends Activity {
         card.addView(inner);
         today.addView(card);
 
-        tallyView = make(9.5f, FADE);
-        tallyView.setGravity(Gravity.CENTER);
-        tallyView.setLetterSpacing(0.22f);
-        tallyView.setPadding(0, (int) (12 * d), 0, 0);
-        today.addView(tallyView);
+
         today.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
         today.addView(hint("desk ↓"));
         pad(today);
@@ -493,12 +479,10 @@ public class LauncherActivity extends Activity {
         else mediaBox.removeAllViews();
 
         shortcutBox.removeAllViews();
-        shortcutBox.addView(cardHeader());
         for (int i = 0; i < Config.SHORTCUTS.length; i++) {
-            shortcutBox.addView(hairline());
+            if (i > 0) shortcutBox.addView(hairline());
             shortcutBox.addView(todayRow(Config.SHORTCUTS[i], i + 1));
         }
-        refreshWeek();
         renderHockey();
         refreshTodos();
         timerView.setVisibility(Sections.on(this, "timers") ? View.VISIBLE : View.GONE);
@@ -859,68 +843,134 @@ public class LauncherActivity extends Activity {
     }
 
     // ---------------------------------------------------------------- TODAY: the week
-    /**
-     * Under the three TODAY rows: a printed date, "THIS WEEK" with a mark per day
-     * (■ done, □ missed, · still to come; today underlined in bold) and a tally.
-     */
-    private void refreshWeek() {
-        if (todayDate == null) return;
-        java.util.Calendar cal = java.util.Calendar.getInstance();
-        todayDate.setText(new SimpleDateFormat("EEEE · d MMMM", Locale.US).format(cal.getTime()).toUpperCase(Locale.US)
-                + " · DAY " + cal.get(java.util.Calendar.DAY_OF_YEAR));
-
-        int doneToday = 0;
-        for (Config.Shortcut sc : Config.SHORTCUTS) if (Streaks.doneToday(this, sc.target)) doneToday++;
-        int all = Config.SHORTCUTS.length;
-        tallyView.setText(doneToday == all ? "ALL STAMPED · SEE YOU TOMORROW"
-                : "RETURN BY MIDNIGHT · " + doneToday + " OF " + all + " STAMPED");
-        tallyView.setTextColor(doneToday == all ? BLUE : FADE);
-        tallyView.setTypeface(doneToday == all ? Fonts.monoBold(this) : Fonts.mono(this));
-    }
-
     // ---------------------------------------------------------------- NHL
     /** DESK page: NHL scores, today then yesterday. Favourite teams (Config.NHL_FAVS) in bold. */
     private void renderHockey() {
         if (hockeyBox == null) return;
         Object focusTag = focusedTag();
         hockeyBox.removeAllViews();
-        SharedPreferences p = Hockey.prefs(this);
-        String[][] days = Sections.on(this, "nhl")
-                ? new String[][]{{"NHL · TODAY", Hockey.day(0)}, {"NHL · YESTERDAY", Hockey.day(-1)}}
-                : new String[0][];
-        for (String[] dday : days) {
-            View label = sectionLabel(dday[0]);
-            label.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View x) {
-                    Toast.makeText(LauncherActivity.this, "Updating scores…", Toast.LENGTH_SHORT).show();
-                    Hockey.refresh(LauncherActivity.this, new Runnable() {
-                        public void run() { handler.post(new Runnable() { public void run() { renderHockey(); } }); }
-                    });
-                }
-            });
-            hockeyBox.addView(dpad(label, INK, "nhl:" + dday[0]));
-            String games = p.getString(dday[1], null);
-            if (games == null) {
-                hockeyBox.addView(row(p.getLong("at", 0) == 0 ? "scores appear once you're online" : "-", ""));
-                continue;
+        boolean any = Sections.on(this, "nhl") || Sections.on(this, "standings") || Sections.on(this, "leaders");
+        if (!any) return;
+        final SharedPreferences p = Hockey.prefs(this);
+        String[] prev = null, now = null, next = null;
+        for (String line : p.getString("oil", "").split("\n")) {
+            int h = line.indexOf('#');
+            if (h < 0) continue;
+            String[] f = line.substring(h + 1).split("\\|", -1);
+            if (f.length < 8) continue;
+            String which = line.substring(0, h);
+            if (which.equals("PREV")) prev = f; else if (which.equals("TODAY")) now = f; else if (which.equals("NEXT")) next = f;
+        }
+        final boolean open = p.getBoolean("open", false);
+
+        // The fold: "HOCKEY ▸ ——— W 3–2 @ CGY · next sat"  (tap to open / close, long-press to update)
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setPadding(0, (int) (12 * d), 0, (int) (8 * d));
+        TextView t = make(9, FADE);
+        t.setLetterSpacing(0.3f);
+        t.setText(open ? "HOCKEY ▾" : "HOCKEY ▸");
+        head.addView(t);
+        View bar = new View(this);
+        bar.setBackgroundColor(RED);
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(0, (int) (2.3f * d), 1f);
+        bp.setMargins((int) (12 * d), (int) (2 * d), (int) (10 * d), 0);
+        head.addView(bar, bp);
+        TextView sum = make(10.5f, BLUE);
+        sum.setText(hockeySummary(prev, now, next));
+        head.addView(sum);
+        head.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View x) {
+                p.edit().putBoolean("open", !open).apply();
+                renderHockey();
             }
-            if (games.isEmpty()) {
-                hockeyBox.addView(row("no games", ""));
-                continue;
+        });
+        head.setOnLongClickListener(new View.OnLongClickListener() {
+            public boolean onLongClick(View x) {
+                Toast.makeText(LauncherActivity.this, "Updating hockey…", Toast.LENGTH_SHORT).show();
+                Hockey.refresh(LauncherActivity.this, new Runnable() {
+                    public void run() { handler.post(new Runnable() { public void run() { renderHockey(); } }); }
+                });
+                return true;
             }
-            for (String g : games.split(";")) {
-                String[] f = g.split("\\|", -1);
-                if (f.length < 6) continue;
-                hockeyBox.addView(gameRow(f));
-                if (f.length >= 7 && (isFav(f[0]) || isFav(f[2]))) {
-                    String det = p.getString("det:" + f[6], "");
-                    if (!det.isEmpty()) hockeyBox.addView(gameDetails(det, f[0]));
-                }
+        });
+        hockeyBox.addView(dpad(head, INK, "nhl:fold"));
+        if (!open) { restoreFocus(focusTag); return; }
+
+        if (Sections.on(this, "nhl")) {
+            if (prev == null && now == null && next == null) {
+                hockeyBox.addView(row(p.getLong("at", 0) == 0 ? "games appear once you're online" : "no games scheduled", ""));
+            }
+            String[][] games = {prev, now, next};
+            String[] labels = {"last", "today", "next"};
+            for (int k = 0; k < 3; k++) {
+                String[] f = games[k];
+                if (f == null) continue;
+                hockeyBox.addView(oilRow(labels[k], f));
+                String det = p.getString("det:" + f[6], "");
+                if (k < 2 && !det.isEmpty()) hockeyBox.addView(gameDetails(det, f[0]));
             }
         }
         renderStandings(p);
         renderLeaders(p);
         restoreFocus(focusTag);
+    }
+
+    /** One line for the folded header: today's game if there is one, else the last result and when's next. */
+    private String hockeySummary(String[] prev, String[] now, String[] next) {
+        if (now != null) {
+            if (now[5].equals("L")) return now[0] + " " + now[1] + "–" + now[3] + " " + now[2] + " · " + now[4];
+            if (now[5].equals("F")) return result(now);
+            return "tonight " + now[4] + " " + opponent(now);
+        }
+        String s = prev != null ? result(prev) : "";
+        if (next != null) s += (s.isEmpty() ? "" : " · ") + "next " + shortDay(next[7]);
+        return s;
+    }
+
+    /** "W 3–2 @ CGY" from the favourite team's side. */
+    private String result(String[] f) {
+        boolean favAway = isFav(f[0]);
+        int us = parseIntSafe(favAway ? f[1] : f[3], 0), them = parseIntSafe(favAway ? f[3] : f[1], 0);
+        String ot = f[4].endsWith("/ot") ? " ot" : f[4].endsWith("/so") ? " so" : "";
+        return (us > them ? "W " : "L ") + us + "–" + them + ot + " " + opponent(f);
+    }
+
+    /** "@ CGY" (away) or "vs CGY" (home). */
+    private String opponent(String[] f) {
+        return isFav(f[0]) ? "@ " + f[2] : "vs " + f[0];
+    }
+
+    private String shortDay(String ymd) {
+        try {
+            Date dt = new SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(ymd);
+            return new SimpleDateFormat("EEE d MMM", Locale.US).format(dt).toLowerCase(Locale.US);
+        } catch (Exception e) {
+            return ymd;
+        }
+    }
+
+    /** "last   EDM 3 @ CGY 2 ...... final · thu 10 dec" */
+    private View oilRow(String label, String[] f) {
+        boolean upcoming = f[5].equals("U"), live = f[5].equals("L");
+        TextView l = make(11.5f, INK);
+        String game = upcoming
+                ? String.format(Locale.US, "%-3s     @  %-3s", f[0], f[2])
+                : String.format(Locale.US, "%-3s %2s  @  %-3s %2s", f[0], f[1], f[2], f[3]);
+        SpannableString sp = new SpannableString(String.format(Locale.US, "%-6s", label) + game);
+        sp.setSpan(new ForegroundColorSpan(FADE), 0, 6, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        sp.setSpan(new ForegroundColorSpan(BLUE), 6, sp.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        sp.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 6, sp.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        l.setText(sp);
+        TextView r = make(11.5f, live ? RED : upcoming ? INK : FADE);
+        if (live) r.setTypeface(Fonts.monoBold(this));
+        r.setGravity(Gravity.END);
+        String when = label.equals("today") ? (upcoming ? "tonight · " + f[4] : f[4])
+                : upcoming ? shortDay(f[7]) + " · " + f[4]
+                : shortDay(f[7]) + (f[4].endsWith("/ot") ? " · ot" : f[4].endsWith("/so") ? " · so" : "");
+        r.setText(when);
+        return leaderRow(l, r, 3);
     }
 
     /** Wild-card standings: each division's top 3, then the wild-card race with a cut line after 2. */
@@ -1031,23 +1081,6 @@ public class LauncherActivity extends Activity {
             box.addView(t);
         }
         return box;
-    }
-
-    /** "EDM  4  @  VAN  2 ........ final/ot" */
-    private View gameRow(String[] f) {
-        boolean upcoming = f[5].equals("U"), live = f[5].equals("L");
-        boolean fav = isFav(f[0]) || isFav(f[2]);
-        String left = upcoming
-                ? String.format(Locale.US, "%-3s     @  %-3s", f[0], f[2])
-                : String.format(Locale.US, "%-3s %2s  @  %-3s %2s", f[0], f[1], f[2], f[3]);
-        TextView l = make(11.5f, fav ? BLUE : INK);
-        if (fav) l.setTypeface(Fonts.monoBold(this));
-        l.setText(left);
-        TextView r = make(11.5f, live ? RED : upcoming ? INK : FADE);
-        if (live) r.setTypeface(Fonts.monoBold(this));
-        r.setGravity(Gravity.END);
-        r.setText(f[4]);
-        return leaderRow(l, r, 3);
     }
 
     private static boolean isFav(String team) {
@@ -1337,19 +1370,6 @@ public class LauncherActivity extends Activity {
         return v;
     }
 
-    /** "NO. | ITEM | STAMP" */
-    private View cardHeader() {
-        LinearLayout r = cardRow((int) (24 * d));
-        r.addView(cardCell("NO.", 8.5f, FADE, cardNumW(), Gravity.CENTER));
-        TextView it = make(8.5f, FADE);
-        it.setLetterSpacing(0.2f);
-        it.setText("ITEM");
-        it.setPadding((int) (10 * d), 0, 0, 0);
-        r.addView(it, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        r.addView(cardCell("STAMP", 8.5f, FADE, cardStampW(), Gravity.CENTER));
-        return r;
-    }
-
     private LinearLayout cardRow(int minH) {
         LinearLayout r = new LinearLayout(this);
         r.setOrientation(LinearLayout.HORIZONTAL);
@@ -1374,10 +1394,30 @@ public class LauncherActivity extends Activity {
         boolean done = Sections.on(this, "streaks") && Streaks.doneToday(this, s.target);
         LinearLayout r = cardRow((int) (44 * d));
         r.addView(cardCell(String.format(Locale.US, "%02d", n), 11, FADE, cardNumW(), Gravity.CENTER));
-        TextView l = make(13, done ? FADE : INK);
+        LinearLayout item = new LinearLayout(this);
+        item.setOrientation(LinearLayout.VERTICAL);
+        item.setPadding((int) (10 * d), (int) (9 * d), (int) (4 * d), (int) (9 * d));
+        item.setDuplicateParentStateEnabled(true);
+        TextView l = make(13, INK);
         l.setText(s.label.toLowerCase(Locale.US));
-        l.setPadding((int) (10 * d), 0, 0, 0);
-        r.addView(l, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        l.setTextColor(inverted(done ? FADE : INK));
+        l.setDuplicateParentStateEnabled(true);
+        item.addView(l);
+        List<String> blurb = s.target.startsWith("read:") ? Brief.lines(this, s.target.substring(5)) : new ArrayList<String>();
+        if (!blurb.isEmpty() && Sections.on(this, "blurbs")) {
+            TextView b = make(10.5f, FADE);
+            b.setTextColor(inverted(FADE));
+            b.setLineSpacing(0, 1.1f);
+            b.setMaxLines(4);
+            b.setEllipsize(TextUtils.TruncateAt.END);
+            StringBuilder sb = new StringBuilder();
+            for (String line : blurb) sb.append(sb.length() > 0 ? "\n" : "").append(s.target.equals("read:news") ? "· " + line : line);
+            b.setText(sb.toString());
+            b.setPadding(0, (int) (3 * d), 0, 0);
+            b.setDuplicateParentStateEnabled(true);
+            item.addView(b);
+        }
+        r.addView(item, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         android.widget.FrameLayout cell = new android.widget.FrameLayout(this);
         TextView mark = make(done ? 10 : 13, done ? BLUE : RED);
@@ -1402,18 +1442,6 @@ public class LauncherActivity extends Activity {
             public void onClick(View x) { launchTarget(s); }
         });
         return dpad(r, INK, "today:" + s.target);
-    }
-
-    /** Two thin ink lines, like the rule under a library card's header. */
-    private static class DoubleRule extends View {
-        private final Paint p = new Paint();
-        private final float d;
-        DoubleRule(Context c, float d) { super(c); this.d = d; p.setColor(INK); }
-        @Override protected void onDraw(Canvas c) {
-            float t = Math.max(1, d);
-            c.drawRect(0, 0, getWidth(), t, p);
-            c.drawRect(0, getHeight() - t, getWidth(), getHeight(), p);
-        }
     }
 
     /** The card's rows, with the two column rules (after NO. and before STAMP) drawn behind them. */

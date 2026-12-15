@@ -43,6 +43,7 @@ function doGet(e) {
     row = days[key] || null;
   }
 
+  if (p.v === "brief") return workoutBrief_(row);   // the launcher's TODAY blurb
   return HtmlService.createHtmlOutput(workoutPageHtml_(row, key))
     .setTitle("Workout " + key)
     .addMetaTag("viewport", "width=device-width, initial-scale=1");
@@ -140,6 +141,20 @@ function workoutPageHtml_(row, key) {
            '<div class="end"></div></main>';
   }
   return WORKOUT_HEAD + body + '</body></html>';
+}
+
+/** Short JSON for the launcher's TODAY page: {"lines": ["morning: ...", "lunch: ...", ...]} */
+function workoutBrief_(row) {
+  var get = function (i) { return row ? String(row[i] == null ? "" : row[i]).replace(/\s+/g, " ").trim() : ""; };
+  var lines = [["morning", W_COL.morning], ["lunch", W_COL.lunch], ["evening", W_COL.evening], ["bike", W_COL.bike]]
+    .filter(function (s) { return get(s[1]); })
+    .map(function (s) {
+      var t = get(s[1]).replace(/\s@\s*.+$/, "");
+      return s[0] + ": " + (t.length > 60 ? t.slice(0, 59) + "…" : t);
+    });
+  if (!lines.length) lines = ["rest day"];
+  return ContentService.createTextOutput(JSON.stringify({ lines: lines }))
+    .setMimeType(ContentService.MimeType.JSON);
 }
 
 function moveHtml_(t) {

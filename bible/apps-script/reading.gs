@@ -15,6 +15,7 @@
  *    So the top of doGet reads:
  *        const key = /^\d{4}-\d{2}-\d{2}$/.test(p.d || "") ? p.d : Utilities.formatDate(new Date(), tz, "yyyy-MM-dd");
  *        if (p.v === "read") return readingPage_(key);     // ← add this line
+ *        if (p.v === "brief") return readingBrief_(key);   // ← and this one (TODAY blurb)
  *
  * 4. Deploy ▸ Manage deployments ▸ ✏️ (pencil) ▸ Version: New version ▸ Deploy.
  * 5. Your launcher Bible link is your Listen web-app URL with the token, plus &v=read:
@@ -117,3 +118,21 @@ var READ_HEAD =
   ".dev.first::first-letter{font-family:'League Spartan',Arial,sans-serif;font-weight:800;font-size:52px;line-height:.8;float:left;margin:6px 10px 0 0;color:var(--red)}" +
   '.end{margin-top:40px;border-top:1.5px dashed var(--line)}' +
   '</style></head><body>';
+
+/** Short JSON for the launcher's TODAY page: {"lines": ["Genesis 1", "Matthew 1", ...]} */
+function readingBrief_(key) {
+  var sheet = listenSpreadsheet_().getSheetByName(SHEET_NAME);
+  var tz = Session.getScriptTimeZone();
+  var rows = sheet.getDataRange().getValues();
+  var lines = [];
+  for (var i = 1; i < rows.length; i++) {
+    var dd = toDate_(rows[i][1]);
+    if (dd && Utilities.formatDate(dd, tz, "yyyy-MM-dd") === key) {
+      lines = [rows[i][2], rows[i][4], rows[i][6], rows[i][8]]
+        .filter(function (r) { return r; }).map(function (r) { return String(r); });
+      break;
+    }
+  }
+  return ContentService.createTextOutput(JSON.stringify({ lines: lines }))
+    .setMimeType(ContentService.MimeType.JSON);
+}
