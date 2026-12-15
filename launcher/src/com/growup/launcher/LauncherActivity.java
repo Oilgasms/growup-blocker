@@ -72,14 +72,14 @@ import java.util.Locale;
  */
 public class LauncherActivity extends Activity {
 
-    // Warm paper, ink, and one vintage-red accent (matches the reading pages).
+    // Black and white, like a thermal receipt: ink on paper, one grey for the small print.
+    // (RED and BLUE are kept as names for the accents but print in ink now.)
     private static final int PAPER = 0xFFFFFFFF;
     private static final int INK = 0xFF111111;
-    private static final int FADE = 0xFF8A8A8A;
+    private static final int FADE = 0xFF7A7A7A;
     private static final int LINE = 0xFFD2D2D2;
-    private static final int RED = 0xFFB23A2B;
-    /** The one cool note: a deep ink-blue, used sparingly (Oilers, streak marks, current page, weather line). */
-    private static final int BLUE = 0xFF2C4F7C;
+    private static final int RED = INK;
+    private static final int BLUE = INK;
 
     private static final int WEATHER = 0, HOME = 1, INBOX = 2, APPS = 3;
 
@@ -361,19 +361,13 @@ public class LauncherActivity extends Activity {
         ((LinearLayout.LayoutParams) rr.getLayoutParams()).bottomMargin = (int) (14 * d);
         today.addView(rr);
 
-        // A library "date due" card: double border, DATE DUE header, numbered rows, stamp column.
-        LinearLayout inner = new LinearLayout(this);
-        inner.setOrientation(LinearLayout.VERTICAL);
-        inner.setBackground(border(0.8f));
-        shortcutBox = new CardColumns(this, (int) (6 * d) + cardNumW(), (int) (6 * d) + cardStampW(), LINE);
+        // Receipt line items: 01  workout ........ DONE, with what's in it printed underneath.
+        shortcutBox = new LinearLayout(this);
         shortcutBox.setOrientation(LinearLayout.VERTICAL);
-        inner.addView(shortcutBox);
-        android.widget.FrameLayout card = new android.widget.FrameLayout(this);
-        card.setBackground(border(1.5f));
-        int ci = (int) (3 * d);
-        card.setPadding(ci, ci, ci, ci);
-        card.addView(inner);
-        today.addView(card);
+        today.addView(shortcutBox);
+        View end = redRule();
+        ((LinearLayout.LayoutParams) end.getLayoutParams()).topMargin = 0;
+        today.addView(end);
 
 
         today.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
@@ -492,7 +486,7 @@ public class LauncherActivity extends Activity {
 
         shortcutBox.removeAllViews();
         for (int i = 0; i < Config.SHORTCUTS.length; i++) {
-            if (i > 0) shortcutBox.addView(hairline());
+            if (i > 0) shortcutBox.addView(new DashDivider(this, d, FADE));
             shortcutBox.addView(todayRow(Config.SHORTCUTS[i], i + 1));
         }
         renderHockey();
@@ -959,9 +953,8 @@ public class LauncherActivity extends Activity {
                 t.setLetterSpacing(0.3f);
                 t.setText(line.substring(1));
                 h.addView(t);
-                View rule = new View(this);
-                rule.setBackgroundColor(RED);
-                LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(0, (int) (1.6f * d), 1f);
+                View rule = new DashDivider(this, d, INK);
+                LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(0, (int) (6 * d), 1f);
                 rp.leftMargin = (int) (10 * d);
                 h.addView(rule, rp);
                 into.addView(h);
@@ -1133,10 +1126,9 @@ public class LauncherActivity extends Activity {
         t.setLetterSpacing(0.3f);
         t.setText(open ? "HOCKEY ▾" : "HOCKEY ▸");
         head.addView(t);
-        View bar = new View(this);
-        bar.setBackgroundColor(RED);
-        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(0, (int) (2.3f * d), 1f);
-        bp.setMargins((int) (12 * d), (int) (2 * d), (int) (10 * d), 0);
+        View bar = new DashDivider(this, d, INK);
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(0, (int) (6 * d), 1f);
+        bp.setMargins((int) (10 * d), (int) (2 * d), (int) (10 * d), 0);
         head.addView(bar, bp);
         TextView sum = make(10.5f, BLUE);
         sum.setText(hockeySummary(prev, now, next));
@@ -1213,10 +1205,9 @@ public class LauncherActivity extends Activity {
         t.setLetterSpacing(0.3f);
         t.setText(open ? "F1 ▾" : "F1 ▸");
         head.addView(t);
-        View bar = new View(this);
-        bar.setBackgroundColor(RED);
-        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(0, (int) (2.3f * d), 1f);
-        bp.setMargins((int) (12 * d), (int) (2 * d), (int) (10 * d), 0);
+        View bar = new DashDivider(this, d, INK);
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(0, (int) (6 * d), 1f);
+        bp.setMargins((int) (10 * d), (int) (2 * d), (int) (10 * d), 0);
         head.addView(bar, bp);
         TextView s = make(10.5f, BLUE);
         s.setText(sum);
@@ -1617,10 +1608,11 @@ public class LauncherActivity extends Activity {
                     go(panel.resolveActivity(getPackageManager()) != null ? panel : new Intent(it[2]));
                 }
             });
+            t.setText("[" + it[0] + "]");
             dpad(t, INK, "quick:" + it[0]);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            lp.setMargins((int) (2 * d), 0, (int) (2 * d), 0);
-            r.addView(new FrameBox(this, t, d), lp);
+            lp.setMargins((int) (1 * d), 0, (int) (1 * d), 0);
+            r.addView(t, lp);
         }
         box.addView(r);
         return box;
@@ -1652,7 +1644,7 @@ public class LauncherActivity extends Activity {
             TextView t = make(13, INK);
             t.setTypeface(Fonts.monoBold(this));
             t.setGravity(Gravity.CENTER);
-            t.setText(String.valueOf(n));
+            t.setText("[ " + n + " ]");
             int v = (int) (7 * d);
             t.setPadding(0, v, 0, v);
             t.setOnClickListener(new View.OnClickListener() {
@@ -1661,7 +1653,7 @@ public class LauncherActivity extends Activity {
             dpad(t, INK, tagPrefix + n);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             lp.setMargins((int) (2 * d), 0, (int) (2 * d), 0);
-            r.addView(new FrameBox(this, t, d), lp);
+            r.addView(t, lp);
         }
         box.addView(r);
         return box;
@@ -1809,20 +1801,12 @@ public class LauncherActivity extends Activity {
         r.addView(item, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         android.widget.FrameLayout cell = new android.widget.FrameLayout(this);
-        TextView mark = make(done ? 10 : 13, done ? BLUE : RED);
+        TextView mark = make(done ? 10.5f : 13, INK);
         mark.setTypeface(Fonts.monoBold(this));
-        if (done) {
-            mark.setText("DONE");
-            mark.setLetterSpacing(0.18f);
-            GradientDrawable ink = new GradientDrawable();
-            ink.setStroke(Math.max(1, Math.round(1.6f * d)), BLUE);
-            mark.setBackground(ink);
-            mark.setPadding((int) (7 * d), (int) (1 * d), (int) (5 * d), (int) (1 * d));
-            mark.setRotation(-9);
-            mark.setAlpha(0.92f);
-        } else {
-            mark.setText("→");
-        }
+        mark.setText(done ? "DONE" : "→");                    // printed, not stamped
+        if (done) mark.setLetterSpacing(0.15f);
+        mark.setTextColor(inverted(INK));
+        mark.setDuplicateParentStateEnabled(true);
         cell.addView(mark, new android.widget.FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
         r.addView(cell, new LinearLayout.LayoutParams(cardStampW(), ViewGroup.LayoutParams.MATCH_PARENT));
@@ -2214,10 +2198,9 @@ public class LauncherActivity extends Activity {
         t.setLetterSpacing(0.3f);
         t.setText(s);
         r.addView(t);
-        View bar = new View(this);
-        bar.setBackgroundColor(RED);
-        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(0, (int) (2.3f * d), 1f);
-        bp.setMargins((int) (12 * d), (int) (3 * d), 0, 0);
+        View bar = new DashDivider(this, d, INK);              // "HOURLY - - - - - - -"
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(0, (int) (6 * d), 1f);
+        bp.setMargins((int) (10 * d), (int) (2 * d), 0, 0);
         r.addView(bar, bp);
         return r;
     }
@@ -2281,10 +2264,9 @@ public class LauncherActivity extends Activity {
 
     /** A bold red hairline, like the rule under the masthead. */
     private View redRule() {
-        View v = new View(this);
-        v.setBackgroundColor(RED);
+        View v = new DoubleRule(this, d);                     // receipt-style ═══ under the masthead
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, (int) (2.2f * d));
+                ViewGroup.LayoutParams.MATCH_PARENT, (int) (5 * d));
         lp.setMargins(0, (int) (8 * d), 0, (int) (4 * d));
         v.setLayoutParams(lp);
         return v;
@@ -2433,14 +2415,32 @@ public class LauncherActivity extends Activity {
         return true;
     }
 
+    /** Two thin ink lines, like the double rule across a till receipt. */
+    private static class DoubleRule extends View {
+        private final Paint paint = new Paint();
+        private final float d;
+        DoubleRule(Context c, float density) {
+            super(c);
+            d = density;
+            paint.setColor(INK);
+        }
+        @Override
+        protected void onDraw(Canvas c) {
+            float w = Math.max(1f, Math.round(d));
+            c.drawRect(0, 0, getWidth(), w, paint);
+            c.drawRect(0, getHeight() - w, getWidth(), getHeight(), paint);
+        }
+    }
+
     /** A faint dashed separator between list rows. */
     private static class DashDivider extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final float d;
-        DashDivider(Context c, float density) {
+        DashDivider(Context c, float density) { this(c, density, LINE); }
+        DashDivider(Context c, float density, int color) {
             super(c);
             d = density;
-            paint.setColor(LINE);
+            paint.setColor(color);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(Math.max(1f, d));
             paint.setPathEffect(new DashPathEffect(new float[]{4 * d, 4 * d}, 0));

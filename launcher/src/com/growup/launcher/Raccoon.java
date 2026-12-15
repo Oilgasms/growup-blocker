@@ -365,7 +365,7 @@ final class Raccoon extends View implements ViewTreeObserver.OnPreDrawListener,
 
     // ---------------------------------------------------------------- drawing (shared with the wallpaper)
     /** Colours for K, G, L, W, R, O. */
-    static final int[] LIGHT = {0xFF111111, 0xFF8A8A8A, 0xFFD2D2D2, 0xFFFFFFFF, 0xFFB23A2B, 0xFFD66E26};
+    static final int[] LIGHT = {0xFF111111, 0xFF8A8A8A, 0xFFD2D2D2, 0xFFFFFFFF, 0xFF111111, 0xFF555555};   // black and white: the fox is dark grey
 
     /**
      * Draws a frame plus up to two accessories, with a 1-pixel outline in the W colour.

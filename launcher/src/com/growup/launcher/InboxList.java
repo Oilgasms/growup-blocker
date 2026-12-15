@@ -26,7 +26,7 @@ import java.util.Locale;
 final class InboxList {
 
     private static final int PAPER = 0xFFFFFFFF, INK = 0xFF111111, FADE = 0xFF8A8A8A,
-            LINE = 0xFFD2D2D2, RED = 0xFFB23A2B;
+            LINE = 0xFFD2D2D2, RED = 0xFF111111;   // black and white
 
     interface OnOpen { void open(String key); }
 

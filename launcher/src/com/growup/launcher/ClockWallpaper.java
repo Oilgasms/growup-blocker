@@ -122,9 +122,9 @@ public class ClockWallpaper extends WallpaperService {
             boolean dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                     == Configuration.UI_MODE_NIGHT_YES;
             int paper = dark ? 0xFF171410 : 0xFFFFFFFF;
-            int ink = dark ? 0xFFECE5D4 : 0xFF111111;
-            int fade = dark ? 0xFF8A8370 : 0xFF8A8A8A;
-            int red = dark ? 0xFFDE6A55 : 0xFFB23A2B;
+            int ink = dark ? 0xFFF2F2F2 : 0xFF111111;
+            int fade = dark ? 0xFF8A8A8A : 0xFF8A8A8A;
+            int red = ink;                                   // black and white
             float d = getResources().getDisplayMetrics().density;
             float sp = getResources().getDisplayMetrics().scaledDensity;
             float w = c.getWidth(), cx = w / 2f;
@@ -218,7 +218,7 @@ public class ClockWallpaper extends WallpaperService {
             if (Sections.on(ctx, "raccoon")) {
                 int rpx = Math.max(1, Math.round(2.2f * d));
                 int rw = Raccoon.WALK1[0].length() * rpx;
-                int[] col = {ink, fade, dark ? 0xFF4A463C : 0xFFD2D2D2, paper, red, dark ? 0xFFE08A4A : 0xFFD66E26};
+                int[] col = {ink, fade, dark ? 0xFF4A4A4A : 0xFFD2D2D2, paper, red, dark ? 0xFFA0A0A0 : 0xFF555555};
                 boolean fox = Raccoon.foxTime(ctx);
                 boolean cold = p.getLong("at", 0) != 0 && p.getInt("temp", 1) <= 0;
                 Raccoon.Acc hat = Raccoon.pastBedtime() ? Raccoon.NIGHTCAP : cold ? Raccoon.TOQUE : null;
