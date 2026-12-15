@@ -93,7 +93,7 @@ public class LauncherActivity extends Activity {
     private LinearLayout screenBox, todoBox, usedBox, askBox;
     private TextView glanceView, focusView;
     private View timerView, focusRowView, quickView;
-    private LinearLayout hockeyBox;
+    private LinearLayout hockeyBox, f1Box;
     private Raccoon raccoon;
     private boolean torchOn;
     private String torchId;
@@ -182,6 +182,11 @@ public class LauncherActivity extends Activity {
                 && Hockey.isStale(this)) {
             Hockey.refresh(this, new Runnable() {
                 public void run() { handler.post(new Runnable() { public void run() { renderHockey(); } }); }
+            });
+        }
+        if (Sections.on(this, "f1") && F1.isStale(this)) {
+            F1.refresh(this, new Runnable() {
+                public void run() { handler.post(new Runnable() { public void run() { renderF1(); } }); }
             });
         }
         if (Sections.on(this, "blurbs") && Brief.isStale(this)) {
@@ -392,6 +397,9 @@ public class LauncherActivity extends Activity {
         hockeyBox = new LinearLayout(this);                   // hockey last: scores, standings, leaders
         hockeyBox.setOrientation(LinearLayout.VERTICAL);
         desk.addView(hockeyBox);
+        f1Box = new LinearLayout(this);                       // then F1: next race, last podium, drivers
+        f1Box.setOrientation(LinearLayout.VERTICAL);
+        desk.addView(f1Box);
         pad(desk);
 
         homeScroll = new SnapScroll(this, home, today, desk);
@@ -488,6 +496,7 @@ public class LauncherActivity extends Activity {
             shortcutBox.addView(todayRow(Config.SHORTCUTS[i], i + 1));
         }
         renderHockey();
+        renderF1();
         refreshTodos();
         timerView.setVisibility(Sections.on(this, "timers") ? View.VISIBLE : View.GONE);
         focusRowView.setVisibility(Sections.on(this, "focus") ? View.VISIBLE : View.GONE);
@@ -1166,6 +1175,134 @@ public class LauncherActivity extends Activity {
         }
         renderStandings(p);
         renderLeaders(p);
+        restoreFocus(focusTag);
+    }
+
+    // ---------------------------------------------------------------- F1
+    /** DESK page, under hockey: "F1 ▸ ——— next: Australian GP · sun 8 mar" folding open to the details. */
+    private void renderF1() {
+        if (f1Box == null) return;
+        Object focusTag = focusedTag();
+        f1Box.removeAllViews();
+        if (!Sections.on(this, "f1")) return;
+        final SharedPreferences p = F1.prefs(this);
+        final boolean open = p.getBoolean("open", false);
+        String[] n = p.getString("next", "").split("\\|", -1);
+        boolean hasNext = n.length >= 8 && !n[0].isEmpty();
+        String[] last = p.getString("last", "").split(";");
+        String[] lh = last[0].split("\\|", -1);
+
+        String sum;
+        if (hasNext) {
+            long race = F1.parse(n[4]);
+            long days = (race - System.currentTimeMillis()) / 86400_000L;
+            sum = F1.gp(n[0]) + " · " + (days <= 0 && race > System.currentTimeMillis() - 3 * 3600_000L
+                    ? "today " + F1.local(race).replaceAll("^.*· ", "") : F1.shortDay(race));
+        } else if (lh.length >= 3 && last.length > 1) {
+            String[] win = last[1].split("\\|", -1);
+            sum = F1.gp(lh[0]) + ": " + (win.length > 1 ? win[1] : "?") + " won" + (n.length >= 8 ? " · " + n[7] + " tba" : "");
+        } else {
+            sum = p.getLong("at", 0) == 0 ? "once you're online" : "";
+        }
+
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setPadding(0, (int) (12 * d), 0, (int) (8 * d));
+        TextView t = make(9, FADE);
+        t.setLetterSpacing(0.3f);
+        t.setText(open ? "F1 ▾" : "F1 ▸");
+        head.addView(t);
+        View bar = new View(this);
+        bar.setBackgroundColor(RED);
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(0, (int) (2.3f * d), 1f);
+        bp.setMargins((int) (12 * d), (int) (2 * d), (int) (10 * d), 0);
+        head.addView(bar, bp);
+        TextView s = make(10.5f, BLUE);
+        s.setText(sum);
+        head.addView(s);
+        head.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View x) {
+                p.edit().putBoolean("open", !open).apply();
+                renderF1();
+            }
+        });
+        head.setOnLongClickListener(new View.OnLongClickListener() {
+            public boolean onLongClick(View x) {
+                Toast.makeText(LauncherActivity.this, "Updating F1…", Toast.LENGTH_SHORT).show();
+                F1.refresh(LauncherActivity.this, new Runnable() {
+                    public void run() { handler.post(new Runnable() { public void run() { renderF1(); } }); }
+                });
+                return true;
+            }
+        });
+        f1Box.addView(dpad(head, INK, "f1:fold"));
+        if (!open) { restoreFocus(focusTag); return; }
+
+        // next race
+        if (hasNext) {
+            f1Box.addView(sectionLabel("NEXT · ROUND " + n[3] + (n[7].isEmpty() ? "" : " OF " + n[7])));
+            TextView nm = make(13, INK);
+            nm.setTypeface(Fonts.monoBold(this));
+            nm.setText(F1.gp(n[0]));
+            TextView where = make(11.5f, FADE);
+            where.setGravity(Gravity.END);
+            where.setText(n[1] + (n[2].isEmpty() ? "" : ", " + n[2]));
+            f1Box.addView(leaderRow(nm, where, 3));
+            if (F1.parse(n[6]) > 0) f1Box.addView(row("sprint", F1.local(F1.parse(n[6]))));
+            if (F1.parse(n[5]) > 0) f1Box.addView(row("qualifying", F1.local(F1.parse(n[5]))));
+            TextView rl = make(11.5f, FADE);
+            rl.setText("race");
+            TextView rv = make(11.5f, BLUE);
+            rv.setTypeface(Fonts.monoBold(this));
+            rv.setGravity(Gravity.END);
+            rv.setText(F1.local(F1.parse(n[4])));
+            f1Box.addView(leaderRow(rl, rv, 4));
+        } else if (n.length >= 8) {
+            f1Box.addView(sectionLabel("NEXT"));
+            f1Box.addView(row(n[7] + " calendar", "not out yet"));
+        }
+
+        // last race podium
+        if (lh.length >= 3 && last.length > 1) {
+            f1Box.addView(sectionLabel("LAST · " + F1.gp(lh[0]).toUpperCase(Locale.US)));
+            for (int i = 1; i < last.length; i++) {
+                String[] f = last[i].split("\\|", -1);
+                if (f.length < 5) continue;
+                TextView l = make(11.5f, INK);
+                SpannableString sp = new SpannableString(f[0] + "  " + f[2] + "  " + f[3]);
+                sp.setSpan(new ForegroundColorSpan(FADE), sp.length() - f[3].length(), sp.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                if (i == 1) sp.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0,
+                        sp.length() - f[3].length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                l.setText(sp);
+                TextView r = make(11.5f, FADE);
+                r.setGravity(Gravity.END);
+                r.setText(f[4]);
+                f1Box.addView(leaderRow(l, r, 2));
+            }
+        }
+
+        // drivers' championship
+        String dr = p.getString("drivers", "");
+        if (!dr.isEmpty()) {
+            f1Box.addView(sectionLabel("DRIVERS"));
+            for (String line : dr.split(";")) {
+                String[] f = line.split("\\|", -1);
+                if (f.length < 5) continue;
+                TextView l = make(11.5f, INK);
+                String team = "  " + f[2];
+                SpannableString sp = new SpannableString(String.format(Locale.US, "%2s  %s", f[0], f[1]) + team);
+                sp.setSpan(new ForegroundColorSpan(FADE), sp.length() - team.length(), sp.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                l.setText(sp);
+                TextView r = make(11.5f, INK);
+                r.setGravity(Gravity.END);
+                String wins = Integer.parseInt("0" + f[4].replaceAll("\\D", "")) > 0 ? "  " + f[4] + "w" : "";
+                SpannableString rs = new SpannableString(f[3] + wins);
+                if (!wins.isEmpty()) rs.setSpan(new ForegroundColorSpan(FADE), f[3].length(), rs.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                r.setText(rs);
+                f1Box.addView(leaderRow(l, r, 2));
+            }
+        }
         restoreFocus(focusTag);
     }
 

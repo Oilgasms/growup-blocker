@@ -26,6 +26,7 @@ final class Sections {
             {"nhl", "Oilers games: last · today · next"},
             {"standings", "NHL standings (wild card)"},
             {"leaders", "NHL top 10 points"},
+            {"f1", "F1: next race · last podium · drivers"},
             {"#WEATHER PAGE", ""},
             {"hourly", "Hourly"},
             {"moon", "Moon"},
