@@ -146,7 +146,7 @@ function workoutPageHtml_(row, key) {
 /** Short JSON for the launcher's TODAY page: {"lines": ["morning: ...", "lunch: ...", ...]} */
 function workoutBrief_(row) {
   var get = function (i) { return row ? String(row[i] == null ? "" : row[i]).replace(/\s+/g, " ").trim() : ""; };
-  var lines = [["morning", W_COL.morning], ["lunch", W_COL.lunch], ["evening", W_COL.evening], ["bike", W_COL.bike]]
+  var lines = [["morning", W_COL.morning], ["lunch", W_COL.lunch], ["evening", W_COL.evening]]
     .filter(function (s) { return get(s[1]); })
     .map(function (s) {
       var t = get(s[1]).replace(/\s@\s*.+$/, "");
