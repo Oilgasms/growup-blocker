@@ -57,6 +57,13 @@ final class Hockey {
                         if (games != null) e.putString(d, games);
                     }
                     e.putLong("at", System.currentTimeMillis()).apply();
+                    // standings + leaders change slowly: every 2 hours
+                    if (System.currentTimeMillis() - prefs(c).getLong("at2", 0) > 2 * 3600 * 1000L) {
+                        SharedPreferences.Editor e2 = prefs(c).edit();
+                        try { String st = standings(); if (st != null) e2.putString("standings", st); } catch (Exception ignored) {}
+                        try { String ld = leaders(); if (ld != null) e2.putString("leaders", ld); } catch (Exception ignored) {}
+                        e2.putLong("at2", System.currentTimeMillis()).apply();
+                    }
                 } catch (Exception ignored) {
                     // offline: keep the last scores
                 } finally {
@@ -160,6 +167,70 @@ final class Hockey {
         }
         if (sv.length() > 0) out.append(out.length() > 0 ? "\n" : "").append("SV=").append(sv);
         return out.length() == 0 ? null : out.toString();
+    }
+
+    /**
+     * Your conference (Config.NHL_CONF) in wild-card form: each division's top 3, then the
+     * wild-card race. Lines: group|place|team|pts|gp|w-l-otl ; ...  (group = division name or "WILD CARD")
+     */
+    private static String standings() throws Exception {
+        JSONObject root = get("https://api-web.nhle.com/v1/standings/now");
+        JSONArray all = root == null ? null : root.optJSONArray("standings");
+        if (all == null) return null;
+        java.util.List<JSONObject> conf = new java.util.ArrayList<JSONObject>();
+        for (int i = 0; i < all.length(); i++) {
+            JSONObject t = all.getJSONObject(i);
+            if (Config.NHL_CONF.equalsIgnoreCase(t.optString("conferenceAbbrev"))) conf.add(t);
+        }
+        java.util.LinkedHashMap<String, java.util.List<JSONObject>> divs = new java.util.LinkedHashMap<String, java.util.List<JSONObject>>();
+        java.util.List<JSONObject> wild = new java.util.ArrayList<JSONObject>();
+        java.util.Collections.sort(conf, new java.util.Comparator<JSONObject>() {
+            public int compare(JSONObject a, JSONObject b) { return a.optInt("divisionSequence") - b.optInt("divisionSequence"); }
+        });
+        for (JSONObject t : conf) {
+            String div = t.optString("divisionName", t.optString("divisionAbbrev", "?"));
+            if (!divs.containsKey(div)) divs.put(div, new java.util.ArrayList<JSONObject>());
+            if (divs.get(div).size() < 3) divs.get(div).add(t);
+            else wild.add(t);
+        }
+        java.util.Collections.sort(wild, new java.util.Comparator<JSONObject>() {
+            public int compare(JSONObject a, JSONObject b) {
+                int wa = a.optInt("wildcardSequence", 0), wb = b.optInt("wildcardSequence", 0);
+                if (wa > 0 && wb > 0) return wa - wb;
+                return b.optInt("points") - a.optInt("points");
+            }
+        });
+        StringBuilder out = new StringBuilder();
+        java.util.List<String> names = new java.util.ArrayList<String>(divs.keySet());
+        java.util.Collections.sort(names);
+        for (String div : names) {
+            int place = 1;
+            for (JSONObject t : divs.get(div)) line(out, div.toUpperCase(Locale.US), place++, t);
+        }
+        int place = 1;
+        for (JSONObject t : wild) line(out, "WILD CARD", place++, t);
+        return out.toString();
+    }
+
+    private static void line(StringBuilder out, String group, int place, JSONObject t) {
+        if (out.length() > 0) out.append(';');
+        out.append(group).append('|').append(place).append('|').append(text(t, "teamAbbrev")).append('|')
+           .append(t.optInt("points")).append('|').append(t.optInt("gamesPlayed")).append('|')
+           .append(t.optInt("wins")).append('-').append(t.optInt("losses")).append('-').append(t.optInt("otLosses"));
+    }
+
+    /** Top 10 in points: name|team|points ; ... */
+    private static String leaders() throws Exception {
+        JSONObject root = get("https://api-web.nhle.com/v1/skater-stats-leaders/current?categories=points&limit=10");
+        JSONArray pts = root == null ? null : root.optJSONArray("points");
+        if (pts == null) return null;
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < pts.length() && i < 10; i++) {
+            JSONObject p = pts.getJSONObject(i);
+            if (out.length() > 0) out.append(';');
+            out.append(last(p)).append('|').append(text(p, "teamAbbrev")).append('|').append(p.optInt("value"));
+        }
+        return out.toString();
     }
 
     private static String fetch(String date) throws Exception {

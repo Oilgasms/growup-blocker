@@ -93,7 +93,7 @@ public class LauncherActivity extends Activity {
     private LinearLayout screenBox, todoBox, usedBox;
     private TextView glanceView, focusView;
     private View timerView, focusRowView, quickView;
-    private LinearLayout hockeyBox, weekBox;
+    private LinearLayout hockeyBox;
     private TextView todayDate, tallyView;
     private Raccoon raccoon;
     private boolean torchOn;
@@ -175,7 +175,8 @@ public class LauncherActivity extends Activity {
         applyOverLock();
         refreshHome();
         renderWeather();
-        if (Sections.on(this, "nhl") && Hockey.isStale(this)) {
+        if ((Sections.on(this, "nhl") || Sections.on(this, "standings") || Sections.on(this, "leaders"))
+                && Hockey.isStale(this)) {
             Hockey.refresh(this, new Runnable() {
                 public void run() { handler.post(new Runnable() { public void run() { renderHockey(); } }); }
             });
@@ -352,9 +353,6 @@ public class LauncherActivity extends Activity {
         shortcutBox = new LinearLayout(this);
         shortcutBox.setOrientation(LinearLayout.VERTICAL);
         today.addView(shortcutBox);
-        weekBox = new LinearLayout(this);
-        weekBox.setOrientation(LinearLayout.VERTICAL);
-        today.addView(weekBox);
         tallyView = make(9.5f, FADE);
         tallyView.setGravity(Gravity.CENTER);
         tallyView.setLetterSpacing(0.25f);
@@ -364,14 +362,11 @@ public class LauncherActivity extends Activity {
         today.addView(hint("desk ↓"));
         pad(today);
 
-        // Scroll down again: DESK - NHL scores, to do, timers, focus, quick panels, screen time.
+        // Scroll down again: DESK - to do, timers, focus, quick panels, screen time, then hockey.
         LinearLayout desk = column();
         desk.addView(hint("↑ today"));
         desk.addView(masthead("Desk"));
         desk.addView(redRule());
-        hockeyBox = new LinearLayout(this);
-        hockeyBox.setOrientation(LinearLayout.VERTICAL);
-        desk.addView(hockeyBox);
         todoBox = new LinearLayout(this);
         todoBox.setOrientation(LinearLayout.VERTICAL);
         desk.addView(todoBox);
@@ -381,6 +376,9 @@ public class LauncherActivity extends Activity {
         screenBox = new LinearLayout(this);
         screenBox.setOrientation(LinearLayout.VERTICAL);
         desk.addView(screenBox);
+        hockeyBox = new LinearLayout(this);                   // hockey last: scores, standings, leaders
+        hockeyBox.setOrientation(LinearLayout.VERTICAL);
+        desk.addView(hockeyBox);
         pad(desk);
 
         homeScroll = new SnapScroll(this, home, today, desk);
@@ -842,63 +840,17 @@ public class LauncherActivity extends Activity {
      * (■ done, □ missed, · still to come; today underlined in bold) and a tally.
      */
     private void refreshWeek() {
-        if (weekBox == null) return;
+        if (todayDate == null) return;
         java.util.Calendar cal = java.util.Calendar.getInstance();
         todayDate.setText(new SimpleDateFormat("EEEE · d MMMM", Locale.US).format(cal.getTime()).toUpperCase(Locale.US)
                 + " · DAY " + cal.get(java.util.Calendar.DAY_OF_YEAR));
 
-        // Monday of this week
-        java.util.Calendar mon = (java.util.Calendar) cal.clone();
-        int dow = (mon.get(java.util.Calendar.DAY_OF_WEEK) + 5) % 7;          // Mon = 0 ... Sun = 6
-        mon.add(java.util.Calendar.DAY_OF_YEAR, -dow);
-        SimpleDateFormat ymd = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
-        String[] dates = new String[7];
-        for (int i = 0; i < 7; i++) {
-            java.util.Calendar x = (java.util.Calendar) mon.clone();
-            x.add(java.util.Calendar.DAY_OF_YEAR, i);
-            dates[i] = ymd.format(x.getTime());
-        }
-
-        weekBox.removeAllViews();
-        weekBox.addView(sectionLabel("THIS WEEK"));
-        weekBox.addView(weekLine("", "M T W T F S S", dow, null, dates));
         int doneToday = 0;
-        for (Config.Shortcut sc : Config.SHORTCUTS) {
-            weekBox.addView(weekLine(sc.label.toLowerCase(Locale.US), null, dow, sc.target, dates));
-            if (Streaks.doneToday(this, sc.target)) doneToday++;
-        }
+        for (Config.Shortcut sc : Config.SHORTCUTS) if (Streaks.doneToday(this, sc.target)) doneToday++;
         int all = Config.SHORTCUTS.length;
         tallyView.setText(doneToday == all ? "ALL " + all + " DONE TODAY  ✓" : doneToday + " OF " + all + " DONE TODAY");
         tallyView.setTextColor(doneToday == all ? BLUE : FADE);
         tallyView.setTypeface(doneToday == all ? Fonts.monoBold(this) : Fonts.mono(this));
-    }
-
-    /** "workout ........ ■ ■ □ ■ · · ·" (or the M T W header when target is null). */
-    private View weekLine(String label, String header, int today, String target, String[] dates) {
-        TextView l = make(11.5f, FADE);
-        l.setText(label);
-        TextView r = make(11.5f, INK);
-        r.setGravity(Gravity.END);
-        if (header != null) {
-            SpannableString sp = new SpannableString(header);
-            sp.setSpan(new ForegroundColorSpan(FADE), 0, sp.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            sp.setSpan(new ForegroundColorSpan(INK), today * 2, today * 2 + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            sp.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), today * 2, today * 2 + 1,
-                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            r.setText(sp);
-            return leaderRow(l, r, 2);
-        }
-        SpannableStringBuilder sb = new SpannableStringBuilder();
-        for (int i = 0; i < 7; i++) {
-            if (i > 0) sb.append(' ');
-            int start = sb.length();
-            boolean done = i <= today && Streaks.doneOn(this, target, dates[i]);
-            sb.append(i > today ? "·" : done ? "■" : "□");
-            sb.setSpan(new ForegroundColorSpan(done ? BLUE : i > today ? LINE : FADE), start, sb.length(),
-                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        }
-        r.setText(sb);
-        return leaderRow(l, r, 3);
     }
 
     // ---------------------------------------------------------------- NHL
@@ -907,9 +859,10 @@ public class LauncherActivity extends Activity {
         if (hockeyBox == null) return;
         Object focusTag = focusedTag();
         hockeyBox.removeAllViews();
-        if (!Sections.on(this, "nhl")) return;
         SharedPreferences p = Hockey.prefs(this);
-        String[][] days = {{"NHL · TODAY", Hockey.day(0)}, {"NHL · YESTERDAY", Hockey.day(-1)}};
+        String[][] days = Sections.on(this, "nhl")
+                ? new String[][]{{"NHL · TODAY", Hockey.day(0)}, {"NHL · YESTERDAY", Hockey.day(-1)}}
+                : new String[0][];
         for (String[] dday : days) {
             View label = sectionLabel(dday[0]);
             label.setOnClickListener(new View.OnClickListener() {
@@ -940,7 +893,81 @@ public class LauncherActivity extends Activity {
                 }
             }
         }
+        renderStandings(p);
+        renderLeaders(p);
         restoreFocus(focusTag);
+    }
+
+    /** Wild-card standings: each division's top 3, then the wild-card race with a cut line after 2. */
+    private void renderStandings(SharedPreferences p) {
+        String st = p.getString("standings", "");
+        if (st.isEmpty() || !Sections.on(this, "standings")) return;
+        hockeyBox.addView(sectionLabel(Config.NHL_CONF.equalsIgnoreCase("W") ? "WEST · STANDINGS" : "EAST · STANDINGS"));
+        String group = "";
+        for (String line : st.split(";")) {
+            String[] f = line.split("\\|", -1);
+            if (f.length < 6) continue;
+            if (!f[0].equals(group)) {
+                group = f[0];
+                TextView g = make(9, FADE);
+                g.setLetterSpacing(0.25f);
+                g.setText(group);
+                g.setPadding(0, (int) (8 * d), 0, (int) (2 * d));
+                hockeyBox.addView(g);
+            }
+            boolean fav = isFav(f[2]);
+            TextView l = make(11.5f, fav ? BLUE : INK);
+            if (fav) l.setTypeface(Fonts.monoBold(this));
+            l.setText(String.format(Locale.US, "%2s  %s", f[1], f[2]));
+            TextView r = make(11.5f, fav ? BLUE : INK);
+            r.setGravity(Gravity.END);
+            String rest = "  " + f[5] + "  " + f[4] + "gp";
+            SpannableString sp = new SpannableString(f[3] + " pts" + rest);
+            sp.setSpan(new ForegroundColorSpan(FADE), sp.length() - rest.length(), sp.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            r.setText(sp);
+            hockeyBox.addView(leaderRow(l, r, 2));
+            if (group.equals("WILD CARD") && f[1].equals("2")) {            // the playoff line
+                TextView cut = make(8.5f, RED);
+                cut.setLetterSpacing(0.2f);
+                cut.setGravity(Gravity.CENTER);
+                cut.setText("- - - - - - - -  PLAYOFF LINE  - - - - - - - -");
+                cut.setPadding(0, (int) (2 * d), 0, (int) (2 * d));
+                hockeyBox.addView(cut);
+            }
+        }
+    }
+
+    /** NHL top 10 in points: " 1  mcdavid  EDM ......... 52" */
+    private void renderLeaders(SharedPreferences p) {
+        String ld = p.getString("leaders", "");
+        if (ld.isEmpty() || !Sections.on(this, "leaders")) return;
+        hockeyBox.addView(sectionLabel("NHL · POINTS"));
+        int i = 1;
+        for (String line : ld.split(";")) {
+            String[] f = line.split("\\|", -1);
+            if (f.length < 3) continue;
+            boolean fav = isFav(f[1]);
+            TextView l = make(11.5f, fav ? BLUE : INK);
+            if (fav) l.setTypeface(Fonts.monoBold(this));
+            l.setText(String.format(Locale.US, "%2d  %s  ", i++, f[0]));
+            TextView team = make(11.5f, FADE);
+            team.setText(f[1]);
+            LinearLayout left = new LinearLayout(this);
+            left.addView(l);
+            left.addView(team);
+            TextView r = make(11.5f, fav ? BLUE : INK);
+            r.setGravity(Gravity.END);
+            r.setText(f[2]);
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setPadding(0, (int) (2 * d), 0, (int) (2 * d));
+            row.addView(left);
+            LinearLayout.LayoutParams lead = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+            lead.setMargins((int) (6 * d), 0, (int) (6 * d), 0);
+            row.addView(new DottedLeader(this, d), lead);
+            row.addView(r);
+            hockeyBox.addView(row);
+        }
     }
 
     /**
@@ -1267,19 +1294,9 @@ public class LauncherActivity extends Activity {
         TextView arrow = make(13, RED);
         arrow.setTypeface(Fonts.monoBold(this));
         arrow.setGravity(Gravity.END);
-        boolean done = Streaks.doneToday(this, s.target);
-        int streak = Streaks.count(this, s.target);
-        if (!Sections.on(this, "streaks")) { done = false; streak = 0; }
-        String tail = done ? "✓" : "→";
+        boolean done = Sections.on(this, "streaks") && Streaks.doneToday(this, s.target);
+        arrow.setText(done ? "✓" : "→");                  // just a ✓ once it's done today
         if (done) arrow.setTextColor(BLUE);
-        if (streak > 1 || (done && streak > 0)) {
-            String n = streak + "d  ";
-            SpannableString sp = new SpannableString(n + tail);
-            sp.setSpan(new ForegroundColorSpan(FADE), 0, n.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            arrow.setText(sp);
-        } else {
-            arrow.setText(tail);
-        }
         if (done) l.setTextColor(FADE);
         LinearLayout r = leaderRow(l, arrow, 7);
         r.setOnClickListener(new View.OnClickListener() {

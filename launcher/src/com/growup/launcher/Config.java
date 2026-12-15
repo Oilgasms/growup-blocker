@@ -54,6 +54,9 @@ final class Config {
     /** NHL teams shown in bold on the DESK page (3-letter codes, e.g. VAN, EDM, SEA). */
     static final String[] NHL_FAVS = {"EDM"};
 
+    /** NHL standings shown on DESK: your conference in wild-card form. "W" = West, "E" = East. */
+    static final String NHL_CONF = "W";
+
     /** TODAY page one-tap timers, in minutes. */
     static final int[] TIMERS = {5, 10, 25, 60};
 
