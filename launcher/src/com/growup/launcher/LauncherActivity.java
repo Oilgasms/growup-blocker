@@ -724,6 +724,10 @@ public class LauncherActivity extends Activity {
         if (cur != null && !inside(cur, page)) cur = null;
         View next = page instanceof ViewGroup
                 ? FocusFinder.getInstance().findNextFocus((ViewGroup) page, cur, dir) : null;
+        if (page instanceof SnapScroll && (dir == View.FOCUS_UP || dir == View.FOCUS_DOWN)
+                && ((SnapScroll) page).dpadScroll(cur, next, dir == View.FOCUS_DOWN)) {
+            return true;                      // long DESK page (hockey): the arrows scroll the text
+        }
         if (next != null) {
             next.requestFocus(dir);
             return true;
@@ -1998,6 +2002,37 @@ public class LauncherActivity extends Activity {
             int y = getScrollY(), h = getHeight();
             boolean off = p < last() ? y != p * h : y < p * h;
             if (p != page || off) snapTo(p);
+        }
+
+        /** Top and bottom of a descendant, in scroll coordinates. */
+        private int[] span(View v) {
+            Rect r = new Rect(0, 0, v.getWidth(), v.getHeight());
+            offsetDescendantRectToMyCoords(v, r);
+            return new int[]{r.top, r.bottom};
+        }
+
+        /**
+         * On the last (long) page, the arrows scroll through stretches with nothing to select, like the
+         * open hockey fold: down scrolls while the next stop is still off screen, up scrolls back until
+         * the selected row is in view again. Returns false to let the selection move as usual.
+         */
+        boolean dpadScroll(View cur, View next, boolean down) {
+            int h = getHeight(), y = getScrollY(), end = last() * h;
+            if (h <= 0 || page != last() || y < end - 2) return false;
+            int step = h * 2 / 3;
+            if (down) {
+                if (next != null && span(next)[0] < y + h) return false;          // next stop is in view
+                if (!canScrollVertically(1)) return false;
+                smoothScrollBy(0, step);
+                return true;
+            }
+            if (y <= end) return false;
+            boolean curAbove = cur == null || span(cur)[1] <= y;
+            boolean nextAbove = next == null || span(next)[1] <= y;
+            if (!curAbove && !nextAbove) return false;
+            if (!curAbove && next != null) return false;                          // ordinary move up
+            smoothScrollBy(0, -Math.min(step, y - end));
+            return true;
         }
 
         void snapTo(int p) {
