@@ -941,18 +941,44 @@ public class LauncherActivity extends Activity {
         int beside = 0;
         for (; i < a.lines.size(); i++) {
             String line = a.lines.get(i);
-            LinearLayout into = hasPic && beside < 4 && line.startsWith("=") ? head : card;
-            if (into == head && line.startsWith("=")) beside++;
+            int bar0 = line.indexOf('|');
+            // beside the picture: only the first few short rows (long ones like DIRECTOR get the full width)
+            boolean shortRow = line.startsWith("=") && bar0 > 0 && linkText(line.substring(bar0 + 1)).length() <= 15;
+            LinearLayout into = hasPic && beside < 4 && shortRow ? head : card;
+            if (into == head) beside++;
             else if (hasPic) beside = 99;                                // the rest goes full width
             if (line.startsWith("=")) {
                 int bar = line.indexOf('|');
                 TextView l = make(9.5f, FADE);
                 l.setLetterSpacing(0.12f);
                 l.setText(bar > 1 ? line.substring(1, bar) : "");
+                String raw = bar >= 0 ? line.substring(bar + 1) : line.substring(1);
+                final String q = linkQuery(raw);
                 TextView v = make(11.5f, INK);
                 v.setGravity(Gravity.END);
-                v.setText(bar >= 0 ? line.substring(bar + 1) : line.substring(1));
-                into.addView(leaderRow(l, v, 2));
+                v.setText(linkSpans(raw));
+                LinearLayout row = leaderRow(l, v, 2);
+                if (q != null) {                                         // a name or title: select / tap to look it up
+                    row.setOnClickListener(new View.OnClickListener() {
+                        public void onClick(View x) { runAsk(q); }
+                    });
+                    dpad(row, INK, "ask:link:" + q);
+                }
+                into.addView(row);
+            } else if (line.startsWith(">")) {                           // a name on its own line, e.g. the cast
+                final String q = linkQuery(line.substring(1));
+                TextView t = make(11.5f, INK);
+                SpannableStringBuilder sb = new SpannableStringBuilder("· ");
+                sb.append(linkSpans(line.substring(1)));
+                t.setText(sb);
+                t.setPadding(0, (int) (3 * d), 0, (int) (3 * d));
+                if (q != null) {
+                    t.setOnClickListener(new View.OnClickListener() {
+                        public void onClick(View x) { runAsk(q); }
+                    });
+                    dpad(t, INK, "ask:link:" + q);
+                }
+                into.addView(t);
             } else if (line.startsWith("#")) {
                 LinearLayout h = new LinearLayout(this);
                 h.setOrientation(LinearLayout.HORIZONTAL);
@@ -969,7 +995,7 @@ public class LauncherActivity extends Activity {
                 into.addView(h);
             } else {
                 TextView l = make(11.5f, INK);
-                l.setText(line.isEmpty() ? " " : line);
+                l.setText(line.isEmpty() ? " " : linkText(line));
                 l.setLineSpacing(0, 1.15f);
                 l.setPadding(0, (int) (2 * d), 0, (int) (2 * d));
                 into.addView(l);
@@ -997,6 +1023,37 @@ public class LauncherActivity extends Activity {
         return card;
     }
 
+    // Links in answers: "{shown}" or "{shown|what to search}".
+    private static final java.util.regex.Pattern LINK = java.util.regex.Pattern.compile("\\{([^}|]*)(?:\\|([^}]*))?\\}");
+
+    /** The text as shown (links without their braces). */
+    private static String linkText(String s) {
+        return LINK.matcher(s).replaceAll("$1");
+    }
+
+    /** What the first link searches for, or null. */
+    private static String linkQuery(String s) {
+        java.util.regex.Matcher m = LINK.matcher(s);
+        if (!m.find()) return null;
+        return m.group(2) != null && !m.group(2).isEmpty() ? m.group(2) : m.group(1);
+    }
+
+    /** The text as shown, with links underlined. */
+    private static CharSequence linkSpans(String s) {
+        SpannableStringBuilder sb = new SpannableStringBuilder();
+        java.util.regex.Matcher m = LINK.matcher(s);
+        int at = 0;
+        while (m.find()) {
+            sb.append(s, at, m.start());
+            int st = sb.length();
+            sb.append(m.group(1));
+            sb.setSpan(new android.text.style.UnderlineSpan(), st, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            at = m.end();
+        }
+        sb.append(s.substring(at));
+        return sb;
+    }
+
     /** Keep pop-up boxes at the top of the screen so the touch keyboard never covers what you type. */
     private void pinTop(android.app.AlertDialog dlg) {
         android.view.Window w = dlg.getWindow();
@@ -1019,7 +1076,7 @@ public class LauncherActivity extends Activity {
         in.setSingleLine(true);
         in.setTypeface(Fonts.mono(this));
         in.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        in.setHint("mcdavid · inception · 40 usd · 250*1.05");
+        in.setHint("look up · math · convert");
         in.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
         box.addView(in);
         final TextView live = make(16, BLUE);

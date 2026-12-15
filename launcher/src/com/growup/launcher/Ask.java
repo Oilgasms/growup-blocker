@@ -109,6 +109,20 @@ final class Ask {
                     if (card != null) return card;
                 } catch (Exception ignored) {}
             }
+            java.util.regex.Matcher work = java.util.regex.Pattern.compile("^(.+?)\\s+(\\d{4})\\s+(film|tv series)$").matcher(q);
+            if (work.find()) {                                    // a title from a card's link: find exactly that one
+                try {
+                    String qid = Lookup.findWork(work.group(1), Integer.parseInt(work.group(2)), work.group(3).startsWith("tv"));
+                    if (qid != null) {
+                        Lookup.Hit h = new Lookup.Hit();
+                        h.title = work.group(1);
+                        h.qid = qid;
+                        if (hit != null && qid.equals(hit.qid)) h = hit;
+                        Answer card = Lookup.card(c, h);
+                        if (card != null) return card;
+                    }
+                } catch (Exception ignored) {}
+            }
             Answer w = null;
             if (hit != null && !hit.extract.isEmpty()) {
                 w = new Answer("WIKIPEDIA", hit.title);

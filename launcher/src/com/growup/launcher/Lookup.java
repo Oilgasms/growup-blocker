@@ -78,6 +78,18 @@ final class Lookup {
         return u.substring(u.lastIndexOf('/') + 1);
     }
 
+    /** A film or show by exact title and year ("Oppenheimer", 2023), for the links in a card. */
+    static String findWork(String title, int year, boolean tv) throws Exception {
+        String t = title.replace("\\", "").replace("\"", "");
+        JSONArray b = sparql("SELECT ?x WHERE { VALUES ?l { \"" + t + "\"@en \"" + t + "\"@mul }"
+                + " ?x rdfs:label ?l ; wdt:P31/wdt:P279* wd:" + (tv ? "Q5398426" : "Q11424") + " ."
+                + " OPTIONAL { ?x wdt:P577 ?d } OPTIONAL { ?x wdt:P580 ?s }"
+                + " FILTER(YEAR(COALESCE(?d, ?s)) = " + year + ") } LIMIT 1");
+        if (b == null || b.length() == 0) return null;
+        String u = val(b.getJSONObject(0), "x");
+        return u.substring(u.lastIndexOf('/') + 1);
+    }
+
     // ------------------------------------------------------------------ the card
     private static final String FACTS = "SELECT (SAMPLE(?d) AS ?desc) (SAMPLE(?b) AS ?birth) (SAMPLE(?dd) AS ?death)"
             + " (SAMPLE(?hv) AS ?h) (SAMPLE(?hu) AS ?hu_) (SAMPLE(?mv) AS ?m) (SAMPLE(?mu) AS ?mu_) (SAMPLE(?lab) AS ?name)"
@@ -215,7 +227,7 @@ final class Lookup {
             int n = 0;
             for (Work w : dir) {
                 if (n++ >= 14) { a.lines.add("+ " + (dir.size() - 14) + " more"); break; }
-                a.lines.add("=" + yearOrSoon(w) + "|" + w.name + (w.series ? " (tv)" : "") + (w.box > 0 ? "  " + money(w.box) : ""));
+                a.lines.add("=" + yearOrSoon(w) + "|" + title(w) + (w.series ? " (tv)" : "") + (w.box > 0 ? "  " + money(w.box) : ""));
             }
         }
         if (music) {
@@ -242,13 +254,13 @@ final class Lookup {
         if (k.length() > 0) a.lines.add("=KNOWN FOR|" + k);
         Work big = null;
         for (Work w : out) if (w.box > 0 && (big == null || w.box > big.box)) big = w;
-        if (big != null) a.lines.add("=BIGGEST|" + big.name + " · " + money(big.box));
+        if (big != null) a.lines.add("=BIGGEST|" + title(big) + " · " + money(big.box));
         sortNewest(out);
-        if (!out.isEmpty()) a.lines.add("=LATEST|" + out.get(0).name + " · " + out.get(0).year());
+        if (!out.isEmpty()) a.lines.add("=LATEST|" + title(out.get(0)) + " · " + out.get(0).year());
         if (!soon.isEmpty()) {
             sortNewest(soon);
             Work n = soon.get(soon.size() - 1);
-            a.lines.add("=NEXT|" + n.name + (n.start.isEmpty() ? " · tba" : " · " + monthYear(n.start)));
+            a.lines.add("=NEXT|" + title(n) + (n.start.isEmpty() ? " · tba" : " · " + monthYear(n.start)));
         }
         if (!list) return;
         a.lines.add("#FILMS + TV");
@@ -256,7 +268,7 @@ final class Lookup {
         for (Work w : out) {
             if (w.links < 3) continue;
             if (n++ >= 10) break;
-            a.lines.add("=" + w.year() + "|" + w.name + (w.series ? " (tv)" : ""));
+            a.lines.add("=" + w.year() + "|" + title(w) + (w.series ? " (tv)" : ""));
         }
     }
 
@@ -287,8 +299,13 @@ final class Lookup {
         if (!val(f, "desc").isEmpty()) a.lines.add("~" + val(f, "desc"));
         String rel = !val(f, "released").isEmpty() ? val(f, "released") : val(f, "started");
         if (!rel.isEmpty()) a.lines.add("=" + (show ? "STARTED" : "RELEASED") + "|" + day(rel));
-        if (!val(f, "directors").isEmpty()) a.lines.add("=DIRECTOR|" + val(f, "directors").replace("|", " · "));
+        if (!val(f, "directors").isEmpty()) {
+            StringBuilder dl = new StringBuilder();
+            for (String dn : val(f, "directors").split("\\|")) dl.append(dl.length() > 0 ? " · " : "").append(link(dn, dn));
+            a.lines.add("=" + (val(f, "directors").contains("|") ? "DIRECTORS" : "DIRECTOR") + "|" + dl);
+        }
         double rt = num(val(f, "runtime"));
+        if (rt > 600) rt = Math.round(rt / 60);                  // some films store seconds, not minutes
         if (rt > 0) a.lines.add("=RUNTIME|" + ((int) rt >= 60 ? (int) rt / 60 + "h " : "") + (int) rt % 60 + "m");
         if (!val(f, "seasons").isEmpty()) a.lines.add("=SEASONS|" + (int) num(val(f, "seasons")));
         if (!val(f, "genres").isEmpty()) {
@@ -306,9 +323,7 @@ final class Lookup {
         Collections.sort(stars, new Comparator<Work>() { public int compare(Work x, Work y) { return y.links - x.links; } });
         if (!stars.isEmpty()) {
             a.lines.add("#STARRING");
-            StringBuilder s = new StringBuilder();
-            for (int i = 0; i < stars.size() && i < 6; i++) s.append(i > 0 ? " · " : "").append(stars.get(i).name);
-            a.lines.add(s.toString());
+            for (int i = 0; i < stars.size() && i < 6; i++) a.lines.add(">" + link(stars.get(i).name, stars.get(i).name));
         }
         return a;
     }
@@ -449,6 +464,18 @@ final class Lookup {
         } catch (Exception e) {
             return null;
         }
+    }
+
+    /** "{shown|search}": a name the launcher lets you select to look it up. */
+    private static String link(String shown, String search) {
+        String s = shown.replace("{", "(").replace("}", ")").replace("|", "/");
+        String q = search.replace("{", "(").replace("}", ")").replace("|", "/");
+        return "{" + s + (q.equals(s) ? "" : "|" + q) + "}";
+    }
+
+    /** A film or show as a link that searches "Title 2023 film" (so it finds the right one). */
+    private static String title(Work w) {
+        return link(w.name, w.name + (w.year() > 0 ? " " + w.year() : "") + (w.series ? " tv series" : " film"));
     }
 
     // ------------------------------------------------------------------ helpers
