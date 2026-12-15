@@ -49,6 +49,7 @@
         <activity
             android:name=".SettingsActivity"
             android:exported="false"
+            android:windowSoftInputMode="adjustResize|stateHidden"
             android:theme="@android:style/Theme.NoTitleBar" />
 
         <!-- Screen saver: the launcher's clock, shown while charging. Pick it in Settings > Display > Screen saver. -->

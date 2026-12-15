@@ -734,9 +734,12 @@ public class LauncherActivity extends Activity {
         if (cur != null && !inside(cur, page)) cur = null;
         View next = page instanceof ViewGroup
                 ? FocusFinder.getInstance().findNextFocus((ViewGroup) page, cur, dir) : null;
-        if (page instanceof SnapScroll && (dir == View.FOCUS_UP || dir == View.FOCUS_DOWN)
-                && ((SnapScroll) page).dpadScroll(cur, next, dir == View.FOCUS_DOWN)) {
-            return true;                      // long DESK page (hockey): the arrows scroll the text
+        if ((dir == View.FOCUS_UP || dir == View.FOCUS_DOWN) && page instanceof ScrollView) {
+            boolean down = dir == View.FOCUS_DOWN;
+            if (page instanceof SnapScroll ? ((SnapScroll) page).dpadScroll(cur, next, down)
+                    : scrollInstead((ScrollView) page, cur, next, down, 0)) {
+                return true;                  // long text (hockey, a lookup card): the arrows scroll it
+            }
         }
         if (next != null) {
             next.requestFocus(dir);
@@ -850,69 +853,149 @@ public class LauncherActivity extends Activity {
         askBox.addView(dpad(q, INK, "ask"));
 
         Ask.Answer a = Ask.last(this);
-        if (a != null) {
-            LinearLayout card = new LinearLayout(this);
-            card.setOrientation(LinearLayout.VERTICAL);
-            card.setPadding((int) (10 * d), (int) (8 * d), (int) (10 * d), (int) (10 * d));
-            TextView kind = make(9, FADE);
-            kind.setLetterSpacing(0.3f);
-            kind.setText(a.kind);
-            kind.setDuplicateParentStateEnabled(true);
-            card.addView(kind);
-            boolean big = a.kind.equals("MATH") || a.kind.equals("CONVERT");
-            int body = 0;
-            if (big && !a.lines.isEmpty()) {                       // the question, small, above the answer
-                TextView ql = make(11.5f, FADE);
-                ql.setText(a.lines.get(0));
-                ql.setDuplicateParentStateEnabled(true);
-                card.addView(ql);
-                body = 1;
+        if (a != null) askBox.addView(answerCard(a));
+        restoreFocus(focusTag);
+    }
+
+    /**
+     * The last answer as a bordered receipt (thicker border when selected). Lines: "@" picture,
+     * "~" subtitle, "=LABEL|value" rows, "#HEADING", else text. With a picture, the name and the
+     * first few rows sit beside it.
+     */
+    private View answerCard(Ask.Answer a) {
+        final LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding((int) (10 * d), (int) (8 * d), (int) (10 * d), (int) (10 * d));
+        StateListDrawable bg = new StateListDrawable();
+        bg.addState(new int[]{android.R.attr.state_focused}, border(2.6f));
+        bg.addState(new int[]{android.R.attr.state_pressed}, border(2.6f));
+        bg.addState(new int[]{}, border(1f));
+        card.setBackground(bg);
+        card.setFocusable(true);
+        card.setTag("ask:answer");
+
+        boolean big = a.kind.equals("MATH") || a.kind.equals("CONVERT");
+        java.io.File pic = new java.io.File(getFilesDir(), "ask.png");
+        boolean hasPic = !a.lines.isEmpty() && a.lines.get(0).equals("@") && pic.exists();
+        LinearLayout head = card;
+        if (hasPic) {
+            LinearLayout top = new LinearLayout(this);
+            top.setOrientation(LinearLayout.HORIZONTAL);
+            android.graphics.Bitmap bm = android.graphics.BitmapFactory.decodeFile(pic.getAbsolutePath());
+            if (bm != null) {
+                android.widget.ImageView iv = new android.widget.ImageView(this);
+                android.graphics.drawable.BitmapDrawable bd = new android.graphics.drawable.BitmapDrawable(getResources(), bm);
+                bd.setFilterBitmap(false);                               // crisp printed dots
+                bd.setAntiAlias(false);
+                iv.setImageDrawable(bd);
+                iv.setScaleType(android.widget.ImageView.ScaleType.FIT_XY);
+                int w = (int) (92 * d);
+                LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(w, Math.round(w * bm.getHeight() / (float) bm.getWidth()));
+                ip.rightMargin = (int) (10 * d);
+                ip.topMargin = (int) (2 * d);
+                iv.setBackground(border(0.8f));
+                int b = Math.max(1, Math.round(d));
+                iv.setPadding(b, b, b, b);
+                top.addView(iv, ip);
             }
-            TextView title = make(big ? 18 : 13, big ? BLUE : INK);
-            title.setTypeface(Fonts.monoBold(this));
-            title.setText(a.title);
-            title.setTextIsSelectable(false);
-            title.setDuplicateParentStateEnabled(true);
-            title.setPadding(0, (int) (2 * d), 0, (int) (4 * d));
-            card.addView(title);
-            for (int i = body; i < a.lines.size(); i++) {
-                String line = a.lines.get(i);
-                TextView l = make(11.5f, line.startsWith("WIKIPEDIA · ") ? FADE : INK);
+            head = new LinearLayout(this);
+            head.setOrientation(LinearLayout.VERTICAL);
+            top.addView(head, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            card.addView(top);
+        }
+
+        TextView kind = make(9, FADE);
+        kind.setLetterSpacing(0.3f);
+        kind.setText(a.kind);
+        head.addView(kind);
+        int i = hasPic ? 1 : 0;
+        if (big && i < a.lines.size()) {                                  // the question, small, above the answer
+            TextView ql = make(11.5f, FADE);
+            ql.setText(a.lines.get(i++));
+            head.addView(ql);
+        }
+        TextView title = make(big ? 18 : 14, big ? BLUE : INK);
+        title.setTypeface(big ? Fonts.monoBold(this) : Fonts.display(this));
+        if (!big) title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+        title.setText(a.title);
+        title.setPadding(0, (int) (2 * d), 0, (int) (2 * d));
+        head.addView(title);
+        if (i < a.lines.size() && a.lines.get(i).startsWith("~")) {
+            TextView sub = make(10.5f, FADE);
+            sub.setText(a.lines.get(i++).substring(1));
+            sub.setPadding(0, 0, 0, (int) (4 * d));
+            head.addView(sub);
+        }
+        int beside = 0;
+        for (; i < a.lines.size(); i++) {
+            String line = a.lines.get(i);
+            LinearLayout into = hasPic && beside < 4 && line.startsWith("=") ? head : card;
+            if (into == head && line.startsWith("=")) beside++;
+            else if (hasPic) beside = 99;                                // the rest goes full width
+            if (line.startsWith("=")) {
+                int bar = line.indexOf('|');
+                TextView l = make(9.5f, FADE);
+                l.setLetterSpacing(0.12f);
+                l.setText(bar > 1 ? line.substring(1, bar) : "");
+                TextView v = make(11.5f, INK);
+                v.setGravity(Gravity.END);
+                v.setText(bar >= 0 ? line.substring(bar + 1) : line.substring(1));
+                into.addView(leaderRow(l, v, 2));
+            } else if (line.startsWith("#")) {
+                LinearLayout h = new LinearLayout(this);
+                h.setOrientation(LinearLayout.HORIZONTAL);
+                h.setGravity(Gravity.CENTER_VERTICAL);
+                h.setPadding(0, (int) (10 * d), 0, (int) (3 * d));
+                TextView t = make(9, FADE);
+                t.setLetterSpacing(0.3f);
+                t.setText(line.substring(1));
+                h.addView(t);
+                View rule = new View(this);
+                rule.setBackgroundColor(RED);
+                LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(0, (int) (1.6f * d), 1f);
+                rp.leftMargin = (int) (10 * d);
+                h.addView(rule, rp);
+                into.addView(h);
+            } else {
+                TextView l = make(11.5f, INK);
                 l.setText(line.isEmpty() ? " " : line);
                 l.setLineSpacing(0, 1.15f);
-                l.setDuplicateParentStateEnabled(true);
                 l.setPadding(0, (int) (2 * d), 0, (int) (2 * d));
-                card.addView(l);
+                into.addView(l);
             }
-            TextView hint = make(9, FADE);
-            hint.setText("tap: ask again · hold: clear");
-            hint.setGravity(Gravity.END);
-            hint.setPadding(0, (int) (6 * d), 0, 0);
-            hint.setDuplicateParentStateEnabled(true);
-            card.addView(hint);
-            card.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View x) { askDialog(); }
-            });
-            card.setOnLongClickListener(new View.OnLongClickListener() {
-                public boolean onLongClick(View x) {
-                    Ask.save(LauncherActivity.this, null);
-                    renderAsk();
-                    return true;
-                }
-            });
-            card.setBackground(null);
-            dpad(card, INK, "ask:answer");
-            android.widget.FrameLayout frame = new android.widget.FrameLayout(this);
-            frame.setBackground(border(1f));
-            int b = Math.max(1, Math.round(d));
-            frame.setPadding(b, b, b, b);
-            frame.addView(card);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.setMargins(0, (int) (2 * d), 0, (int) (6 * d));
-            askBox.addView(frame, lp);
         }
-        restoreFocus(focusTag);
+        TextView hint = make(9, FADE);
+        hint.setText("tap: ask again · hold: clear");
+        hint.setGravity(Gravity.END);
+        hint.setPadding(0, (int) (6 * d), 0, 0);
+        card.addView(hint);
+        card.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View x) { askDialog(); }
+        });
+        card.setOnLongClickListener(new View.OnLongClickListener() {
+            public boolean onLongClick(View x) {
+                Ask.save(LauncherActivity.this, null);
+                renderAsk();
+                return true;
+            }
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, (int) (2 * d), 0, (int) (6 * d));
+        card.setLayoutParams(lp);
+        return card;
+    }
+
+    /** Keep pop-up boxes at the top of the screen so the touch keyboard never covers what you type. */
+    private void pinTop(android.app.AlertDialog dlg) {
+        android.view.Window w = dlg.getWindow();
+        if (w == null) return;
+        WindowManager.LayoutParams lp = w.getAttributes();
+        lp.gravity = Gravity.TOP;
+        lp.y = (int) (6 * d);
+        w.setAttributes(lp);
+        w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE
+                | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
     }
 
     /** Type a question: math and conversions answer as you type; Enter looks words up. */
@@ -925,7 +1008,7 @@ public class LauncherActivity extends Activity {
         in.setSingleLine(true);
         in.setTypeface(Fonts.mono(this));
         in.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        in.setHint("250*1.05 · 40 usd · 10 km · mcdavid");
+        in.setHint("mcdavid · inception · 40 usd · 250*1.05");
         in.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
         box.addView(in);
         final TextView live = make(16, BLUE);
@@ -957,7 +1040,7 @@ public class LauncherActivity extends Activity {
                 return true;
             }
         });
-        dlg.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+        pinTop(dlg);
         dlg.show();
         in.requestFocus();
     }
@@ -1324,7 +1407,7 @@ public class LauncherActivity extends Activity {
                 return true;
             }
         });
-        dlg.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+        pinTop(dlg);
         dlg.show();
         in.requestFocus();
     }
@@ -2169,41 +2252,48 @@ public class LauncherActivity extends Activity {
             if (p != page || off) snapTo(p);
         }
 
-        /** Top and bottom of a descendant, in scroll coordinates. */
-        private int[] span(View v) {
-            Rect r = new Rect(0, 0, v.getWidth(), v.getHeight());
-            offsetDescendantRectToMyCoords(v, r);
-            return new int[]{r.top, r.bottom};
-        }
-
-        /**
-         * On the last (long) page, the arrows scroll through stretches with nothing to select, like the
-         * open hockey fold: down scrolls while the next stop is still off screen, up scrolls back until
-         * the selected row is in view again. Returns false to let the selection move as usual.
-         */
+        /** On the last (long) page the arrows scroll through stretches with nothing to select. */
         boolean dpadScroll(View cur, View next, boolean down) {
             int h = getHeight(), y = getScrollY(), end = last() * h;
             if (h <= 0 || page != last() || y < end - 2) return false;
-            int step = h * 2 / 3;
-            if (down) {
-                if (next != null && span(next)[0] < y + h) return false;          // next stop is in view
-                if (!canScrollVertically(1)) return false;
-                smoothScrollBy(0, step);
-                return true;
-            }
-            if (y <= end) return false;
-            boolean curAbove = cur == null || span(cur)[1] <= y;
-            boolean nextAbove = next == null || span(next)[1] <= y;
-            if (!curAbove && !nextAbove) return false;
-            if (!curAbove && next != null) return false;                          // ordinary move up
-            smoothScrollBy(0, -Math.min(step, y - end));
-            return true;
+            return scrollInstead(this, cur, next, down, end);
         }
 
         void snapTo(int p) {
             page = p;
             smoothScrollTo(0, p * getHeight());
         }
+    }
+
+    /** Top and bottom of a descendant, in the scroll view's content coordinates. */
+    private static int[] span(ScrollView sv, View v) {
+        Rect r = new Rect(0, 0, v.getWidth(), v.getHeight());
+        sv.offsetDescendantRectToMyCoords(v, r);
+        return new int[]{r.top, r.bottom};
+    }
+
+    /**
+     * Scroll instead of moving the selection when the next stop is off screen (down) or the selected
+     * row has scrolled away above (up), so long cards and lists can be read with the arrows.
+     * Returns false to let the selection move as usual. top = the highest the arrows may scroll to.
+     */
+    private static boolean scrollInstead(ScrollView sv, View cur, View next, boolean down, int top) {
+        int h = sv.getHeight(), y = sv.getScrollY();
+        if (h <= 0) return false;
+        int step = h * 2 / 3;
+        if (down) {
+            if (next != null && span(sv, next)[0] < y + h) return false;        // next stop is in view
+            if (!sv.canScrollVertically(1)) return false;
+            sv.smoothScrollBy(0, step);
+            return true;
+        }
+        if (y <= top) return false;
+        boolean curAbove = cur == null || span(sv, cur)[1] <= y;
+        boolean nextAbove = next == null || span(sv, next)[1] <= y;
+        if (!curAbove && !nextAbove) return false;
+        if (!curAbove && next != null) return false;                           // ordinary move up
+        sv.smoothScrollBy(0, -Math.min(step, y - top));
+        return true;
     }
 
     /** A faint dashed separator between list rows. */

@@ -91,13 +91,34 @@ final class Ask {
                 Answer d = define(q.substring(7).trim());
                 return d != null ? d : none(q, "no definition found");
             }
-            if (lower.startsWith("wiki ")) q = q.substring(5).trim();
-            Answer d = !q.contains(" ") && !lower.startsWith("wiki ") ? define(q) : null;
-            Answer w = wiki(q);
+            boolean wikiOnly = lower.startsWith("wiki ");
+            if (wikiOnly) q = q.substring(5).trim();
+            Lookup.Hit hit = null;
+            try { hit = Lookup.wikipedia(q); } catch (Exception ignored) {}
+            if (hit == null || hit.qid == null) {                // Wikipedia busy: Wikidata can still find it
+                String qid = null;
+                try { qid = Lookup.searchQid(q); } catch (Exception ignored) {}
+                if (qid != null) {
+                    if (hit == null) { hit = new Lookup.Hit(); hit.title = q; }
+                    hit.qid = qid;
+                }
+            }
+            if (hit != null && hit.qid != null) {                 // a person, film or show: the full card
+                try {
+                    Answer card = Lookup.card(c, hit);
+                    if (card != null) return card;
+                } catch (Exception ignored) {}
+            }
+            Answer w = null;
+            if (hit != null && !hit.extract.isEmpty()) {
+                w = new Answer("WIKIPEDIA", hit.title);
+                w.lines.add(hit.extract.endsWith("may refer to:") ? "several meanings — add a word or two" : hit.extract);
+            }
+            Answer d = !wikiOnly && !q.contains(" ") ? define(q) : null;
             if (d != null && w != null) {                     // a word: definition, then the article's opening
                 d.lines.add("");
-                d.lines.add("WIKIPEDIA · " + w.title);
-                d.lines.add(w.lines.isEmpty() ? "" : w.lines.get(0));
+                d.lines.add("#WIKIPEDIA · " + w.title.toUpperCase(Locale.US));
+                d.lines.add(Lookup.sentences(w.lines.get(0), 2, 300));
                 return d;
             }
             if (d != null) return d;
@@ -329,29 +350,11 @@ final class Ask {
         return a.lines.isEmpty() ? null : a;
     }
 
-    static Answer wiki(String q) throws Exception {
-        String url = "https://en.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&redirects=1"
-                + "&generator=search&gsrlimit=1&gsrsearch=" + URLEncoder.encode(q, "UTF-8")
-                + "&prop=extracts&exintro=1&explaintext=1&exchars=700";
-        String body = get(url);
-        if (body == null) return null;
-        JSONObject query = new JSONObject(body).optJSONObject("query");
-        JSONArray pages = query == null ? null : query.optJSONArray("pages");
-        if (pages == null || pages.length() == 0) return null;
-        JSONObject pg = pages.getJSONObject(0);
-        String ex = pg.optString("extract", "").replaceAll("\\s*\\([^()]*\\)", "").replaceAll("\\s+", " ").trim();
-        if (ex.isEmpty()) return null;
-        Answer a = new Answer("WIKIPEDIA", pg.optString("title", q));
-        if (ex.endsWith("may refer to:")) a.lines.add("several meanings — add a word or two");
-        else a.lines.add(ex);
-        return a;
-    }
-
     static String get(String url) throws Exception {
         HttpURLConnection con = (HttpURLConnection) new URL(url).openConnection();
         con.setConnectTimeout(10000);
         con.setReadTimeout(15000);
-        con.setRequestProperty("User-Agent", "GrowUpLauncher/1.0 (personal launcher)");
+        con.setRequestProperty("User-Agent", Lookup.UA);
         if (con.getResponseCode() != 200) return null;
         InputStream in = con.getInputStream();
         ByteArrayOutputStream bos = new ByteArrayOutputStream();

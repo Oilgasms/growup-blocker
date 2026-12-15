@@ -48,6 +48,7 @@ public class InboxActivity extends Activity {
     private LinearLayout body;
     private ScrollView scroll;
     private EditText input;
+    private TextView echo;
 
     private final BroadcastReceiver changed = new BroadcastReceiver() {
         public void onReceive(Context c, Intent i) { render(); }
@@ -74,7 +75,24 @@ public class InboxActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         root.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        if (key != null) root.addView(replyBar());
+        if (key != null) {
+            // What you're typing, mirrored at the very top: the touch keyboard covers the reply line.
+            echo = text(13, INK);
+            echo.setBackgroundColor(PAPER);
+            echo.setPadding(h, (int) (10 * d), h, (int) (10 * d));
+            echo.setMaxLines(4);
+            echo.setVisibility(View.GONE);
+            LinearLayout echoBox = new LinearLayout(this);
+            echoBox.setOrientation(LinearLayout.VERTICAL);
+            echoBox.addView(echo);
+            View rule = new View(this);
+            rule.setBackgroundColor(RED);
+            echoBox.addView(rule, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (2 * d)));
+            rule.setVisibility(View.GONE);
+            echo.setTag(rule);
+            root.addView(echoBox, 0);
+            root.addView(replyBar());
+        }
         setContentView(root);
     }
 
@@ -234,6 +252,11 @@ public class InboxActivity extends Activity {
         input.setBackground(underline);
         input.setPadding((int) (8 * d), (int) (8 * d), (int) (8 * d), (int) (8 * d));
         bar.addView(input, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        input.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+            public void onTextChanged(CharSequence s, int a, int b, int c) {}
+            public void afterTextChanged(android.text.Editable s) { showEcho(s.toString()); }
+        });
 
         TextView send = text(12, RED);
         send.setTypeface(Fonts.monoBold(this));
@@ -262,6 +285,20 @@ public class InboxActivity extends Activity {
             }
         });
         return bar;
+    }
+
+    /** "YOU › what you've typed▌" at the top while there's text in the reply line. */
+    private void showEcho(String txt) {
+        if (echo == null) return;
+        boolean on = !txt.isEmpty();
+        echo.setVisibility(on ? View.VISIBLE : View.GONE);
+        ((View) echo.getTag()).setVisibility(on ? View.VISIBLE : View.GONE);
+        if (!on) return;
+        if (txt.length() > 180) txt = "…" + txt.substring(txt.length() - 180);         // the end is what matters
+        android.text.SpannableString sp = new android.text.SpannableString("YOU ›  " + txt + "▌");
+        sp.setSpan(new android.text.style.ForegroundColorSpan(RED), 0, 5, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        sp.setSpan(new android.text.style.ForegroundColorSpan(FADE), sp.length() - 1, sp.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        echo.setText(sp);
     }
 
     private void sendReply() {
