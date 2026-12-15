@@ -125,6 +125,7 @@ public class ClockDream extends DreamService {
             weather.setVisibility(View.GONE);
         }
         moon.setText(Moon.symbol() + "  " + Moon.name());
+        PixelIcons.apply(moon);
 
         StringBuilder u = new StringBuilder();
         for (Config.HomeApp a : Config.HOME_APPS) {

@@ -358,7 +358,7 @@ public class LauncherActivity extends Activity {
         today.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
         today.addView(masthead("Today"));
         View rr = redRule();
-        ((LinearLayout.LayoutParams) rr.getLayoutParams()).bottomMargin = (int) (14 * d);
+        ((LinearLayout.LayoutParams) rr.getLayoutParams()).bottomMargin = (int) (6 * d);
         today.addView(rr);
 
         // Receipt line items: 01  workout ........ DONE, with what's in it printed underneath.
@@ -1561,6 +1561,7 @@ public class LauncherActivity extends Activity {
             g += " · DARK " + shown;
         }
         glanceView.setText(g.toUpperCase(Locale.US));
+        PixelIcons.apply(glanceView);
         glanceView.setVisibility(View.VISIBLE);
     }
 
@@ -1734,8 +1735,8 @@ public class LauncherActivity extends Activity {
     };
 
     // ---------------------------------------------------------------- TODAY: the date-due card
-    private int cardNumW() { return (int) (30 * d); }
-    private int cardStampW() { return (int) (72 * d); }
+    private int cardNumW() { return (int) (24 * d); }
+    private int cardStampW() { return (int) (50 * d); }
 
     private GradientDrawable border(float widthDp) {
         GradientDrawable g = new GradientDrawable();
@@ -1773,11 +1774,11 @@ public class LauncherActivity extends Activity {
     /** "02 | bible reading | →"  or, once done today, a blue rubber stamp: DONE. */
     private View todayRow(final Config.Shortcut s, int n) {
         boolean done = Sections.on(this, "streaks") && Streaks.doneToday(this, s.target);
-        LinearLayout r = cardRow((int) (44 * d));
+        LinearLayout r = cardRow((int) (34 * d));
         r.addView(cardCell(String.format(Locale.US, "%02d", n), 11, FADE, cardNumW(), Gravity.CENTER));
         LinearLayout item = new LinearLayout(this);
         item.setOrientation(LinearLayout.VERTICAL);
-        item.setPadding((int) (10 * d), (int) (9 * d), (int) (4 * d), (int) (9 * d));
+        item.setPadding((int) (8 * d), (int) (5 * d), (int) (4 * d), (int) (5 * d));
         item.setDuplicateParentStateEnabled(true);
         TextView l = make(13, INK);
         l.setText(s.label.toLowerCase(Locale.US));
@@ -1786,17 +1787,25 @@ public class LauncherActivity extends Activity {
         item.addView(l);
         List<String> blurb = s.target.startsWith("read:") ? Brief.lines(this, s.target.substring(5)) : new ArrayList<String>();
         if (!blurb.isEmpty() && Sections.on(this, "blurbs")) {
-            TextView b = make(10.5f, FADE);
-            b.setTextColor(inverted(FADE));
-            b.setLineSpacing(0, 1.1f);
-            b.setMaxLines(4);
-            b.setEllipsize(TextUtils.TruncateAt.END);
+            // Condensed: headlines one line each; everything else run together on a line or two.
+            boolean news = s.target.equals("read:news");
             StringBuilder sb = new StringBuilder();
-            for (String line : blurb) sb.append(sb.length() > 0 ? "\n" : "").append(s.target.equals("read:news") ? "· " + line : line);
-            b.setText(sb.toString());
-            b.setPadding(0, (int) (3 * d), 0, 0);
-            b.setDuplicateParentStateEnabled(true);
-            item.addView(b);
+            for (String line : blurb) {
+                String x = line.replaceFirst("^morning:\\s*", "am ").replaceFirst("^lunch:\\s*", "noon ")
+                        .replaceFirst("^evening:\\s*", "pm ");
+                sb.append(sb.length() == 0 ? "" : news ? "\n" : " · ").append(news ? "· " + x : x);
+            }
+            for (String part : news ? sb.toString().split("\n") : new String[]{sb.toString()}) {
+                TextView b = make(10, FADE);
+                b.setTextColor(inverted(FADE));
+                b.setLineSpacing(0, 1.05f);
+                if (news) b.setSingleLine(true); else b.setMaxLines(2);
+                b.setEllipsize(TextUtils.TruncateAt.END);
+                b.setText(part);
+                b.setPadding(0, (int) (1 * d), 0, 0);
+                b.setDuplicateParentStateEnabled(true);
+                item.addView(b);
+            }
         }
         r.addView(item, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
@@ -1929,6 +1938,7 @@ public class LauncherActivity extends Activity {
         stamp.setGravity(Gravity.CENTER);
         stamp.setText("updated " + new SimpleDateFormat("HH:mm", Locale.US).format(new Date(p.getLong("at", 0))));
         weatherBody.addView(stamp);
+        PixelIcons.applyTree(weatherBody);                     // ☀ ❄ ☁ … as printed pixel icons
     }
 
     // ---------------------------------------------------------------- apps content
