@@ -19,6 +19,14 @@
  *
  * To change what's in it, edit CONFIG below and Save. To send one now: run "sendPaperNow".
  * To stop it: run "stopPaper".
+ *
+ * ON YOUR PHONE (the Grow Up launcher's "news brief"): Deploy > New deployment > type "Web app",
+ * Execute as "Me", Who has access "Anyone" > Deploy, and copy the Web app URL into the launcher's
+ * setup, "News brief" link. It shows this morning's paper, and the top 3 front-page headlines
+ * appear under "news brief" on the TODAY page. (The paper has your newsletters in it: to lock the
+ * link, add a Script Property TOKEN = any secret word, then end the URL with ?token=that-word.)
+ * After pasting a new version of this file: Deploy > Manage deployments > pencil > Version
+ * "New version" > Deploy. The link stays the same.
  */
 
 const CONFIG = {
@@ -108,6 +116,7 @@ function sendPaperNow() {
   GmailApp.sendEmail(to, subject, toText(page), { htmlBody: page, name: CONFIG.title });
   commitSeen();
   fileNewsletterEmails();
+  savePaper(page);
   PropertiesService.getScriptProperties().setProperty('edition', String(EDITION.n));
   Logger.log('Sent to %s. Problems: %s', to, PROBLEMS.length ? PROBLEMS.join('; ') : 'none');
 }
@@ -161,7 +170,71 @@ function previewPaper() {
   Logger.log('Problems: %s', PROBLEMS.length ? PROBLEMS.join('; ') : 'none');
 }
 
+// ======================================================================= on the phone
+/**
+ * The web app: this morning's paper as a page, or with ?v=brief the top front-page headlines
+ * as {"lines":[...]} for the launcher's TODAY page. Uses the paper saved when it was sent;
+ * if today's hasn't gone out yet, builds one (without marking anything as used).
+ */
+function doGet(e) {
+  const p = (e && e.parameter) || {};
+  const token = PropertiesService.getScriptProperties().getProperty('TOKEN');
+  if (token && p.token !== token) return HtmlService.createHtmlOutput('Not this one.');
+  if (p.v === 'brief') {
+    let lines = savedHeadlines();
+    if (!lines) {
+      buildPaper();
+      lines = FRONT.slice(0, 3);
+    }
+    return ContentService.createTextOutput(JSON.stringify({ lines: lines }))
+        .setMimeType(ContentService.MimeType.JSON);
+  }
+  const page = savedPaper() || buildPaper();
+  return HtmlService.createHtmlOutput(page)
+      .setTitle(CONFIG.title)
+      .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
+/** Keep today's paper (gzipped, split into pieces small enough for Script Properties). */
+function savePaper(page) {
+  const props = PropertiesService.getScriptProperties();
+  const old = Number(props.getProperty('paper_n') || 0);
+  for (let i = 0; i < old; i++) props.deleteProperty('paper_' + i);
+  const packed = Utilities.base64Encode(Utilities.gzip(Utilities.newBlob(page, 'text/html', 'paper.html')).getBytes());
+  const out = { paper_day: fmt(new Date(), 'yyyy-MM-dd'), paper_n: '0', paper_heads: JSON.stringify(FRONT.slice(0, 3)) };
+  let n = 0;
+  for (let i = 0; i < packed.length; i += 8000) out['paper_' + n++] = packed.slice(i, i + 8000);
+  out.paper_n = String(n);
+  props.setProperties(out);
+}
+
+function savedPaper() {
+  const props = PropertiesService.getScriptProperties();
+  if (props.getProperty('paper_day') !== fmt(new Date(), 'yyyy-MM-dd')) return null;
+  const n = Number(props.getProperty('paper_n') || 0);
+  let packed = '';
+  for (let i = 0; i < n; i++) packed += props.getProperty('paper_' + i) || '';
+  if (!packed) return null;
+  try {
+    return Utilities.ungzip(Utilities.newBlob(Utilities.base64Decode(packed), 'application/x-gzip')).getDataAsString();
+  } catch (err) {
+    return null;
+  }
+}
+
+function savedHeadlines() {
+  const props = PropertiesService.getScriptProperties();
+  if (props.getProperty('paper_day') !== fmt(new Date(), 'yyyy-MM-dd')) return null;
+  try {
+    const h = JSON.parse(props.getProperty('paper_heads') || '[]');
+    return h.length ? h : null;
+  } catch (err) {
+    return null;
+  }
+}
+
 // ======================================================================= helpers
+const FRONT = [];            // today's front-page headlines, in the paper's order
 const UA = 'MorningPaper/1.0 (personal daily digest)';
 const PROBLEMS = [];
 const PENDING_SEEN = {};  // feed -> ids to remember once the paper is sent
@@ -252,6 +325,7 @@ function mixedStories(lists, lead) {
   for (let n = 0; lists.some(function (l) { return n < l.length; }); n++) {
     lists.forEach(function (l) { if (n < l.length) out.push(l[n]); });
   }
+  if (lead) out.forEach(function (i) { FRONT.push(stripTags(i.title)); });   // the front page, for the phone
   return out.map(function (i, n) { return story(i, lead && n === 0, true); }).join('');
 }
 
@@ -663,6 +737,7 @@ function simplifyEmailHtml(raw, bigImages) {
 function buildPaper() {
   PROBLEMS.length = 0;
   PENDING_THREADS.length = 0;
+  FRONT.length = 0;
   NEWSLETTER_BUDGET = 70000;
   EDITION.n = Number(PropertiesService.getScriptProperties().getProperty('edition') || 0) + 1;
 

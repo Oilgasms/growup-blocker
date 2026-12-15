@@ -58,7 +58,7 @@ public class SettingsActivity extends Activity {
         news = field(p.getString("url_news", ""));
         news.setHint("https://...");
         col.addView(news);
-        col.addView(note("Any web link, e.g. the \"view in browser\" link of your daily news email."));
+        col.addView(note("Your Morning Paper's web-app link (script.google.com/.../exec), or any web link."));
 
         col.addView(label("Keep these emails out of the inbox"));
         skip = field(p.getString(NotifService.PREF_EMAIL_SKIP, Config.EMAIL_SKIP));

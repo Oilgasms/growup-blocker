@@ -69,8 +69,15 @@ const ctx = {
   console,
   Logger: { log: (f, ...a) => { let i = 0; console.log(String(f).replace(/%s/g, () => a[i++])); } },
   Session: { getScriptTimeZone: () => TZNAME, getEffectiveUser: () => ({ getEmail: () => 'test@example.com' }) },
-  Utilities: { formatDate, sleep: () => {}, base64Encode: (x) => Buffer.from(x).toString('base64') },
-  PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => PROPS[k] || null, setProperty: (k, v) => { PROPS[k] = v; } }) },
+  Utilities: { formatDate, sleep: () => {}, base64Encode: (x) => Buffer.from(x).toString('base64'),
+    base64Decode: (s) => Buffer.from(s, 'base64'),
+    newBlob: (data) => { const b = Buffer.from(data); return { getBytes: () => b, getDataAsString: () => b.toString('utf8') }; },
+    gzip: (blob) => { const z = require('zlib').gzipSync(blob.getBytes()); return { getBytes: () => z }; },
+    ungzip: (blob) => { const u = require('zlib').gunzipSync(blob.getBytes()); return { getDataAsString: () => u.toString('utf8') }; } },
+  PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => (k in PROPS ? PROPS[k] : null), setProperty: (k, v) => { PROPS[k] = v; },
+    setProperties: (o) => Object.assign(PROPS, o), deleteProperty: (k) => { delete PROPS[k]; } }) },
+  HtmlService: { createHtmlOutput: (h) => { const o = { html: h, setTitle: () => o, addMetaTag: () => o }; return o; } },
+  ContentService: { MimeType: { JSON: 'json' }, createTextOutput: (t) => ({ text: t, setMimeType() { return this; } }) },
   UrlFetchApp: {
     fetch(url, opts) {
       const args = ['-s', '-L', '--retry', '3', '--retry-all-errors', '--max-time', '30', '-w', '\n%{http_code}', url];

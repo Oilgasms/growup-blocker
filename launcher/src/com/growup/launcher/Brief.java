@@ -22,7 +22,8 @@ import java.util.regex.Pattern;
  * The little blurb under each TODAY item:
  *   bible reading - today's passages, from your M'Cheyne script (its link + &v=brief)
  *   workout       - today's sets, from your workout script (its link + &v=brief)
- *   news brief    - the top 3 front-page headlines (Config.NEWS_FEED)
+ *   news brief    - your Morning Paper's top 3 front-page headlines (its web-app link + &v=brief),
+ *                   or the NYT front page (Config.NEWS_FEED) if the link is something else
  * Fetched once a day (retried every 30 min if it failed), kept on the phone.
  */
 final class Brief {
@@ -67,8 +68,10 @@ final class Brief {
                     if (today().equals(p.getString("day_" + key, ""))) continue;
                     p.edit().putLong("try_" + key, System.currentTimeMillis()).apply();
                     try {
-                        List<String> got = key.equals("news") ? headlines()
-                                : fromScript(links.getString("url_" + key, "").trim());
+                        String url = links.getString("url_" + key, "").trim();
+                        List<String> got = null;
+                        try { got = fromScript(url); } catch (Exception e) { if (!key.equals("news")) throw e; }
+                        if ((got == null || got.isEmpty()) && key.equals("news")) got = headlines();
                         if (got != null && !got.isEmpty()) {
                             StringBuilder sb = new StringBuilder();
                             for (String l : got) sb.append(l.replace('\n', ' ')).append('\n');
