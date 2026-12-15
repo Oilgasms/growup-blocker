@@ -36,6 +36,7 @@ final class Sections {
             {"email", "Emails in the inbox"},
             {"calls", "Missed calls in the inbox"},
             {"used", "Most used today (top of APPS)"},
+            {"ask", "Look up + quick math (top of APPS, or press /)"},
     };
 
     static boolean on(Context c, String key) {

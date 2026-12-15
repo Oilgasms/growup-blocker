@@ -90,7 +90,7 @@ public class LauncherActivity extends Activity {
     private ViewFlipper flipper;
     private TextView footer;
     private TextView clockView, dateView, alarmView, screenView, torchView;
-    private LinearLayout screenBox, todoBox, usedBox;
+    private LinearLayout screenBox, todoBox, usedBox, askBox;
     private TextView glanceView, focusView;
     private View timerView, focusRowView, quickView;
     private LinearLayout hockeyBox;
@@ -142,6 +142,10 @@ public class LauncherActivity extends Activity {
         refreshFooter();
 
         appsBox.removeAllViews();
+        askBox = new LinearLayout(this);
+        askBox.setOrientation(LinearLayout.VERTICAL);
+        appsBox.addView(askBox);
+        renderAsk();
         usedBox = new LinearLayout(this);
         usedBox.setOrientation(LinearLayout.VERTICAL);
         appsBox.addView(usedBox);
@@ -716,6 +720,12 @@ public class LauncherActivity extends Activity {
             jumpToLetter((char) ('a' + (k - KeyEvent.KEYCODE_A)));     // keyboard: type a letter, land on it
             return true;
         }
+        if (dir == 0 && flipper != null && e.getAction() == KeyEvent.ACTION_DOWN && Sections.on(this, "ask")
+                && (k == KeyEvent.KEYCODE_SLASH || k == KeyEvent.KEYCODE_SEARCH)) {
+            showPage(APPS);                                         // keyboard: "/" asks from anywhere
+            askDialog();
+            return true;
+        }
         if (dir == 0 || flipper == null) return super.dispatchKeyEvent(e);
         if (e.getAction() != KeyEvent.ACTION_DOWN) return true;
 
@@ -818,6 +828,161 @@ public class LauncherActivity extends Activity {
         tr.setGravity(Gravity.END);
         tr.setText(ScreenTime.format(total) + " / " + ScreenTime.format(Config.SCREEN_GOAL_MIN * 60000L));
         screenBox.addView(leaderRow(tl, tr, 4));
+    }
+
+    // ---------------------------------------------------------------- ask: look up + quick math
+    /** APPS page top: "?  look up · math" and, under it, the last answer as a receipt. */
+    private void renderAsk() {
+        if (askBox == null) return;
+        Object focusTag = focusedTag();
+        askBox.removeAllViews();
+        if (!Sections.on(this, "ask")) return;
+        TextView q = make(13, FADE);
+        SpannableString sp = new SpannableString("?   look up · math · convert");
+        sp.setSpan(new ForegroundColorSpan(BLUE), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        sp.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        q.setText(sp);
+        int v = (int) (8 * d);
+        q.setPadding(0, v, 0, v);
+        q.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View x) { askDialog(); }
+        });
+        askBox.addView(dpad(q, INK, "ask"));
+
+        Ask.Answer a = Ask.last(this);
+        if (a != null) {
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setPadding((int) (10 * d), (int) (8 * d), (int) (10 * d), (int) (10 * d));
+            TextView kind = make(9, FADE);
+            kind.setLetterSpacing(0.3f);
+            kind.setText(a.kind);
+            kind.setDuplicateParentStateEnabled(true);
+            card.addView(kind);
+            boolean big = a.kind.equals("MATH") || a.kind.equals("CONVERT");
+            int body = 0;
+            if (big && !a.lines.isEmpty()) {                       // the question, small, above the answer
+                TextView ql = make(11.5f, FADE);
+                ql.setText(a.lines.get(0));
+                ql.setDuplicateParentStateEnabled(true);
+                card.addView(ql);
+                body = 1;
+            }
+            TextView title = make(big ? 18 : 13, big ? BLUE : INK);
+            title.setTypeface(Fonts.monoBold(this));
+            title.setText(a.title);
+            title.setTextIsSelectable(false);
+            title.setDuplicateParentStateEnabled(true);
+            title.setPadding(0, (int) (2 * d), 0, (int) (4 * d));
+            card.addView(title);
+            for (int i = body; i < a.lines.size(); i++) {
+                String line = a.lines.get(i);
+                TextView l = make(11.5f, line.startsWith("WIKIPEDIA · ") ? FADE : INK);
+                l.setText(line.isEmpty() ? " " : line);
+                l.setLineSpacing(0, 1.15f);
+                l.setDuplicateParentStateEnabled(true);
+                l.setPadding(0, (int) (2 * d), 0, (int) (2 * d));
+                card.addView(l);
+            }
+            TextView hint = make(9, FADE);
+            hint.setText("tap: ask again · hold: clear");
+            hint.setGravity(Gravity.END);
+            hint.setPadding(0, (int) (6 * d), 0, 0);
+            hint.setDuplicateParentStateEnabled(true);
+            card.addView(hint);
+            card.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View x) { askDialog(); }
+            });
+            card.setOnLongClickListener(new View.OnLongClickListener() {
+                public boolean onLongClick(View x) {
+                    Ask.save(LauncherActivity.this, null);
+                    renderAsk();
+                    return true;
+                }
+            });
+            card.setBackground(null);
+            dpad(card, INK, "ask:answer");
+            android.widget.FrameLayout frame = new android.widget.FrameLayout(this);
+            frame.setBackground(border(1f));
+            int b = Math.max(1, Math.round(d));
+            frame.setPadding(b, b, b, b);
+            frame.addView(card);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.setMargins(0, (int) (2 * d), 0, (int) (6 * d));
+            askBox.addView(frame, lp);
+        }
+        restoreFocus(focusTag);
+    }
+
+    /** Type a question: math and conversions answer as you type; Enter looks words up. */
+    private void askDialog() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int p = (int) (20 * d);
+        box.setPadding(p, (int) (8 * d), p, 0);
+        final android.widget.EditText in = new android.widget.EditText(this);
+        in.setSingleLine(true);
+        in.setTypeface(Fonts.mono(this));
+        in.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        in.setHint("250*1.05 · 40 usd · 10 km · mcdavid");
+        in.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        box.addView(in);
+        final TextView live = make(16, BLUE);
+        live.setTypeface(Fonts.monoBold(this));
+        live.setPadding(0, (int) (6 * d), 0, (int) (4 * d));
+        box.addView(live);
+        in.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+            public void onTextChanged(CharSequence s, int a, int b, int c) {}
+            public void afterTextChanged(android.text.Editable s) {
+                String pv = Ask.preview(LauncherActivity.this, s.toString());
+                live.setText(pv == null ? "" : pv);
+            }
+        });
+        final android.app.AlertDialog dlg = new android.app.AlertDialog.Builder(this,
+                android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+                .setTitle("Ask")
+                .setView(box)
+                .setPositiveButton("Go", new android.content.DialogInterface.OnClickListener() {
+                    public void onClick(android.content.DialogInterface di, int w) { runAsk(in.getText().toString()); }
+                })
+                .setNegativeButton("Cancel", null)
+                .create();
+        in.setOnEditorActionListener(new TextView.OnEditorActionListener() {
+            public boolean onEditorAction(TextView v, int action, KeyEvent e) {
+                if (e != null && e.getAction() != KeyEvent.ACTION_DOWN) return true;
+                dlg.dismiss();
+                runAsk(in.getText().toString());
+                return true;
+            }
+        });
+        dlg.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+        dlg.show();
+        in.requestFocus();
+    }
+
+    private void runAsk(final String q) {
+        if (q.trim().isEmpty()) return;
+        Ask.Answer quick = Ask.local(this, q, false);
+        Ask.Answer wait = new Ask.Answer("ASK", q.trim());
+        wait.lines.add(quick != null ? "…" : "looking it up…");
+        Ask.save(this, wait);
+        renderAsk();
+        final Context app = getApplicationContext();
+        new Thread(new Runnable() {
+            public void run() {
+                final Ask.Answer a = Ask.answer(app, q);
+                handler.post(new Runnable() {
+                    public void run() {
+                        Ask.save(LauncherActivity.this, a);
+                        renderAsk();
+                        View card = askBox == null ? null : askBox.findViewWithTag("ask:answer");
+                        if (card != null && flipper != null && flipper.getDisplayedChild() == APPS) card.requestFocus();
+                    }
+                });
+            }
+        }).start();
     }
 
     /** APPS page top: the 4 apps you've used most today, so they're one tap away. */
