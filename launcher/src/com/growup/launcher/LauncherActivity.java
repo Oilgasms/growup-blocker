@@ -250,16 +250,19 @@ public class LauncherActivity extends Activity {
     }
 
     // ---------------------------------------------------------------- pages
+    /** The home page is drawn 5% tighter than the other pages (text and spacing). */
+    private static final float HOME_K = 0.95f;
+
     private View buildHome() {
         LinearLayout col = column();
         col.setGravity(Gravity.CENTER);
 
-        dateView = make(9.5f, FADE);
+        dateView = make(9.5f * HOME_K, FADE);
         dateView.setGravity(Gravity.CENTER);
         dateView.setLetterSpacing(0.28f);
         col.addView(dateView);
 
-        clockView = make(48, INK);
+        clockView = make(48 * HOME_K, INK);
         clockView.setTypeface(Fonts.display(this));
         clockView.setGravity(Gravity.CENTER);
         clockView.setPadding(0, (int) (2 * d), 0, 0);
@@ -276,7 +279,7 @@ public class LauncherActivity extends Activity {
         dpad(clockView, INK, "clock");
         col.addView(clockView);
 
-        glanceView = make(9.5f, BLUE);
+        glanceView = make(9.5f * HOME_K, BLUE);
         glanceView.setLetterSpacing(0.2f);
         glanceView.setGravity(Gravity.CENTER);
         glanceView.setVisibility(View.GONE);
@@ -286,13 +289,13 @@ public class LauncherActivity extends Activity {
         dpad(glanceView, BLUE, "glance");
         col.addView(glanceView);
 
-        alarmView = make(9.5f, FADE);
+        alarmView = make(9.5f * HOME_K, FADE);
         alarmView.setLetterSpacing(0.2f);
         alarmView.setGravity(Gravity.CENTER);
         alarmView.setVisibility(View.GONE);
         col.addView(alarmView);
 
-        focusView = make(9.5f, INK);
+        focusView = make(9.5f * HOME_K, INK);
         focusView.setLetterSpacing(0.2f);
         focusView.setGravity(Gravity.CENTER);
         focusView.setTypeface(Fonts.monoBold(this));
@@ -303,7 +306,7 @@ public class LauncherActivity extends Activity {
         dpad(focusView, INK, "focus");
         col.addView(focusView);
 
-        torchView = make(9.5f, RED);
+        torchView = make(9.5f * HOME_K, RED);
         torchView.setLetterSpacing(0.2f);
         torchView.setGravity(Gravity.CENTER);
         torchView.setTypeface(Fonts.monoBold(this));
@@ -315,7 +318,11 @@ public class LauncherActivity extends Activity {
         dpad(torchView, RED, "torch");
         col.addView(torchView);
 
-        col.addView(redRule());
+        View homeRule = redRule();
+        LinearLayout.LayoutParams hr = (LinearLayout.LayoutParams) homeRule.getLayoutParams();
+        hr.topMargin = Math.round(hr.topMargin * HOME_K);
+        hr.bottomMargin = Math.round(hr.bottomMargin * HOME_K);
+        col.addView(homeRule);
 
         homeAppsBox = new LinearLayout(this);
         homeAppsBox.setOrientation(LinearLayout.VERTICAL);
@@ -327,10 +334,10 @@ public class LauncherActivity extends Activity {
         col.addView(mediaBox, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        screenView = make(9.5f, FADE);
+        screenView = make(9.5f * HOME_K, FADE);
         screenView.setLetterSpacing(0.2f);
         screenView.setGravity(Gravity.CENTER);
-        screenView.setPadding(0, (int) (10 * d), 0, (int) (2 * d));
+        screenView.setPadding(0, (int) (10 * HOME_K * d), 0, (int) (2 * d));
         screenView.setOnClickListener(new View.OnClickListener() {
             public void onClick(View x) {
                 if (!ScreenTime.allowed(LauncherActivity.this))
@@ -502,16 +509,18 @@ public class LauncherActivity extends Activity {
 
     /** "messages" ....... * (red when unread). */
     private View homeAppRow(String label, final String pkg) {
-        TextView l = make(13, INK);
+        TextView l = make(13 * HOME_K, INK);
         l.setText(label.toLowerCase(Locale.US));
 
         int n = NotifService.count(pkg);
-        TextView star = make(13, RED);
+        TextView star = make(13 * HOME_K, RED);
         star.setTypeface(Fonts.monoBold(this));
         star.setGravity(Gravity.END);
         star.setText(n > 0 ? stars(n) : "");
 
         LinearLayout r = leaderRow(l, star, 5);
+        int pv = Math.round(5 * HOME_K * d);
+        r.setPadding(r.getPaddingLeft(), pv, r.getPaddingRight(), pv);
         r.setOnClickListener(new View.OnClickListener() {
             public void onClick(View x) { launchPackage(pkg); }
         });
@@ -586,11 +595,11 @@ public class LauncherActivity extends Activity {
 
         LinearLayout info = new LinearLayout(this);
         info.setOrientation(LinearLayout.VERTICAL);
-        TextView title = make(12, INK);
+        TextView title = make(12 * HOME_K, INK);
         title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END);
         title.setText(Media.title(mc));
-        TextView sub = make(9.5f, FADE);
+        TextView sub = make(9.5f * HOME_K, FADE);
         sub.setSingleLine(true);
         sub.setEllipsize(TextUtils.TruncateAt.END);
         String st = Media.subtitle(mc);
@@ -606,7 +615,7 @@ public class LauncherActivity extends Activity {
         final MediaController.TransportControls tc = mc.getTransportControls();
         LinearLayout ctl = new LinearLayout(this);
         ctl.setOrientation(LinearLayout.HORIZONTAL);
-        ctl.setPadding(0, (int) (7 * d), 0, 0);
+        ctl.setPadding(0, (int) (7 * HOME_K * d), 0, 0);
         ctl.addView(control("« replay", false, "media:replay", new Runnable() {
             public void run() { if (podcast) tc.rewind(); else tc.seekTo(0); }
         }));
@@ -623,7 +632,7 @@ public class LauncherActivity extends Activity {
     /** A big receipt-style box button: outlined, filled (inverted) when pressed or D-pad selected. */
     private TextView control(String s, boolean main, String tag, final Runnable action) {
         int color = main ? RED : INK;
-        TextView t = make(11.5f, color);
+        TextView t = make(11.5f * HOME_K, color);
         t.setTypeface(Fonts.monoBold(this));
         t.setGravity(Gravity.CENTER);
         t.setText(s);
