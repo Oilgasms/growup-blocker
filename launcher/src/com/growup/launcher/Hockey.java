@@ -58,11 +58,17 @@ final class Hockey {
                     }
                     e.putLong("at", System.currentTimeMillis()).apply();
                     // standings + leaders change slowly: every 2 hours
-                    if (System.currentTimeMillis() - prefs(c).getLong("at2", 0) > 2 * 3600 * 1000L) {
+                    if (System.currentTimeMillis() - prefs(c).getLong("at3", 0) > 2 * 3600 * 1000L) {
                         SharedPreferences.Editor e2 = prefs(c).edit();
-                        try { String st = standings(); if (st != null) e2.putString("standings", st); } catch (Exception ignored) {}
+                        try {
+                            JSONObject all = get("https://api-web.nhle.com/v1/standings/now");
+                            for (String conf : new String[]{"W", "E"}) {
+                                String st = standings(all, conf);
+                                if (st != null) e2.putString("standings_" + conf, st);
+                            }
+                        } catch (Exception ignored) {}
                         try { String ld = leaders(); if (ld != null) e2.putString("leaders", ld); } catch (Exception ignored) {}
-                        e2.putLong("at2", System.currentTimeMillis()).apply();
+                        e2.putLong("at3", System.currentTimeMillis()).apply();
                     }
                 } catch (Exception ignored) {
                     // offline: keep the last scores
@@ -170,17 +176,16 @@ final class Hockey {
     }
 
     /**
-     * Your conference (Config.NHL_CONF) in wild-card form: each division's top 3, then the
+     * One conference ("W" / "E") in wild-card form: each division's top 3, then the
      * wild-card race. Lines: group|place|team|pts|gp|w-l-otl ; ...  (group = division name or "WILD CARD")
      */
-    private static String standings() throws Exception {
-        JSONObject root = get("https://api-web.nhle.com/v1/standings/now");
+    private static String standings(JSONObject root, String confAbbrev) throws Exception {
         JSONArray all = root == null ? null : root.optJSONArray("standings");
         if (all == null) return null;
         java.util.List<JSONObject> conf = new java.util.ArrayList<JSONObject>();
         for (int i = 0; i < all.length(); i++) {
             JSONObject t = all.getJSONObject(i);
-            if (Config.NHL_CONF.equalsIgnoreCase(t.optString("conferenceAbbrev"))) conf.add(t);
+            if (confAbbrev.equalsIgnoreCase(t.optString("conferenceAbbrev"))) conf.add(t);
         }
         java.util.LinkedHashMap<String, java.util.List<JSONObject>> divs = new java.util.LinkedHashMap<String, java.util.List<JSONObject>>();
         java.util.List<JSONObject> wild = new java.util.ArrayList<JSONObject>();

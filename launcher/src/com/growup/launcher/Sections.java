@@ -15,7 +15,7 @@ final class Sections {
             {"torch", "Flashlight on long-press of the clock"},
             {"raccoon", "8-bit raccoon that follows the d-pad"},
             {"#TODAY PAGE", ""},
-            {"streaks", "✓ on workout / bible / news when done today"},
+            {"streaks", "DONE stamp on workout / bible / news"},
             {"#DESK PAGE", ""},
             {"todo", "To do list"},
             {"timers", "Timers"},

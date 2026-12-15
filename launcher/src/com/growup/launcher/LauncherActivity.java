@@ -344,19 +344,42 @@ public class LauncherActivity extends Activity {
         today.addView(hint("↑ home"));
         today.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
         today.addView(masthead("Today"));
+        View rr = redRule();
+        ((LinearLayout.LayoutParams) rr.getLayoutParams()).bottomMargin = (int) (14 * d);
+        today.addView(rr);
+
+        // A library "date due" card: double border, DATE DUE header, numbered rows, stamp column.
+        LinearLayout inner = new LinearLayout(this);
+        inner.setOrientation(LinearLayout.VERTICAL);
+        inner.setBackground(border(0.8f));
+        TextView due = make(17, INK);
+        due.setTypeface(Fonts.display(this));
+        due.setLetterSpacing(0.12f);
+        due.setGravity(Gravity.CENTER);
+        due.setText("DATE DUE");
+        due.setPadding(0, (int) (10 * d), 0, 0);
+        inner.addView(due);
         todayDate = make(9.5f, FADE);
         todayDate.setGravity(Gravity.CENTER);
-        todayDate.setLetterSpacing(0.28f);
-        todayDate.setPadding(0, (int) (4 * d), 0, 0);
-        today.addView(todayDate);
-        today.addView(redRule());
-        shortcutBox = new LinearLayout(this);
+        todayDate.setLetterSpacing(0.25f);
+        todayDate.setPadding(0, (int) (4 * d), 0, (int) (8 * d));
+        inner.addView(todayDate);
+        inner.addView(new DoubleRule(this, d), new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, (int) (5 * d)));
+        shortcutBox = new CardColumns(this, (int) (6 * d) + cardNumW(), (int) (6 * d) + cardStampW(), LINE);
         shortcutBox.setOrientation(LinearLayout.VERTICAL);
-        today.addView(shortcutBox);
+        inner.addView(shortcutBox);
+        android.widget.FrameLayout card = new android.widget.FrameLayout(this);
+        card.setBackground(border(1.5f));
+        int ci = (int) (3 * d);
+        card.setPadding(ci, ci, ci, ci);
+        card.addView(inner);
+        today.addView(card);
+
         tallyView = make(9.5f, FADE);
         tallyView.setGravity(Gravity.CENTER);
-        tallyView.setLetterSpacing(0.25f);
-        tallyView.setPadding(0, (int) (14 * d), 0, 0);
+        tallyView.setLetterSpacing(0.22f);
+        tallyView.setPadding(0, (int) (12 * d), 0, 0);
         today.addView(tallyView);
         today.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
         today.addView(hint("desk ↓"));
@@ -470,9 +493,10 @@ public class LauncherActivity extends Activity {
         else mediaBox.removeAllViews();
 
         shortcutBox.removeAllViews();
+        shortcutBox.addView(cardHeader());
         for (int i = 0; i < Config.SHORTCUTS.length; i++) {
-            if (i > 0) shortcutBox.addView(divider());
-            shortcutBox.addView(todayRow(Config.SHORTCUTS[i]));
+            shortcutBox.addView(hairline());
+            shortcutBox.addView(todayRow(Config.SHORTCUTS[i], i + 1));
         }
         refreshWeek();
         renderHockey();
@@ -848,7 +872,8 @@ public class LauncherActivity extends Activity {
         int doneToday = 0;
         for (Config.Shortcut sc : Config.SHORTCUTS) if (Streaks.doneToday(this, sc.target)) doneToday++;
         int all = Config.SHORTCUTS.length;
-        tallyView.setText(doneToday == all ? "ALL " + all + " DONE TODAY  ✓" : doneToday + " OF " + all + " DONE TODAY");
+        tallyView.setText(doneToday == all ? "ALL STAMPED · SEE YOU TOMORROW"
+                : "RETURN BY MIDNIGHT · " + doneToday + " OF " + all + " STAMPED");
         tallyView.setTextColor(doneToday == all ? BLUE : FADE);
         tallyView.setTypeface(doneToday == all ? Fonts.monoBold(this) : Fonts.mono(this));
     }
@@ -900,9 +925,16 @@ public class LauncherActivity extends Activity {
 
     /** Wild-card standings: each division's top 3, then the wild-card race with a cut line after 2. */
     private void renderStandings(SharedPreferences p) {
-        String st = p.getString("standings", "");
-        if (st.isEmpty() || !Sections.on(this, "standings")) return;
-        hockeyBox.addView(sectionLabel(Config.NHL_CONF.equalsIgnoreCase("W") ? "WEST · STANDINGS" : "EAST · STANDINGS"));
+        if (!Sections.on(this, "standings")) return;
+        boolean westFirst = !Config.NHL_CONF.equalsIgnoreCase("E");
+        for (String conf : westFirst ? new String[]{"W", "E"} : new String[]{"E", "W"}) {
+            String st = p.getString("standings_" + conf, "");
+            if (!st.isEmpty()) renderConference(conf.equals("W") ? "WEST · STANDINGS" : "EAST · STANDINGS", st);
+        }
+    }
+
+    private void renderConference(String title, String st) {
+        hockeyBox.addView(sectionLabel(title));
         String group = "";
         for (String line : st.split(";")) {
             String[] f = line.split("\\|", -1);
@@ -1287,22 +1319,120 @@ public class LauncherActivity extends Activity {
         }
     };
 
-    /** TODAY page line: "workout ........ →" (red arrow). */
-    private View todayRow(final Config.Shortcut s) {
-        TextView l = make(13, INK);
-        l.setText(s.label.toLowerCase(Locale.US));
-        TextView arrow = make(13, RED);
-        arrow.setTypeface(Fonts.monoBold(this));
-        arrow.setGravity(Gravity.END);
+    // ---------------------------------------------------------------- TODAY: the date-due card
+    private int cardNumW() { return (int) (30 * d); }
+    private int cardStampW() { return (int) (72 * d); }
+
+    private GradientDrawable border(float widthDp) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(PAPER);
+        g.setStroke(Math.max(1, Math.round(widthDp * d)), INK);
+        return g;
+    }
+
+    private View hairline() {
+        View v = new View(this);
+        v.setBackgroundColor(LINE);
+        v.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, Math.round(d))));
+        return v;
+    }
+
+    /** "NO. | ITEM | STAMP" */
+    private View cardHeader() {
+        LinearLayout r = cardRow((int) (24 * d));
+        r.addView(cardCell("NO.", 8.5f, FADE, cardNumW(), Gravity.CENTER));
+        TextView it = make(8.5f, FADE);
+        it.setLetterSpacing(0.2f);
+        it.setText("ITEM");
+        it.setPadding((int) (10 * d), 0, 0, 0);
+        r.addView(it, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        r.addView(cardCell("STAMP", 8.5f, FADE, cardStampW(), Gravity.CENTER));
+        return r;
+    }
+
+    private LinearLayout cardRow(int minH) {
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setMinimumHeight(minH);
+        int p = (int) (6 * d);
+        r.setPadding(p, 0, p, 0);
+        return r;
+    }
+
+    private TextView cardCell(String text, float sp, int color, int width, int gravity) {
+        TextView t = make(sp, color);
+        if (sp < 9) t.setLetterSpacing(0.2f);
+        t.setText(text);
+        t.setGravity(gravity);
+        t.setLayoutParams(new LinearLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return t;
+    }
+
+    /** "02 | bible reading | →"  or, once done today, a blue rubber stamp: DONE. */
+    private View todayRow(final Config.Shortcut s, int n) {
         boolean done = Sections.on(this, "streaks") && Streaks.doneToday(this, s.target);
-        arrow.setText(done ? "✓" : "→");                  // just a ✓ once it's done today
-        if (done) arrow.setTextColor(BLUE);
-        if (done) l.setTextColor(FADE);
-        LinearLayout r = leaderRow(l, arrow, 7);
+        LinearLayout r = cardRow((int) (44 * d));
+        r.addView(cardCell(String.format(Locale.US, "%02d", n), 11, FADE, cardNumW(), Gravity.CENTER));
+        TextView l = make(13, done ? FADE : INK);
+        l.setText(s.label.toLowerCase(Locale.US));
+        l.setPadding((int) (10 * d), 0, 0, 0);
+        r.addView(l, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        android.widget.FrameLayout cell = new android.widget.FrameLayout(this);
+        TextView mark = make(done ? 10 : 13, done ? BLUE : RED);
+        mark.setTypeface(Fonts.monoBold(this));
+        if (done) {
+            mark.setText("DONE");
+            mark.setLetterSpacing(0.18f);
+            GradientDrawable ink = new GradientDrawable();
+            ink.setStroke(Math.max(1, Math.round(1.6f * d)), BLUE);
+            mark.setBackground(ink);
+            mark.setPadding((int) (7 * d), (int) (1 * d), (int) (5 * d), (int) (1 * d));
+            mark.setRotation(-9);
+            mark.setAlpha(0.92f);
+        } else {
+            mark.setText("→");
+        }
+        cell.addView(mark, new android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        r.addView(cell, new LinearLayout.LayoutParams(cardStampW(), ViewGroup.LayoutParams.MATCH_PARENT));
+
         r.setOnClickListener(new View.OnClickListener() {
             public void onClick(View x) { launchTarget(s); }
         });
         return dpad(r, INK, "today:" + s.target);
+    }
+
+    /** Two thin ink lines, like the rule under a library card's header. */
+    private static class DoubleRule extends View {
+        private final Paint p = new Paint();
+        private final float d;
+        DoubleRule(Context c, float d) { super(c); this.d = d; p.setColor(INK); }
+        @Override protected void onDraw(Canvas c) {
+            float t = Math.max(1, d);
+            c.drawRect(0, 0, getWidth(), t, p);
+            c.drawRect(0, getHeight() - t, getWidth(), getHeight(), p);
+        }
+    }
+
+    /** The card's rows, with the two column rules (after NO. and before STAMP) drawn behind them. */
+    private static class CardColumns extends LinearLayout {
+        private final Paint p = new Paint();
+        private final int left, right;
+        CardColumns(Context c, int left, int right, int color) {
+            super(c);
+            this.left = left;
+            this.right = right;
+            p.setColor(color);
+            setWillNotDraw(false);
+        }
+        @Override protected void dispatchDraw(Canvas c) {
+            float w = Math.max(1, getResources().getDisplayMetrics().density);
+            c.drawRect(left, 0, left + w, getHeight(), p);
+            c.drawRect(getWidth() - right, 0, getWidth() - right + w, getHeight(), p);
+            super.dispatchDraw(c);
+        }
     }
 
     /** Small faded hint, e.g. "today ↓". */
