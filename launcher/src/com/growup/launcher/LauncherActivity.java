@@ -82,7 +82,7 @@ public class LauncherActivity extends Activity {
     private static final int RED = INK;
     private static final int BLUE = INK;
 
-    private static final int WEATHER = 0, HOME = 1, INBOX = 2, APPS = 3;
+    private static final int NEAR = 0, WEATHER = 1, HOME = 2, INBOX = 3, APPS = 4;
 
     /** In ReaderActivity.PREFS: show this home screen over the lock screen (instead of Android's clock). */
     static final String PREF_OVER_LOCK = "over_lock";
@@ -126,16 +126,18 @@ public class LauncherActivity extends Activity {
                 View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | 0x10 /* LIGHT_NAV_BAR */);
 
         flipper = new ViewFlipper(this);
-        flipper.addView(wrapScroll(buildWeather()));   // 0
-        flipper.addView(buildHome());                   // 1
-        flipper.addView(wrapScroll(buildInbox()));      // 2
-        flipper.addView(wrapScroll(buildApps()));       // 3
+        flipper.addView(wrapScroll(buildNear()));      // 0: the directory, past the weather
+        flipper.addView(wrapScroll(buildWeather()));   // 1
+        flipper.addView(buildHome());                   // 2
+        flipper.addView(wrapScroll(buildInbox()));      // 3
+        flipper.addView(wrapScroll(buildApps()));       // 4
         flipper.setDisplayedChild(HOME);
 
         footer = make(9.5f, FADE);
         footer.setGravity(Gravity.CENTER);
         footer.setPadding(0, (int) (4 * d), 0, (int) (8 * d));
-        footer.setLetterSpacing(0.15f);
+        footer.setLetterSpacing(0.08f);                       // five pages now: keep it on one line
+        footer.setSingleLine(true);
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -289,6 +291,7 @@ public class LauncherActivity extends Activity {
     @Override
     public void onBackPressed() {
         if (lyricsDlg != null) { lyricsDlg.dismiss(); return; }
+        if (flipper != null && flipper.getDisplayedChild() == NEAR && !nearStack.isEmpty()) { nearBack(); return; }
         if (flipper.getDisplayedChild() != HOME) showPage(HOME);
         else if (homeScroll != null) homeScroll.snapTo(0);
     }
@@ -477,6 +480,163 @@ public class LauncherActivity extends Activity {
 
         homeScroll = new SnapScroll(this, home, playPage, today, desk);
         return homeScroll;
+    }
+
+    // ---------------------------------------------------------------- NEAR: the directory
+    private LinearLayout nearBody;
+    private final java.util.ArrayList<String> nearStack = new java.util.ArrayList<String>();   // queries shown, oldest first
+    private Ask.Answer nearShown;
+
+    private View buildNear() {
+        LinearLayout col = column();
+        col.addView(masthead("Near"));
+        col.addView(redRule());
+        nearBody = new LinearLayout(this);
+        nearBody.setOrientation(LinearLayout.VERTICAL);
+        col.addView(nearBody);
+        renderNear();
+        return pad(col);
+    }
+
+    /** The list of kinds of places (or, once you've picked one, what's there). */
+    private void renderNear() {
+        if (nearBody == null) return;
+        nearBody.removeAllViews();
+        if (nearShown != null) {
+            TextView back = make(10.5f, FADE);
+            back.setLetterSpacing(0.15f);
+            back.setText("◂ BACK");
+            back.setPadding(0, (int) (6 * d), 0, (int) (6 * d));
+            back.setOnClickListener(new View.OnClickListener() { public void onClick(View x) { nearBack(); } });
+            nearBody.addView(dpad(back, INK, "near:back"));
+            View card = answerCard(nearShown, new Links() { public void go(String q) { runNear(q, true); } });
+            card.setTag("near:card");
+            nearBody.addView(card);
+            return;
+        }
+        TextView find = make(13, INK);
+        find.setText("? find a place or a kind of place");
+        find.setPadding(0, (int) (8 * d), 0, (int) (8 * d));
+        find.setOnClickListener(new View.OnClickListener() { public void onClick(View x) { nearDialog(); } });
+        nearBody.addView(dpad(find, INK, "near:find"));
+        TextView where = make(9, FADE);
+        where.setLetterSpacing(0.2f);
+        where.setText((Directory.canLocate(this) ? "OPEN NOW · CLOSEST FIRST" : "NEAR " + Config.PLACE.toUpperCase(Locale.US) + " · OPEN NOW FIRST"));
+        where.setPadding(0, (int) (2 * d), 0, (int) (6 * d));
+        nearBody.addView(where);
+        int n = 0;
+        for (final String m : Directory.MENU) {
+            nearBody.addView(new DashDivider(this, d, FADE));
+            LinearLayout r = new LinearLayout(this);
+            r.setOrientation(LinearLayout.HORIZONTAL);
+            r.setGravity(Gravity.CENTER_VERTICAL);
+            r.setPadding(0, (int) (7 * d), 0, (int) (7 * d));
+            TextView num = make(11, FADE);
+            num.setText(String.format(Locale.US, "%02d", ++n));
+            r.addView(num, new LinearLayout.LayoutParams((int) (30 * d), ViewGroup.LayoutParams.WRAP_CONTENT));
+            TextView t = make(13, INK);
+            t.setText(m);
+            r.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            TextView go = make(13, INK);
+            go.setText("→");
+            r.addView(go);
+            r.setOnClickListener(new View.OnClickListener() { public void onClick(View x) { runNear("near " + m, true); } });
+            nearBody.addView(dpad(r, INK, "near:" + m));
+        }
+        if (!Directory.canLocate(this)) {
+            TextView loc = make(10.5f, INK);
+            loc.setText("▸ use where I am, not " + Config.PLACE);
+            loc.setPadding(0, (int) (12 * d), 0, (int) (6 * d));
+            loc.setOnClickListener(new View.OnClickListener() { public void onClick(View x) { action("locate"); } });
+            nearBody.addView(dpad(loc, INK, "near:locate"));
+        }
+    }
+
+    private void nearDialog() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int p = (int) (20 * d);
+        box.setPadding(p, (int) (8 * d), p, 0);
+        final android.widget.EditText in = new android.widget.EditText(this);
+        in.setSingleLine(true);
+        in.setTypeface(Fonts.mono(this));
+        in.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        in.setHint("tim hortons · pizza · gas");
+        in.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        box.addView(in);
+        final android.app.AlertDialog dlg = new android.app.AlertDialog.Builder(this,
+                android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+                .setTitle("What's near…")
+                .setView(box)
+                .setPositiveButton("Find", new android.content.DialogInterface.OnClickListener() {
+                    public void onClick(android.content.DialogInterface di, int w) { runNear("near " + in.getText().toString().trim(), true); }
+                })
+                .setNegativeButton("Cancel", null)
+                .create();
+        in.setOnEditorActionListener(new TextView.OnEditorActionListener() {
+            public boolean onEditorAction(TextView v, int action, KeyEvent e) {
+                if (e != null && e.getAction() != KeyEvent.ACTION_DOWN) return true;
+                dlg.dismiss();
+                runNear("near " + in.getText().toString().trim(), true);
+                return true;
+            }
+        });
+        pinTop(dlg);
+        dlg.show();
+        in.requestFocus();
+    }
+
+    /** Look it up and show it on the NEAR page: a kind ("near coffee"), a name, or one place ("place:n123"). */
+    private void runNear(final String q, boolean push) {
+        if (q.trim().isEmpty() || q.trim().equals("near")) return;
+        if (action(q)) return;
+        if (push) nearStack.add(q);
+        Ask.Answer wait = new Ask.Answer("DIRECTORY", "Looking…");
+        wait.lines.add("~" + q.replaceFirst("^near ", "").replaceFirst("^place:.*", "that place"));
+        nearShown = wait;
+        renderNear();
+        Directory.freshen(this);
+        final Context app = getApplicationContext();
+        new Thread(new Runnable() {
+            public void run() {
+                Ask.Answer a;
+                try {
+                    if (q.startsWith("place:")) a = Directory.place(app, q.substring(6));
+                    else {
+                        String m = Directory.match(q);
+                        a = Directory.answer(app, m != null ? m : q.trim());
+                    }
+                } catch (Exception e) {
+                    a = new Ask.Answer("DIRECTORY", "Offline?");
+                    a.lines.add("~couldn't reach OpenStreetMap · try again in a bit");
+                }
+                if (a == null) { a = new Ask.Answer("DIRECTORY", "Gone"); a.lines.add("~look it up again"); }
+                final Ask.Answer got = a;
+                handler.post(new Runnable() {
+                    public void run() {
+                        nearShown = got;
+                        renderNear();
+                        if (flipper != null && flipper.getDisplayedChild() == NEAR) {
+                            View c = nearBody.findViewWithTag("near:card");
+                            View first = c instanceof ViewGroup ? FocusFinder.getInstance().findNextFocus((ViewGroup) c, null, View.FOCUS_DOWN) : null;
+                            if (first != null) first.requestFocus(); else if (c != null) c.requestFocus();
+                        }
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private void nearBack() {
+        if (!nearStack.isEmpty()) nearStack.remove(nearStack.size() - 1);
+        if (nearStack.isEmpty()) {
+            nearShown = null;
+            renderNear();
+            View f = nearBody.findViewWithTag("near:find");
+            if (f != null) f.requestFocus();
+        } else {
+            runNear(nearStack.get(nearStack.size() - 1), false);
+        }
     }
 
     private View buildWeather() {
@@ -1255,7 +1415,14 @@ public class LauncherActivity extends Activity {
      * "~" subtitle, "=LABEL|value" rows, "#HEADING", else text. With a picture, the name and the
      * first few rows sit beside it.
      */
+    /** Where a card's links go: search (the APPS page), or the NEAR page's directory. */
+    private interface Links { void go(String q); }
+
     private View answerCard(Ask.Answer a) {
+        return answerCard(a, new Links() { public void go(String q) { runAsk(q); } });
+    }
+
+    private View answerCard(Ask.Answer a, final Links links) {
         final LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding((int) (10 * d), (int) (8 * d), (int) (10 * d), (int) (10 * d));
@@ -1342,7 +1509,7 @@ public class LauncherActivity extends Activity {
                 LinearLayout row = leaderRow(l, v, 2);
                 if (q != null) {                                         // a name or title: select / tap to look it up
                     row.setOnClickListener(new View.OnClickListener() {
-                        public void onClick(View x) { runAsk(q); }
+                        public void onClick(View x) { links.go(q); }
                     });
                     dpad(row, INK, "ask:link:" + q);
                 }
@@ -1356,7 +1523,7 @@ public class LauncherActivity extends Activity {
                 t.setPadding(0, (int) (3 * d), 0, (int) (3 * d));
                 if (q != null) {
                     t.setOnClickListener(new View.OnClickListener() {
-                        public void onClick(View x) { runAsk(q); }
+                        public void onClick(View x) { links.go(q); }
                     });
                     dpad(t, INK, "ask:link:" + q);
                 }
@@ -1522,13 +1689,11 @@ public class LauncherActivity extends Activity {
         in.requestFocus();
     }
 
-    private void runAsk(final String q) {
-        if (q.trim().isEmpty()) return;
-        if (q.trim().toLowerCase(Locale.US).matches("mix ?tape")) { showMixtape(); return; }
-        if (q.trim().toLowerCase(Locale.US).matches("(charging )?clock|nightstand")) { Nightstand.open(this); return; }
+    /** Links that do something rather than look something up: dial, directions, use my location. */
+    private boolean action(String q) {
         if (q.startsWith("call:")) {                                  // a phone number from the directory
             try { startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + q.substring(5)))); } catch (Exception ignored) {}
-            return;
+            return true;
         }
         if (q.startsWith("map:")) {                                   // directions: whatever maps app there is
             String[] f = q.substring(4).split(",", 3);
@@ -1538,14 +1703,22 @@ public class LauncherActivity extends Activity {
             } catch (Exception e) {
                 Toast.makeText(this, "No maps app to show it", Toast.LENGTH_SHORT).show();
             }
-            return;
+            return true;
         }
         if (q.equals("locate")) {                                     // let the directory use where you are
             if (Build.VERSION.SDK_INT >= 23) requestPermissions(new String[]{"android.permission.ACCESS_FINE_LOCATION",
                     "android.permission.ACCESS_COARSE_LOCATION"}, LOCATE_ASK);
-            return;
+            return true;
         }
-        if (Directory.match(q) != null) Directory.freshen(this);
+        return false;
+    }
+
+    private void runAsk(final String q) {
+        if (q.trim().isEmpty()) return;
+        if (q.trim().toLowerCase(Locale.US).matches("mix ?tape")) { showMixtape(); return; }
+        if (q.trim().toLowerCase(Locale.US).matches("(charging )?clock|nightstand")) { Nightstand.open(this); return; }
+        if (action(q)) return;
+
         Ask.Answer quick = Ask.local(this, q, false);
         Ask.Answer wait = new Ask.Answer("ASK", q.trim());
         wait.lines.add(quick != null ? "…" : "looking it up…");
@@ -1941,8 +2114,9 @@ public class LauncherActivity extends Activity {
         super.onRequestPermissionsResult(code, perms, res);
         if (code == LOCATE_ASK && Directory.canLocate(this)) {            // run the last directory search again, from here
             Directory.freshen(this);
+            if (nearShown == null) { renderNear(); return; }
             String last = Directory.prefs(this).getString("query", "");
-            if (!last.isEmpty()) runAsk(last);
+            if (!last.isEmpty()) runNear(last, false);
         }
         if (code == ROLL_ASK) { rollSig = ""; renderRoll(); }
     }
@@ -3034,8 +3208,8 @@ public class LauncherActivity extends Activity {
 
     private void refreshFooter() {
         int i = flipper.getDisplayedChild();
-        String txt = mark("WEATHER", i == WEATHER) + "  ·  " + mark("HOME", i == HOME)
-                + "  ·  " + mark("INBOX", i == INBOX) + "  ·  " + mark("APPS", i == APPS);
+        String txt = mark("NEAR", i == NEAR) + " · " + mark("WEATHER", i == WEATHER) + " · " + mark("HOME", i == HOME)
+                + " · " + mark("INBOX", i == INBOX) + " · " + mark("APPS", i == APPS);
         SpannableString sp = new SpannableString(txt);
         int a = txt.indexOf('['), b = txt.indexOf(']');
         if (a >= 0 && b > a) {

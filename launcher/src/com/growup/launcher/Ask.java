@@ -89,16 +89,6 @@ final class Ask {
         if (q.isEmpty()) return null;
         Answer tape = Tape.enter(c, q);                              // math runs onto the adding-machine tape
         if (tape != null) return tape;
-        try {
-            if (q.startsWith("place:")) {                            // one place from the directory
-                Answer pl = Directory.place(c, q.substring(6));
-                if (pl != null) return pl;
-            }
-            String near = Directory.match(q);
-            if (near != null) return Directory.answer(c, near);
-        } catch (Exception e) {
-            return none(q, "offline? couldn't look up what's near");
-        }
         Answer a = local(c, q, true);
         if (a != null) { a.lines.add(0, q); return a; }
         String lower = q.toLowerCase(Locale.US);

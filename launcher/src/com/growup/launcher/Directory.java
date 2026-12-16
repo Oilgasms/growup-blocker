@@ -83,7 +83,7 @@ final class Directory {
     }
 
     /** The list "directory" shows: one link per kind of place. */
-    private static final String[] MENU = {"coffee", "food", "groceries", "gas", "pharmacy", "atm", "bars",
+    static final String[] MENU = {"coffee", "food", "groceries", "gas", "pharmacy", "atm", "bars",
             "clinic", "hospital", "hardware", "liquor", "post office", "library", "gym", "laundry", "washrooms"};
 
     /** Is this a directory question? Then the query to run (category or name), else null. */
@@ -137,7 +137,6 @@ final class Directory {
             a.lines.add(">{" + p.name() + "|place:" + p.id + "}");
             a.lines.add("~   " + distance(p.dist) + " " + compass(here[0], here[1], p.lat, p.lon) + "  ·  " + status(p.state));
         }
-        if (!located) a.lines.add(">{use where I am instead|locate}");
         return a;
     }
 
