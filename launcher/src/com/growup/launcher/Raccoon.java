@@ -383,6 +383,148 @@ final class Raccoon extends View implements ViewTreeObserver.OnPreDrawListener,
      * Draws a frame plus up to two accessories, with a 1-pixel outline in the W colour.
      */
     static void paint(Canvas c, Paint p, String[] frame, Acc a1, Acc a2, int ox, int oy, int px, int[] col) {
+        if (lum(col[3]) >= 128) {                                      // on paper: printed in dots, like everything else
+            Printed pr = printed(frame, a1, a2, px, col);
+            c.drawBitmap(pr.bmp, ox + pr.left * px, oy + pr.top * px, null);
+            return;
+        }
+        flat(c, p, frame, a1, a2, ox, oy, px, col);                    // dark wallpaper: plain pixels
+    }
+
+    private static int lum(int c) {
+        return (int) (0.299 * ((c >> 16) & 255) + 0.587 * ((c >> 8) & 255) + 0.114 * (c & 255));
+    }
+
+    /** A pose, printed once: where its top-left sits (in sprite pixels) and the dots. */
+    private static final class Printed {
+        int left, top;
+        android.graphics.Bitmap bmp;
+    }
+
+    private static final java.util.Map<String, Printed> PRINTS = new java.util.LinkedHashMap<String, Printed>(32, 0.75f, true) {
+        protected boolean removeEldestEntry(java.util.Map.Entry<String, Printed> e) { return size() > 48; }
+    };
+
+    private static Printed printed(String[] frame, Acc a1, Acc a2, int px, int[] col) {
+        String key = System.identityHashCode(frame) + ":" + System.identityHashCode(a1) + ":" + System.identityHashCode(a2)
+                + ":" + px + ":" + java.util.Arrays.hashCode(col);
+        Printed pr = PRINTS.get(key);
+        if (pr == null) { pr = print(frame, a1, a2, px, col); PRINTS.put(key, pr); }
+        return pr;
+    }
+
+    /**
+     * The sprite as a thermal print: each of its pixels split into a few cells, then dithered into round
+     * dots - in colour, three dye layers (cyan, magenta, yellow) a hair out of register on cream, the way
+     * the roll is printed; in black and white, black dots on white. The flat colours turn to speckle.
+     */
+    private static Printed print(String[] frame, Acc a1, Acc a2, int px, int[] col) {
+        String[][] layers = {frame, a1 == null ? null : a1.px, a2 == null ? null : a2.px};
+        int[][] at = {{0, 0}, a1 == null ? null : new int[]{a1.x, a1.y}, a2 == null ? null : new int[]{a2.x, a2.y}};
+        int minR = 0, minK = 0, maxR = 0, maxK = 0;
+        for (int l = 0; l < 3; l++) {
+            if (layers[l] == null) continue;
+            int len = 0;
+            for (String row : layers[l]) len = Math.max(len, row.length());
+            minK = Math.min(minK, at[l][0] - 1);
+            minR = Math.min(minR, at[l][1] - 1);
+            maxK = Math.max(maxK, at[l][0] + len + 1);
+            maxR = Math.max(maxR, at[l][1] + layers[l].length + 1);
+        }
+        int w = maxK - minK, h = maxR - minR;
+        int[] grid = new int[w * h];                                       // 0 = nothing there
+        for (int pass = 0; pass < 2; pass++) {                             // outlines first, then fills on top
+            for (int l = 0; l < 3; l++) {
+                String[] f = layers[l];
+                if (f == null) continue;
+                int len = 0;
+                for (String row : f) len = Math.max(len, row.length());
+                for (int r = -1; r <= f.length; r++) for (int k = -1; k <= len; k++) {
+                    char ch = at(f, r, k);
+                    int color;
+                    if (pass == 0) {
+                        if (ch != '.') continue;
+                        if (at(f, r - 1, k) == '.' && at(f, r + 1, k) == '.' && at(f, r, k - 1) == '.' && at(f, r, k + 1) == '.') continue;
+                        color = col[3];
+                    } else {
+                        switch (ch) {
+                            case 'K': color = col[0]; break;
+                            case 'G': color = col[1]; break;
+                            case 'L': color = col[2]; break;
+                            case 'W': color = col[3]; break;
+                            case 'R': color = col[4]; break;
+                            case 'O': color = col.length > 5 ? col[5] : col[4]; break;
+                            default: continue;
+                        }
+                    }
+                    int gx = at[l][0] + k - minK, gy = at[l][1] + r - minR;
+                    if (gx < 0 || gy < 0 || gx >= w || gy >= h) continue;
+                    if (pass == 0 && grid[gy * w + gx] != 0) continue;
+                    grid[gy * w + gx] = color;
+                }
+            }
+        }
+
+        int s = 2;                                                         // each sprite pixel: 2 x 2 dots
+        float cell = px / (float) s;
+        int cw = w * s, ch = h * s;
+        android.graphics.Bitmap out = android.graphics.Bitmap.createBitmap(w * px, h * px, android.graphics.Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(out);
+        Paint paper = new Paint();
+        boolean colour = (col[3] & 0xFFFFFF) != 0xFFFFFF;                  // cream paper: the colour print
+        paper.setColor(colour ? col[3] : 0xFFFFFFFF);
+        for (int i = 0; i < grid.length; i++)
+            if (grid[i] != 0) c.drawRect((i % w) * px, (i / w) * px, (i % w + 1) * px, (i / w + 1) * px, paper);
+        Paint dot = new Paint(Paint.ANTI_ALIAS_FLAG);
+        float rad = cell * 0.6f;
+        if (colour) {
+            dot.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.MULTIPLY));
+            int[] ink = {0xFF16A6C9, 0xFFD6388E, 0xFFF4D21E};
+            float[][] off = {{0, 0}, {0.3f, 0.15f}, {-0.15f, 0.3f}};
+            int[] shift = {16, 8, 0};
+            for (int k = 0; k < 3; k++) {
+                float[] g = new float[cw * ch];                              // how much of this dye each cell wants
+                for (int y = 0; y < ch; y++) for (int x = 0; x < cw; x++) {
+                    int v = grid[(y / s) * w + x / s];
+                    // the dye it takes, over what the cream paper already gives
+                    g[y * cw + x] = v == 0 ? -1 : Math.max(0, ((col[3] >> shift[k]) & 255) - ((v >> shift[k]) & 255));
+                }
+                dot.setColor(ink[k]);
+                dither(c, dot, g, cw, ch, cell, rad, off[k]);
+            }
+        } else {
+            dot.setColor(0xFF111111);
+            float[] g = new float[cw * ch];
+            for (int y = 0; y < ch; y++) for (int x = 0; x < cw; x++) {
+                int v = grid[(y / s) * w + x / s];
+                g[y * cw + x] = v == 0 ? -1 : 255 - lum(v);
+            }
+            dither(c, dot, g, cw, ch, cell, rad, new float[]{0, 0});
+        }
+        Printed pr = new Printed();
+        pr.left = minK;
+        pr.top = minR;
+        pr.bmp = out;
+        return pr;
+    }
+
+    /** Floyd-Steinberg over the cells (-1 = outside the sprite): a dot wherever the ink adds up. */
+    private static void dither(Canvas c, Paint dot, float[] g, int cw, int ch, float cell, float rad, float[] off) {
+        for (int y = 0; y < ch; y++) for (int x = 0; x < cw; x++) {
+            int i = y * cw + x;
+            if (g[i] < -0.5f) continue;
+            float want = g[i], got = want >= 128 ? 255 : 0, e = want - got;
+            if (got > 0) c.drawCircle((x + 0.5f + off[0]) * cell, (y + 0.5f + off[1]) * cell, rad, dot);
+            if (x + 1 < cw && g[i + 1] >= 0) g[i + 1] = Math.max(0, g[i + 1] + e * 7 / 16);
+            if (y + 1 < ch) {
+                if (x > 0 && g[i + cw - 1] >= 0) g[i + cw - 1] = Math.max(0, g[i + cw - 1] + e * 3 / 16);
+                if (g[i + cw] >= 0) g[i + cw] = Math.max(0, g[i + cw] + e * 5 / 16);
+                if (x + 1 < cw && g[i + cw + 1] >= 0) g[i + cw + 1] = Math.max(0, g[i + cw + 1] + e / 16);
+            }
+        }
+    }
+
+    private static void flat(Canvas c, Paint p, String[] frame, Acc a1, Acc a2, int ox, int oy, int px, int[] col) {
         // outline pass, then fill pass
         for (int pass = 0; pass < 2; pass++) {
             draw(c, p, frame, 0, 0, ox, oy, px, col, pass == 0);
