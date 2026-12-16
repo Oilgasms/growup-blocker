@@ -10,6 +10,7 @@ import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.ResolveInfo;
 import android.content.res.ColorStateList;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.DashPathEffect;
 import android.graphics.Paint;
@@ -93,7 +94,8 @@ public class LauncherActivity extends Activity {
     private LinearLayout screenBox, todoBox, usedBox, askBox;
     private TextView glanceView, focusView;
     private View timerView, focusRowView, quickView;
-    private LinearLayout hockeyBox, f1Box;
+    private LinearLayout hockeyBox, f1Box, rollBox;
+    private volatile String rollSig = "";
     private Raccoon raccoon;
     private boolean torchOn;
     private String torchId;
@@ -428,6 +430,9 @@ public class LauncherActivity extends Activity {
         f1Box = new LinearLayout(this);                       // then F1: next race, last podium, drivers
         f1Box.setOrientation(LinearLayout.VERTICAL);
         desk.addView(f1Box);
+        rollBox = new LinearLayout(this);                     // and at the very bottom: the camera roll, on film
+        rollBox.setOrientation(LinearLayout.VERTICAL);
+        desk.addView(rollBox);
         pad(desk);
         deskPage = desk;
 
@@ -529,6 +534,7 @@ public class LauncherActivity extends Activity {
         }
         renderHockey();
         renderF1();
+        renderRoll();
         refreshTodos();
         timerView.setVisibility(Sections.on(this, "timers") ? View.VISIBLE : View.GONE);
         focusRowView.setVisibility(Sections.on(this, "focus") ? View.VISIBLE : View.GONE);
@@ -1596,6 +1602,96 @@ public class LauncherActivity extends Activity {
 
     // ---------------------------------------------------------------- F1
     /** DESK page, under hockey: "F1 ▸ ——— next: Australian GP · sun 8 mar" folding open to the details. */
+    // ---- the camera roll: recent photos and videos as a strip of film, printed in dots
+    private static final int ROLL_ASK = 41;
+
+    private void renderRoll() {
+        if (rollBox == null) return;
+        if (!Sections.on(this, "roll")) { rollBox.removeAllViews(); rollSig = ""; return; }
+        if (!Roll.allowed(this)) {
+            if (rollSig.equals("ask")) return;
+            rollSig = "ask";
+            rollBox.removeAllViews();
+            rollBox.addView(sectionLabel("ROLL"));
+            TextView t = make(11.5f, INK);
+            t.setText("▸ let the roll see your photos");
+            t.setPadding(0, (int) (6 * d), 0, (int) (6 * d));
+            t.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View x) {
+                    if (Build.VERSION.SDK_INT >= 23) requestPermissions(Roll.permissions(), ROLL_ASK);
+                }
+            });
+            rollBox.addView(dpad(t, INK, "roll:ask"));
+            return;
+        }
+        new Thread(new Runnable() {
+            public void run() {
+                final List<Roll.Item> items = Roll.recent(LauncherActivity.this);
+                StringBuilder sb = new StringBuilder();
+                for (Roll.Item it : items) sb.append(it.video ? 'v' : 'i').append(it.id).append(',');
+                final String sig = sb.toString();
+                if (sig.equals(rollSig)) return;                       // nothing new: leave the strip be (e-ink)
+                final List<Bitmap> pics = new ArrayList<Bitmap>();
+                for (Roll.Item it : items) pics.add(Roll.print(LauncherActivity.this, it));
+                handler.post(new Runnable() {
+                    public void run() { showRoll(items, pics, sig); }
+                });
+            }
+        }).start();
+    }
+
+    private void showRoll(List<Roll.Item> items, List<Bitmap> pics, String sig) {
+        if (rollBox == null || !Sections.on(this, "roll")) return;
+        Object focusTag = focusedTag();
+        rollSig = sig;
+        rollBox.removeAllViews();
+        rollBox.addView(sectionLabel(items.isEmpty() ? "ROLL" : "ROLL · " + Roll.stamp(items.get(items.size() - 1)) + " – " + Roll.stamp(items.get(0))));
+        if (items.isEmpty()) {
+            TextView t = make(11.5f, FADE);
+            t.setText("no photos yet");
+            rollBox.addView(t);
+            return;
+        }
+        android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
+        hs.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        LinearLayout strip = new LinearLayout(this);
+        strip.setOrientation(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < items.size(); i++) {
+            final Roll.Item it = items.get(i);
+            Roll.Frame f = new Roll.Frame(this, d, pics.get(i), i + 1, it);
+            f.setTag("roll:" + it.id);
+            f.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View x) {
+                    try {
+                        Intent v = new Intent(Intent.ACTION_VIEW).setDataAndType(it.uri, it.video ? "video/*" : "image/*")
+                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                        startActivity(v);
+                    } catch (Exception e) {
+                        Toast.makeText(LauncherActivity.this, "No gallery app to open it", Toast.LENGTH_SHORT).show();
+                    }
+                }
+            });
+            strip.addView(f);
+        }
+        hs.addView(strip);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.leftMargin = lp.rightMargin = -(int) (4 * d);
+        rollBox.addView(hs, lp);
+        TextView foot = make(8.5f, FADE);
+        foot.setLetterSpacing(0.2f);
+        foot.setText(items.size() + " FRAMES  ·  ◂ ▸ TO WIND");
+        foot.setPadding(0, (int) (2 * d), 0, (int) (10 * d));
+        rollBox.addView(foot);
+        restoreFocus(focusTag);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
+        super.onRequestPermissionsResult(code, perms, res);
+        if (code == ROLL_ASK) { rollSig = ""; renderRoll(); }
+    }
+
     private void renderF1() {
         if (f1Box == null) return;
         Object focusTag = focusedTag();

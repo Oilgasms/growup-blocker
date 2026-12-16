@@ -27,6 +27,7 @@ final class Sections {
             {"standings", "NHL standings (wild card)"},
             {"leaders", "NHL top 10 points"},
             {"f1", "F1: next race · last podium · drivers"},
+            {"roll", "Camera roll on film (very bottom)"},
             {"#WEATHER PAGE", ""},
             {"hourly", "Hourly"},
             {"moon", "Moon"},

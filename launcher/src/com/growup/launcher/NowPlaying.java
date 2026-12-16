@@ -74,8 +74,10 @@ final class NowPlaying {
                 if (x + 1 < w) g[i + w + 1] += e / 16;
             }
         }
-        lastKey = key;
-        lastPrint = out;
+        if (key != null) {                                        // only the cover is remembered here
+            lastKey = key;
+            lastPrint = out;
+        }
         return out;
     }
 

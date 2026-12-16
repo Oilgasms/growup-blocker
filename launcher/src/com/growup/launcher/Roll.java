@@ -1,0 +1,228 @@
+package com.growup.launcher;
+
+import android.content.ContentResolver;
+import android.content.ContentUris;
+import android.content.Context;
+import android.content.pm.PackageManager;
+import android.database.Cursor;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.net.Uri;
+import android.os.Build;
+import android.provider.MediaStore;
+import android.view.View;
+
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.Date;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * The camera roll as a strip of film at the bottom of the desk: your latest photos and videos, printed
+ * in the same dots as the album covers, with sprocket holes and an edge print (frame number, date,
+ * and a video's length). Reads the phone's media library only; nothing leaves the phone.
+ */
+final class Roll {
+    private Roll() {}
+
+    static final int MAX = 24;
+
+    static final class Item {
+        long id;
+        boolean video;
+        long when;          // ms
+        long dur;           // ms, videos only
+        Uri uri;
+    }
+
+    static String[] permissions() {
+        return Build.VERSION.SDK_INT >= 33
+                ? new String[]{"android.permission.READ_MEDIA_IMAGES", "android.permission.READ_MEDIA_VIDEO"}
+                : new String[]{"android.permission.READ_EXTERNAL_STORAGE"};
+    }
+
+    static boolean allowed(Context c) {
+        if (Build.VERSION.SDK_INT >= 34
+                && c.checkSelfPermission("android.permission.READ_MEDIA_VISUAL_USER_SELECTED") == PackageManager.PERMISSION_GRANTED)
+            return true;
+        for (String p : permissions())
+            if (c.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED) return true;
+        return false;
+    }
+
+    /** The newest photos and videos, newest first. */
+    static List<Item> recent(Context c) {
+        List<Item> out = new ArrayList<Item>();
+        read(c, false, out);
+        read(c, true, out);
+        Collections.sort(out, new Comparator<Item>() {
+            public int compare(Item a, Item b) { return Long.compare(b.when, a.when); }
+        });
+        return out.size() > MAX ? new ArrayList<Item>(out.subList(0, MAX)) : out;
+    }
+
+    private static void read(Context c, boolean video, List<Item> out) {
+        Uri base = video ? MediaStore.Video.Media.EXTERNAL_CONTENT_URI : MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
+        String[] cols = video
+                ? new String[]{"_id", "datetaken", "date_added", "duration"}
+                : new String[]{"_id", "datetaken", "date_added"};
+        Cursor q = null;
+        try {
+            q = c.getContentResolver().query(base, cols, null, null, "date_added DESC");
+            if (q == null) return;
+            int n = 0;
+            while (q.moveToNext() && n++ < MAX) {
+                Item it = new Item();
+                it.id = q.getLong(0);
+                it.video = video;
+                long taken = q.isNull(1) ? 0 : q.getLong(1), added = q.isNull(2) ? 0 : q.getLong(2) * 1000;
+                it.when = taken > 0 ? taken : added;
+                it.dur = video && !q.isNull(3) ? q.getLong(3) : 0;
+                it.uri = ContentUris.withAppendedId(base, it.id);
+                out.add(it);
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (q != null) q.close();
+        }
+    }
+
+    private static final Map<String, Bitmap> prints = new LinkedHashMap<String, Bitmap>(32, 0.75f, true) {
+        protected boolean removeEldestEntry(Map.Entry<String, Bitmap> e) { return size() > MAX + 6; }
+    };
+
+    /** The frame printed in dots (cached; run it off the main thread). */
+    static Bitmap print(Context c, Item it) {
+        String key = (it.video ? "v" : "i") + it.id;
+        synchronized (prints) {
+            Bitmap b = prints.get(key);
+            if (b != null) return b;
+        }
+        Bitmap src = null;
+        try {
+            ContentResolver cr = c.getContentResolver();
+            if (Build.VERSION.SDK_INT >= 29) {
+                src = cr.loadThumbnail(it.uri, new android.util.Size(320, 320), null);
+            } else if (it.video) {
+                src = MediaStore.Video.Thumbnails.getThumbnail(cr, it.id, MediaStore.Video.Thumbnails.MINI_KIND, null);
+            } else {
+                src = MediaStore.Images.Thumbnails.getThumbnail(cr, it.id, MediaStore.Images.Thumbnails.MINI_KIND, null);
+            }
+        } catch (Exception ignored) {
+        }
+        if (src == null) return null;
+        float ratio = src.getWidth() / (float) Math.max(1, src.getHeight());
+        int cells = Math.max(36, Math.min(96, Math.round(64 * ratio)));
+        Bitmap b = NowPlaying.print(src, null, cells, 3);
+        synchronized (prints) { prints.put(key, b); }
+        return b;
+    }
+
+    static String stamp(Item it) {
+        if (it.when <= 0) return "";
+        return new SimpleDateFormat("d MMM", Locale.US).format(new Date(it.when)).toUpperCase(Locale.US);
+    }
+
+    static String length(long ms) {
+        long s = Math.round(ms / 1000.0);
+        return s >= 3600 ? String.format(Locale.US, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
+                : String.format(Locale.US, "%d:%02d", s / 60, s % 60);
+    }
+
+    /**
+     * One frame of film: sprocket holes along the top and bottom, the dot print between, and the edge
+     * print underneath ("07  14 DEC" and "▶ 0:12" on a video). A heavy frame around it when selected.
+     */
+    static final class Frame extends View {
+        private final float d;
+        private final Bitmap print;
+        private final String num, date, len;
+        private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG), fill = new Paint(Paint.ANTI_ALIAS_FLAG),
+                text = new Paint(Paint.ANTI_ALIAS_FLAG), bold = new Paint(Paint.ANTI_ALIAS_FLAG), pic = new Paint(Paint.FILTER_BITMAP_FLAG);
+        private final float picH, holes, edge;
+
+        Frame(Context c, float d, Bitmap print, int n, Item it) {
+            super(c);
+            this.d = d;
+            this.print = print;
+            num = String.format(Locale.US, "%02d", n);
+            date = stamp(it);
+            len = it.video ? "▶ " + length(it.dur) : "";
+            float sp = c.getResources().getDisplayMetrics().scaledDensity;
+            line.setColor(0xFF111111);
+            line.setStyle(Paint.Style.STROKE);
+            line.setStrokeWidth(Math.max(1f, d));
+            fill.setColor(0xFF111111);
+            text.setColor(0xFF7A7A7A);
+            text.setTypeface(Fonts.mono(c));
+            text.setTextSize(8.5f * sp);
+            bold.setColor(0xFF111111);
+            bold.setTypeface(Fonts.monoBold(c));
+            bold.setTextSize(8.5f * sp);
+            picH = 112 * d;
+            holes = 9 * d;
+            edge = 14 * d;
+            setFocusable(true);
+            setClickable(true);
+        }
+
+        private float picW() {
+            if (print == null) return picH;
+            return Math.max(picH * 0.56f, Math.min(picH * 1.6f, picH * print.getWidth() / (float) print.getHeight()));
+        }
+
+        @Override
+        protected void onMeasure(int ws, int hs) {
+            setMeasuredDimension((int) Math.ceil(picW() + 8 * d), (int) Math.ceil(holes * 2 + picH + 8 * d + edge));
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            float w = getWidth(), x0 = 4 * d, pw = picW(), top = holes + 4 * d;
+            // sprocket holes, top and bottom: little rounded squares, evenly along the frame
+            float hw = 4.5f * d, hh = 5 * d, gap = 9 * d;
+            int n = Math.max(1, (int) ((w - gap / 2) / gap));
+            float start = (w - n * gap) / 2 + (gap - hw) / 2;
+            for (int i = 0; i < n; i++) {
+                float hx = start + i * gap;
+                c.drawRoundRect(new RectF(hx, 2 * d, hx + hw, 2 * d + hh), 1.2f * d, 1.2f * d, line);
+                float by = top + picH + 4 * d;
+                c.drawRoundRect(new RectF(hx, by, hx + hw, by + hh), 1.2f * d, 1.2f * d, line);
+            }
+            // the picture
+            RectF r = new RectF(x0, top, x0 + pw, top + picH);
+            if (print != null) c.drawBitmap(print, null, r, pic);
+            else c.drawText("· · ·", r.centerX() - text.measureText("· · ·") / 2, r.centerY(), text);
+            c.drawRect(r, line);
+            // edge print: frame number and date; a video's length on the right
+            float base = top + picH + 4 * d + hh + edge - 3 * d;
+            c.drawText(num, x0, base, bold);
+            c.drawText(date, x0 + bold.measureText(num) + 6 * d, base, text);
+            if (!len.isEmpty()) c.drawText(len, x0 + pw - bold.measureText(len), base, bold);
+            if (isFocused() || isPressed()) {
+                Paint f = new Paint(line);
+                f.setStrokeWidth(3 * d);
+                c.drawRect(r.left - 2 * d, r.top - 2 * d, r.right + 2 * d, r.bottom + 2 * d, f);
+            }
+        }
+
+        @Override
+        protected void onFocusChanged(boolean f, int dir, android.graphics.Rect prev) {
+            super.onFocusChanged(f, dir, prev);
+            invalidate();
+        }
+
+        @Override
+        protected void drawableStateChanged() {
+            super.drawableStateChanged();
+            invalidate();
+        }
+    }
+}
