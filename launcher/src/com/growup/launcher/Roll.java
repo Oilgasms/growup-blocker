@@ -109,7 +109,7 @@ final class Roll {
         try {
             ContentResolver cr = c.getContentResolver();
             if (Build.VERSION.SDK_INT >= 29) {
-                src = cr.loadThumbnail(it.uri, new android.util.Size(320, 320), null);
+                src = cr.loadThumbnail(it.uri, new android.util.Size(512, 512), null);
             } else if (it.video) {
                 src = MediaStore.Video.Thumbnails.getThumbnail(cr, it.id, MediaStore.Video.Thumbnails.MINI_KIND, null);
             } else {
@@ -119,8 +119,8 @@ final class Roll {
         }
         if (src == null) return null;
         float ratio = src.getWidth() / (float) Math.max(1, src.getHeight());
-        int cells = Math.max(36, Math.min(96, Math.round(64 * ratio)));
-        Bitmap b = NowPlaying.print(src, null, cells, 3);
+        int cells = Math.max(64, Math.min(180, Math.round(112 * ratio)));   // about a dot per dp of the frame
+        Bitmap b = NowPlaying.print(src, null, cells, 3, 0.6f, 0.9f);
         synchronized (prints) { prints.put(key, b); }
         return b;
     }

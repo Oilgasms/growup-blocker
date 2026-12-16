@@ -40,6 +40,14 @@ final class NowPlaying {
      * each black cell drawn as a round dot `px` wide. Cached per track.
      */
     static Bitmap print(Bitmap src, String key, int cells, int px) {
+        return print(src, key, cells, px, 1f, 0f);
+    }
+
+    /**
+     * The same, with a tone curve (gamma under 1 lifts the shadows) and a touch of sharpening
+     * (0 = none) so photos keep their detail in dots.
+     */
+    static Bitmap print(Bitmap src, String key, int cells, int px, float gamma, float sharpen) {
         if (src == null) return null;
         if (key != null && key.equals(lastKey) && lastPrint != null) return lastPrint;
         int w = cells, h = Math.max(8, Math.round(src.getHeight() * (cells / (float) src.getWidth())));
@@ -54,15 +62,39 @@ final class NowPlaying {
             lo = Math.min(lo, l);
             hi = Math.max(hi, l);
         }
+        boolean photo = sharpen > 0;
+        if (photo) {                                              // photos: ignore the odd glint or deep shadow
+            float[] sorted = g.clone();
+            java.util.Arrays.sort(sorted);
+            lo = sorted[(int) (sorted.length * 0.01f)];
+            hi = sorted[Math.max(0, (int) (sorted.length * 0.99f) - 1)];
+        }
         float span = Math.max(48, hi - lo);                       // stretch the contrast, like a thermal head
-        for (int i = 0; i < g.length; i++) g[i] = Math.max(0, Math.min(255, (g[i] - lo) * 255 / span * 1.05f));
+        for (int i = 0; i < g.length; i++) g[i] = Math.max(0, Math.min(255, (g[i] - lo) * 255 / span * (photo ? 1f : 1.05f)));
+        if (gamma != 1f)
+            for (int i = 0; i < g.length; i++) g[i] = 255f * (float) Math.pow(g[i] / 255f, gamma);
+        if (sharpen > 0) {                                        // unsharp mask: edges and faces stay legible
+            float[] b = new float[g.length];
+            for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+                float sum = 0;
+                int n = 0;
+                for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) {
+                    int xx = x + dx, yy = y + dy;
+                    if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+                    sum += g[yy * w + xx];
+                    n++;
+                }
+                b[y * w + x] = sum / n;
+            }
+            for (int i = 0; i < g.length; i++) g[i] = Math.max(0, Math.min(255, g[i] + sharpen * (g[i] - b[i])));
+        }
 
         Bitmap out = Bitmap.createBitmap(w * px, h * px, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(out);
         c.drawColor(0xFFFFFFFF);
         Paint dot = new Paint(Paint.ANTI_ALIAS_FLAG);
         dot.setColor(0xFF111111);
-        float r = px * 0.62f;                                     // a touch over half: neighbours just touch
+        float r = px * (photo ? 0.52f : 0.62f);                   // a touch over half: neighbours just touch
         for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
             int i = y * w + x;
             float old = g[i], nw = old < 128 ? 0 : 255, e = old - nw;
