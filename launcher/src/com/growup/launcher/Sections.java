@@ -31,6 +31,7 @@ final class Sections {
             {"roll", "Camera roll on film (very bottom)"},
             {"rollcolour", "Roll in colour (Thermo-Autochrome)"},
             {"dreamphoto", "Charging screen: a photo from the roll each day"},
+            {"nightstand", "Charging clock after 20s idle on the charger"},
             {"#WEATHER PAGE", ""},
             {"hourly", "Hourly"},
             {"moon", "Moon"},

@@ -179,8 +179,38 @@ public class LauncherActivity extends Activity {
 
     // ---------------------------------------------------------------- lifecycle
     private final BroadcastReceiver tick = new BroadcastReceiver() {
-        public void onReceive(Context c, Intent i) { refreshHome(); }
+        public void onReceive(Context c, Intent i) {
+            refreshHome();
+            if (Intent.ACTION_POWER_CONNECTED.equals(i.getAction())) armNightstand();
+        }
     };
+
+    // ---- the charging clock: on the charger with nothing pressed for a bit, the launcher shows it
+    private static final long NIGHTSTAND_IDLE = 20_000;
+    private boolean resumed;
+    private final Runnable nightstand = new Runnable() {
+        public void run() {
+            if (!resumed || !Sections.on(LauncherActivity.this, "nightstand")) return;
+            if (!hasWindowFocus()) { armNightstand(); return; }          // a dialog's open (typing, lyrics): wait
+            if (charging()) Nightstand.open(LauncherActivity.this);
+        }
+    };
+
+    private void armNightstand() {
+        handler.removeCallbacks(nightstand);
+        if (resumed && Sections.on(this, "nightstand")) handler.postDelayed(nightstand, NIGHTSTAND_IDLE);
+    }
+
+    private boolean charging() {
+        Intent b = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        return b != null && b.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0;
+    }
+
+    @Override
+    public void onUserInteraction() {
+        super.onUserInteraction();
+        armNightstand();
+    }
     private final BroadcastReceiver notif = new BroadcastReceiver() {
         public void onReceive(Context c, Intent i) { refreshHome(); }
     };
@@ -188,6 +218,8 @@ public class LauncherActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        resumed = true;
+        armNightstand();
         applyOverLock();
         refreshHome();
         renderWeather();
@@ -237,6 +269,8 @@ public class LauncherActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
+        resumed = false;
+        handler.removeCallbacks(nightstand);
         try { unregisterReceiver(tick); } catch (RuntimeException ignored) {}
         try { unregisterReceiver(notif); } catch (RuntimeException ignored) {}
         handler.removeCallbacks(playTick);
@@ -269,6 +303,7 @@ public class LauncherActivity extends Activity {
 
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
+        armNightstand();
         gestures.onTouchEvent(ev);
         return super.dispatchTouchEvent(ev);
     }
@@ -1066,6 +1101,7 @@ public class LauncherActivity extends Activity {
     /** Arrows move the selection; past the left/right edge they change page; weather scrolls. */
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
+        if (e.getAction() == KeyEvent.ACTION_DOWN) armNightstand();
         if (raccoon != null && e.getAction() == KeyEvent.ACTION_DOWN) raccoon.poke();
         int k = e.getKeyCode();
         int dir = k == KeyEvent.KEYCODE_DPAD_LEFT ? View.FOCUS_LEFT
@@ -1489,6 +1525,7 @@ public class LauncherActivity extends Activity {
     private void runAsk(final String q) {
         if (q.trim().isEmpty()) return;
         if (q.trim().toLowerCase(Locale.US).matches("mix ?tape")) { showMixtape(); return; }
+        if (q.trim().toLowerCase(Locale.US).matches("(charging )?clock|nightstand")) { Nightstand.open(this); return; }
         Ask.Answer quick = Ask.local(this, q, false);
         Ask.Answer wait = new Ask.Answer("ASK", q.trim());
         wait.lines.add(quick != null ? "…" : "looking it up…");

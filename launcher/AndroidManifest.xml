@@ -57,6 +57,15 @@
             android:windowSoftInputMode="adjustResize|stateHidden"
             android:theme="@android:style/Theme.NoTitleBar" />
 
+        <!-- The charging clock for phones without screen savers: the launcher opens it itself. -->
+        <activity
+            android:name=".Nightstand"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTop"
+            android:configChanges="orientation|screenSize|keyboardHidden|uiMode"
+            android:theme="@android:style/Theme.NoTitleBar.Fullscreen" />
+
         <!-- Screen saver: the launcher's clock, shown while charging. Pick it in Settings > Display > Screen saver. -->
         <service
             android:name=".ClockDream"

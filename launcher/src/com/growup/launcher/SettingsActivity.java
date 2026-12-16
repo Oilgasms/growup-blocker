@@ -203,7 +203,12 @@ public class SettingsActivity extends Activity {
         col.addView(note("Untick it if your lock screen already puts its own clock on top."));
 
         col.addView(gap());
-        col.addView(note("Screen saver: pick \"Grow Up clock\" (shows while charging):"));
+        Button now = button("Show the charging clock now");
+        now.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { Nightstand.open(SettingsActivity.this); }
+        });
+        col.addView(now);
+        col.addView(note("On the charger, the launcher shows it by itself after 20 seconds with nothing pressed (or type \"clock\" in search). If your phone has screen savers, you can also pick \"Grow Up clock\" there:"));
         Button dream = button("Open Screen saver settings");
         dream.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
