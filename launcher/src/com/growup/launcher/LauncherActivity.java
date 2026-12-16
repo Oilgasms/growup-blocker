@@ -1728,7 +1728,7 @@ public class LauncherActivity extends Activity {
         TextView foot = make(9, FADE);
         foot.setLetterSpacing(0.2f);
         foot.setGravity(Gravity.CENTER);
-        foot.setText(plays + " PLAYS  ·  PRESS A SONG TO PLAY IT  ·  BACK: CLOSE");
+        foot.setText(plays + " PLAYS  ·  PRESS A SONG TO PLAY");
         col.addView(foot);
         dlg.show();
         if (list.getChildCount() > 1) list.getChildAt(1).requestFocus();
