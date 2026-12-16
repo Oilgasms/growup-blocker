@@ -8,174 +8,264 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Typeface;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
- * A little top-down map for one place in the directory, printed in dots like the roll:
- * streets stay white paper, blocks and buildings are a speckle, water is ruled lines,
- * the place is a big round pin (and "you" a small cross, if the phone knows where you are).
- * Built from OpenStreetMap tiles, which are kept for a week so the same streets aren't fetched twice.
+ * A top-down map printed in dots like the roll: streets are bare paper, blocks a yellow tint,
+ * buildings red, water blue ruled lines (or all in black on white); the place is a round pin,
+ * "you" a cross, the way there a red dotted line, the street names printed along the streets.
+ * Built from OpenStreetMap tiles, kept for a week so the same streets aren't fetched twice.
+ * The card's map is a file; MapActivity draws the same thing, bigger, to scroll and zoom.
  */
 final class MiniMap {
     private MiniMap() {}
 
-    static final int W = 150, H = 96;      // dots across and down
+    static final int W = 150, H = 96;      // the card's map: dots across and down
     static final int F = 2;                // map pixels per dot
-    static final int PX = 3;               // bitmap pixels per dot
+    static final int PX = 3;               // the card's bitmap pixels per dot
     private static final long WEEK = 7L * 24 * 3600 * 1000;
+    static final int RED = 0xFFD6384E;
 
-    /** The printed map as a file, or null when the tiles can't be had. Runs on a background thread. */
-    static File make(Context c, String id, double lat, double lon, double hLat, double hLon, boolean located) {
+    /** The card's printed map as a file, or null when the tiles can't be had. Background thread. */
+    static File make(Context c, String id, double lat, double lon, double hLat, double hLon, boolean located, Route route) {
         try {
             boolean colour = Sections.on(c, "rollcolour");
-            File out = new File(c.getCacheDir(), "map3" + (colour ? "c-" : "-") + id.replaceAll("[^A-Za-z0-9]", "") + "-"
-                    + (located ? Math.round(hLat * 2000) + "_" + Math.round(hLon * 2000) : "x") + ".png");
+            File out = new File(c.getCacheDir(), "map4" + (colour ? "c-" : "-") + id.replaceAll("[^A-Za-z0-9]", "") + "-"
+                    + (located ? Math.round(hLat * 2000) + "_" + Math.round(hLon * 2000) : "x") + (route != null ? "r" : "") + ".png");
             if (out.exists() && System.currentTimeMillis() - out.lastModified() < WEEK) {
                 File l = labelledFile(out);
                 return l.exists() ? l : out;
             }
 
-            // zoom: as close as possible with both the place and you on it (streets first: no closer than 16)
+            // zoom: as close as possible with the place, you and the way there all on it (no closer than 16)
+            double[] lats = route != null ? route.lat : located ? new double[]{lat, hLat} : new double[]{lat};
+            double[] lons = route != null ? route.lon : located ? new double[]{lon, hLon} : new double[]{lon};
             int z = 16;
             double cx = x(lon, z), cy = y(lat, z);
             boolean showYou = false;
             if (located) {
-                for (int zz = 16; zz >= 12; zz--) {
-                    double ax = x(lon, zz), ay = y(lat, zz), bx = x(hLon, zz), by = y(hLat, zz);
-                    if (Math.abs(ax - bx) <= W * F * 0.8 && Math.abs(ay - by) <= H * F * 0.8) {
+                for (int zz = 16; zz >= 10; zz--) {
+                    double minX = 1e18, maxX = -1e18, minY = 1e18, maxY = -1e18;
+                    for (int i = 0; i < lats.length; i++) {
+                        double px = x(lons[i], zz), py = y(lats[i], zz);
+                        minX = Math.min(minX, px); maxX = Math.max(maxX, px);
+                        minY = Math.min(minY, py); maxY = Math.max(maxY, py);
+                    }
+                    if (maxX - minX <= W * F * 0.82 && maxY - minY <= H * F * 0.78) {
                         z = zz;
-                        cx = (ax + bx) / 2;
-                        cy = (ay + by) / 2;
+                        cx = (minX + maxX) / 2;
+                        cy = (minY + maxY) / 2;
                         showYou = true;
                         break;
                     }
                 }
             }
-            int bw = W * F, bh = H * F;
-            double x0 = cx - bw / 2.0, y0 = cy - bh / 2.0;
-            Bitmap big = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888);
-            Canvas bc = new Canvas(big);
-            bc.drawColor(0xFFF2EFE9);
-            int got = 0;
-            for (int tx = (int) Math.floor(x0 / 256); tx <= (int) Math.floor((x0 + bw) / 256); tx++)
-                for (int ty = (int) Math.floor(y0 / 256); ty <= (int) Math.floor((y0 + bh) / 256); ty++) {
-                    Bitmap t = tile(c, z, tx, ty);
-                    if (t == null) continue;
-                    bc.drawBitmap(t, (float) (tx * 256 - x0), (float) (ty * 256 - y0), null);
-                    got++;
-                }
-            if (got == 0) return null;
-
-            // what each dot is: the majority of its map pixels (any road wins, so thin streets survive)
-            int[] p = new int[bw * bh];
-            big.getPixels(p, 0, bw, 0, 0, bw, bh);
-            int[] cls = new int[W * H];
-            int[] cnt = new int[5];
-            for (int yy = 0; yy < H; yy++) for (int xx = 0; xx < W; xx++) {
-                java.util.Arrays.fill(cnt, 0);
-                for (int dy = 0; dy < F; dy++) for (int dx = 0; dx < F; dx++) cnt[kind(p[(yy * F + dy) * bw + xx * F + dx])]++;
-                int best = LAND;
-                if (cnt[ROAD] >= 2) best = ROAD;
-                else for (int q = 0; q < 5; q++) if (cnt[q] > cnt[best] || (cnt[q] == cnt[best] && q > best)) best = q;
-                cls[yy * W + xx] = best;
-            }
-            for (int yy = 0; yy < H; yy++) for (int xx = 0; xx < W; xx++) {      // a lone building dot is just noise
-                if (cls[yy * W + xx] != BLD) continue;
-                int n = 0;
-                for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) if (at(cls, xx + dx, yy + dy) == BLD) n++;
-                if (n <= 2) cls[yy * W + xx] = LAND;
-            }
-
-            Bitmap bm = Bitmap.createBitmap(W * PX, H * PX, Bitmap.Config.ARGB_8888);
+            double x0 = cx - W * F / 2.0, y0 = cy - H * F / 2.0;
+            Bitmap bm = dots(c, z, x0, y0, W, H, PX, colour);
+            if (bm == null) return null;
             Canvas cv = new Canvas(bm);
-            int paper = colour ? 0xFFFBF6EA : 0xFFFFFFFF;
-            cv.drawColor(paper);
-            Paint dot = new Paint(Paint.ANTI_ALIAS_FLAG);
-            dot.setColor(0xFF111111);
-            float rad = PX * 0.6f;
-            boolean close = z >= 16;
-            // Thermo-Autochrome (when colour is on): the roll's inks on cream; else black on white
-            int inkC = colour ? 0xFF2B2420 : 0xFF111111, bldC = colour ? 0xFFD6384E : inkC, bld2 = colour ? 0xFFD6388E : 0;
-            int waterC = colour ? 0xFF16A6C9 : inkC, tintC = colour ? 0xFFF4D21E : inkC;
-            for (int yy = 0; yy < H; yy++) for (int xx = 0; xx < W; xx++) {
-                int k0 = cls[yy * W + xx];
-                int e = at(cls, xx + 1, yy), w = at(cls, xx - 1, yy), sN = at(cls, xx, yy + 1), nN = at(cls, xx, yy - 1);
-                boolean byRoad = e == ROAD || w == ROAD || sN == ROAD || nN == ROAD;
-                boolean even = xx % 2 == 0 && yy % 2 == 0;
-                int col = 0;
-                if (k0 == ROAD) col = 0;                                               // streets: bare paper
-                else if (colour) {                                                     // the colour print:
-                    if (k0 == BLD) col = close && (byRoad || edge(e) || edge(w) || edge(sN) || edge(nN))
-                            ? inkC : bldC;                                             //  red buildings (outlined up close)
-                    else if (k0 == WATER) col = yy % 3 == 0 || (xx % 4 == 0 && yy % 3 == 1) ? waterC : 0;   // blue water
-                    else if (k0 == PARK) col = even ? ((xx + yy) % 4 != 0 ? waterC : tintC) : 0;           // green-ish
-                    else if (even) col = tintC;                                         //  yellow blocks
-                    else if (close && byRoad && xx % 2 == 0) col = inkC;               //  a dotted kerb up close
-                }
-                else if (byRoad && (close || k0 == BLD)) col = inkC;                   // the kerb
-                else if (k0 == BLD) {
-                    if (!close) col = bldC;                                            // far: solid blocks
-                    else if (edge(e) || edge(w) || edge(sN) || edge(nN)) col = inkC;   // close: outlined,
-                    else if (even) col = bldC;                                         //  with a light fill
-                } else if (k0 == WATER) col = yy % 3 == 0 ? waterC : 0;               // water: ruled lines
-                else if (k0 == PARK) col = even ? tintC : 0;
-                else if (!close && even) col = tintC;                                  // land far out: a tint
-                if (col == 0) continue;
-                dot.setColor(col);
-                cv.drawCircle(xx * PX + PX / 2f, yy * PX + PX / 2f, rad, dot);
-            }
-            dot.setColor(inkC);
-
-            float k = PX / (float) F;                                // map pixels -> bitmap pixels
-            Paint white = new Paint(Paint.ANTI_ALIAS_FLAG);
-            white.setColor(paper);
-            if (showYou) {                                           // you: a cross in a ring
-                float yx = (float) ((x(hLon, z) - x0) * k), yy = (float) ((y(hLat, z) - y0) * k);
-                cv.drawCircle(yx, yy, 13, white);
-                cv.drawCircle(yx, yy, 11, dot);
-                cv.drawCircle(yx, yy, 8.6f, white);
-                Paint ln = new Paint(Paint.ANTI_ALIAS_FLAG);
-                ln.setColor(0xFF111111);
-                ln.setStrokeWidth(2.6f);
-                ln.setStrokeCap(Paint.Cap.ROUND);
-                cv.drawLine(yx - 4.5f, yy - 4.5f, yx + 4.5f, yy + 4.5f, ln);
-                cv.drawLine(yx - 4.5f, yy + 4.5f, yx + 4.5f, yy - 4.5f, ln);
-            }
-            float px = (float) ((x(lon, z) - x0) * k), py = (float) ((y(lat, z) - y0) * k);
-            cv.drawCircle(px, py, 15, white);                        // the place: a black pin with a white eye
-            if (colour) dot.setColor(0xFFD6384E);
-            cv.drawCircle(px, py, 11.5f, dot);
-            cv.drawCircle(px, py, 4, white);
-
-            Paint tp = new Paint(Paint.ANTI_ALIAS_FLAG);              // OpenStreetMap asks for credit on the map
-            tp.setColor(0xFF111111);
-            tp.setTextSize(13);
-            tp.setTypeface(Typeface.MONOSPACE);
-            String credit = "© OPENSTREETMAP";
-            float tw = tp.measureText(credit);
-            cv.drawRect(bm.getWidth() - tw - 10, bm.getHeight() - 19, bm.getWidth(), bm.getHeight(), white);
-            cv.drawText(credit, bm.getWidth() - tw - 5, bm.getHeight() - 5, tp);
-            String scale = scaleText(z, lat);
-            float sw = tp.measureText(scale);
-            cv.drawRect(0, bm.getHeight() - 19, sw + 10, bm.getHeight(), white);
-            cv.drawText(scale, 5, bm.getHeight() - 5, tp);
+            float k = PX / (float) F, sc = 1f;
+            if (route != null && showYou) drawRoute(cv, route, z, x0, y0, k, sc, colour);
+            drawPins(cv, lat, lon, showYou ? new double[]{hLat, hLon} : null, z, x0, y0, k, sc, colour);
+            drawFooter(cv, z, lat, sc, colour);
 
             FileOutputStream fo = new FileOutputStream(out);
             bm.compress(Bitmap.CompressFormat.PNG, 100, fo);
             fo.close();
-            FileOutputStream mo = new FileOutputStream(out.getPath() + ".meta");   // for the street names, later
-            mo.write((z + " " + x0 + " " + y0 + " " + colour + " " + (showYou ? x(hLon, z) + " " + y(hLat, z) : "x x")
-                    + " " + x(lon, z) + " " + y(lat, z)).getBytes("UTF-8"));
+            JSONObject meta = new JSONObject().put("z", z).put("x0", x0).put("y0", y0).put("colour", colour)
+                    .put("lat", lat).put("lon", lon);
+            if (showYou) meta.put("ylat", hLat).put("ylon", hLon);
+            if (route != null && showYou && route.file != null) meta.put("route", route.file.getPath());
+            FileOutputStream mo = new FileOutputStream(out.getPath() + ".meta");   // for the street names, and the big map
+            mo.write(meta.toString().getBytes("UTF-8"));
             mo.close();
             return out;
         } catch (Exception e) {
             return null;
         }
+    }
+
+    static JSONObject meta(File map) {
+        try {
+            String p = map.getPath().replace("-l.png", ".png");
+            return new JSONObject(new String(read(new File(p + ".meta")), "UTF-8"));
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /**
+     * Print a w x h-dot piece of the map at zoom z whose top-left is (x0, y0) in map pixels;
+     * each dot px bitmap pixels. Null if no tiles at all could be had. Background thread.
+     */
+    static Bitmap dots(Context c, int z, double x0, double y0, int w, int h, int px, boolean colour) {
+        int bw = w * F, bh = h * F;
+        Bitmap big = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888);
+        Canvas bc = new Canvas(big);
+        bc.drawColor(0xFFF2EFE9);
+        int got = 0;
+        int max = (1 << z) - 1;
+        for (int tx = (int) Math.floor(x0 / 256); tx <= (int) Math.floor((x0 + bw) / 256); tx++)
+            for (int ty = (int) Math.floor(y0 / 256); ty <= (int) Math.floor((y0 + bh) / 256); ty++) {
+                if (ty < 0 || ty > max) continue;
+                Bitmap t = tile(c, z, ((tx % (max + 1)) + max + 1) % (max + 1), ty);
+                if (t == null) continue;
+                bc.drawBitmap(t, (float) (tx * 256 - x0), (float) (ty * 256 - y0), null);
+                got++;
+            }
+        if (got == 0) return null;
+
+        // what each dot is: the majority of its map pixels (any road wins, so thin streets survive)
+        int[] p = new int[bw * bh];
+        big.getPixels(p, 0, bw, 0, 0, bw, bh);
+        big.recycle();
+        int[] cls = new int[w * h];
+        int[] cnt = new int[5];
+        for (int yy = 0; yy < h; yy++) for (int xx = 0; xx < w; xx++) {
+            java.util.Arrays.fill(cnt, 0);
+            for (int dy = 0; dy < F; dy++) for (int dx = 0; dx < F; dx++) cnt[kind(p[(yy * F + dy) * bw + xx * F + dx])]++;
+            int best = LAND;
+            if (cnt[ROAD] >= 2) best = ROAD;
+            else for (int q = 0; q < 5; q++) if (cnt[q] > cnt[best] || (cnt[q] == cnt[best] && q > best)) best = q;
+            cls[yy * w + xx] = best;
+        }
+        for (int yy = 0; yy < h; yy++) for (int xx = 0; xx < w; xx++) {      // a lone building dot is just noise
+            if (cls[yy * w + xx] != BLD) continue;
+            int n = 0;
+            for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) if (at(cls, w, h, xx + dx, yy + dy) == BLD) n++;
+            if (n <= 2) cls[yy * w + xx] = LAND;
+        }
+
+        Bitmap bm = Bitmap.createBitmap(w * px, h * px, Bitmap.Config.ARGB_8888);
+        Canvas cv = new Canvas(bm);
+        cv.drawColor(paper(colour));
+        Paint dot = new Paint(Paint.ANTI_ALIAS_FLAG);
+        float rad = px * 0.6f;
+        boolean close = z >= 16;
+        // Thermo-Autochrome (when colour is on): the roll's inks on cream; else black on white
+        int inkC = ink(colour), bldC = colour ? RED : inkC;
+        int waterC = colour ? 0xFF16A6C9 : inkC, tintC = colour ? 0xFFF4D21E : inkC;
+        for (int yy = 0; yy < h; yy++) for (int xx = 0; xx < w; xx++) {
+            int k0 = cls[yy * w + xx];
+            int e = at(cls, w, h, xx + 1, yy), wv = at(cls, w, h, xx - 1, yy), sN = at(cls, w, h, xx, yy + 1), nN = at(cls, w, h, xx, yy - 1);
+            boolean byRoad = e == ROAD || wv == ROAD || sN == ROAD || nN == ROAD;
+            boolean even = xx % 2 == 0 && yy % 2 == 0;
+            int col = 0;
+            if (k0 == ROAD) col = 0;                                               // streets: bare paper
+            else if (colour) {                                                     // the colour print:
+                if (k0 == BLD) col = close && (byRoad || edge(e) || edge(wv) || edge(sN) || edge(nN))
+                        ? inkC : bldC;                                             //  red buildings (outlined up close)
+                else if (k0 == WATER) col = yy % 3 == 0 || (xx % 4 == 0 && yy % 3 == 1) ? waterC : 0;   // blue water
+                else if (k0 == PARK) col = even ? ((xx + yy) % 4 != 0 ? waterC : tintC) : 0;           // green-ish
+                else if (even) col = tintC;                                         //  yellow blocks
+                else if (close && byRoad && xx % 2 == 0) col = inkC;               //  a dotted kerb up close
+            }
+            else if (byRoad && (close || k0 == BLD)) col = inkC;                   // the kerb
+            else if (k0 == BLD) {
+                if (!close) col = bldC;                                            // far: solid blocks
+                else if (edge(e) || edge(wv) || edge(sN) || edge(nN)) col = inkC;  // close: outlined,
+                else if (even) col = bldC;                                         //  with a light fill
+            } else if (k0 == WATER) col = yy % 3 == 0 ? waterC : 0;               // water: ruled lines
+            else if (k0 == PARK) col = even ? tintC : 0;
+            else if (!close && even) col = tintC;                                  // land far out: a tint
+            if (col == 0) continue;
+            dot.setColor(col);
+            cv.drawCircle(xx * px + px / 2f, yy * px + px / 2f, rad, dot);
+        }
+        return bm;
+    }
+
+    static int paper(boolean colour) {
+        return colour ? 0xFFFBF6EA : 0xFFFFFFFF;
+    }
+
+    static int ink(boolean colour) {
+        return colour ? 0xFF2B2420 : 0xFF111111;
+    }
+
+    /**
+     * The way there: a bold red line with a dark edge (black with paper dashes in black-and-white).
+     * k = bitmap pixels per map pixel; s = how much bigger than the card everything is drawn.
+     */
+    static void drawRoute(Canvas cv, Route r, int z, double x0, double y0, float k, float s, boolean colour) {
+        if (r == null || r.lat.length < 2) return;
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        // three passes: a paper edge, a dark line, then red down the middle (paper dashes in black-and-white)
+        int[] cols = {paper(colour), ink(colour), colour ? 0xFFE0223C : paper(colour)};
+        float[] rads = {5.6f * s, 4.4f * s, colour ? 3.1f * s : 1.5f * s};
+        float step = 2.2f * s;
+        for (int pass = 0; pass < 3; pass++) {
+            p.setColor(cols[pass]);
+            float left = 0;
+            int n = 0;
+            for (int i = 1; i < r.lat.length; i++) {
+                float ax = (float) ((x(r.lon[i - 1], z) - x0) * k), ay = (float) ((y(r.lat[i - 1], z) - y0) * k);
+                float bx = (float) ((x(r.lon[i], z) - x0) * k), by = (float) ((y(r.lat[i], z) - y0) * k);
+                float len = (float) Math.hypot(bx - ax, by - ay);
+                float t = left;
+                while (t <= len) {
+                    float px = ax + (bx - ax) * (len == 0 ? 0 : t / len), py = ay + (by - ay) * (len == 0 ? 0 : t / len);
+                    if (colour || pass < 2 || (n / 2) % 2 == 0) cv.drawCircle(px, py, rads[pass], p);
+                    n++;
+                    t += step;
+                }
+                left = t - len;
+            }
+        }
+    }
+
+    /** The place (a pin with a white eye) and you (a cross in a ring). */
+    static void drawPins(Canvas cv, double lat, double lon, double[] you, int z, double x0, double y0, float k, float s, boolean colour) {
+        Paint white = new Paint(Paint.ANTI_ALIAS_FLAG), dot = new Paint(Paint.ANTI_ALIAS_FLAG);
+        white.setColor(paper(colour));
+        dot.setColor(ink(colour));
+        if (you != null) {
+            float yx = (float) ((x(you[1], z) - x0) * k), yy = (float) ((y(you[0], z) - y0) * k);
+            cv.drawCircle(yx, yy, 13 * s, white);
+            cv.drawCircle(yx, yy, 11 * s, dot);
+            cv.drawCircle(yx, yy, 8.6f * s, white);
+            Paint ln = new Paint(Paint.ANTI_ALIAS_FLAG);
+            ln.setColor(ink(colour));
+            ln.setStrokeWidth(2.6f * s);
+            ln.setStrokeCap(Paint.Cap.ROUND);
+            float a = 4.5f * s;
+            cv.drawLine(yx - a, yy - a, yx + a, yy + a, ln);
+            cv.drawLine(yx - a, yy + a, yx + a, yy - a, ln);
+        }
+        float px = (float) ((x(lon, z) - x0) * k), py = (float) ((y(lat, z) - y0) * k);
+        cv.drawCircle(px, py, 15 * s, white);
+        if (colour) dot.setColor(RED);
+        cv.drawCircle(px, py, 11.5f * s, dot);
+        cv.drawCircle(px, py, 4 * s, white);
+    }
+
+    /** The map's width bottom left, and OpenStreetMap's credit (which it asks for) bottom right. */
+    static void drawFooter(Canvas cv, int z, double lat, float s, boolean colour) {
+        Paint white = new Paint();
+        white.setColor(paper(colour));
+        Paint tp = new Paint(Paint.ANTI_ALIAS_FLAG);
+        tp.setColor(ink(colour));
+        tp.setTextSize(13 * s);
+        tp.setTypeface(Typeface.MONOSPACE);
+        int bw = cv.getWidth(), bh = cv.getHeight();
+        String credit = "© OPENSTREETMAP";
+        float tw = tp.measureText(credit);
+        cv.drawRect(bw - tw - 10 * s, bh - 19 * s, bw, bh, white);
+        cv.drawText(credit, bw - tw - 5 * s, bh - 5 * s, tp);
+        String scale = scaleText(z, lat, bw / (PX * s / F));
+        float sw = tp.measureText(scale);
+        cv.drawRect(0, bh - 19 * s, sw + 10 * s, bh, white);
+        cv.drawText(scale, 5 * s, bh - 5 * s, tp);
     }
 
     // ------------------------------------------------------------------ street names
@@ -188,115 +278,32 @@ final class MiniMap {
     /**
      * The same map with street names printed along the streets (a few seconds: the names come from
      * OpenStreetMap, Overpass if it answers, else Nominatim a street at a time). Null if none could be had.
-     * Background thread only.
+     * The streets are kept beside the map, so the big map can name them too. Background thread only.
      */
     static File labelled(Context c, File base) {
         File lf = labelledFile(base);
         if (lf.exists()) return lf;
         if (!BUSY.add(base.getPath())) return null;
         try {
-            String[] m = new String(read(new File(base.getPath() + ".meta")), "UTF-8").trim().split(" ");
-            int z = Integer.parseInt(m[0]);
-            double x0 = Double.parseDouble(m[1]), y0 = Double.parseDouble(m[2]);
-            boolean colour = Boolean.parseBoolean(m[3]);
-            float k = PX / (float) F;
-            java.util.List<float[]> keepOut = new java.util.ArrayList<float[]>();       // the pin and the cross
-            for (int i = 4; i + 1 < m.length; i += 2) {
-                if (m[i].equals("x")) continue;
-                float cx = (float) ((Double.parseDouble(m[i]) - x0) * k), cy = (float) ((Double.parseDouble(m[i + 1]) - y0) * k);
-                keepOut.add(new float[]{cx - 17, cy - 17, cx + 17, cy + 17});
-            }
+            JSONObject m = meta(base);
+            if (m == null) return null;
+            int z = m.getInt("z");
+            double x0 = m.getDouble("x0"), y0 = m.getDouble("y0");
+            boolean colour = m.getBoolean("colour");
             double n = 256.0 * (1 << z);
-            double west = x0 / n * 360 - 180, east = (x0 + W * F) / n * 360 - 180;
-            double north = lat(y0 / n), south = lat((y0 + H * F) / n);
-            java.util.List<Road> roads = overpass(south, west, north, east);
+            // streets for three times the card's width and height: the big map scrolls around a bit
+            double west = (x0 - W * F) / n * 360 - 180, east = (x0 + 2 * W * F) / n * 360 - 180;
+            double north = lat((y0 - H * F) / n), south = lat((y0 + 2 * H * F) / n);
+            List<Road> roads = overpass(south, west, north, east);
             if (roads == null) roads = nominatim(x0, y0, z);
             if (roads.isEmpty()) return null;
+            saveRoads(new File(base.getPath() + ".roads"), roads);
 
             Bitmap bm = BitmapFactory.decodeFile(base.getPath()).copy(Bitmap.Config.ARGB_8888, true);
             Canvas cv = new Canvas(bm);
-            int ink = colour ? 0xFF2B2420 : 0xFF111111, paper = colour ? 0xFFFBF6EA : 0xFFFFFFFF;
-            Paint tp = new Paint(Paint.ANTI_ALIAS_FLAG);
-            tp.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
-            tp.setTextSize(12.5f);
-            tp.setLetterSpacing(0.06f);
-            Paint halo = new Paint(tp);
-            halo.setStyle(Paint.Style.STROKE);
-            halo.setStrokeWidth(4.5f);
-            halo.setStrokeJoin(Paint.Join.ROUND);
-            halo.setColor(paper);
-            tp.setColor(ink);
-            keepOut.add(new float[]{0, bm.getHeight() - 22, bm.getWidth(), bm.getHeight()});   // scale + credit
-            java.util.List<float[]> placed = new java.util.ArrayList<float[]>();
-            java.util.Set<String> done = new java.util.HashSet<String>();
-            java.util.Collections.sort(roads, new java.util.Comparator<Road>() {      // big roads get first pick
-                public int compare(Road a, Road b) { return a.rank - b.rank; }
-            });
-            for (Road r : roads) {
-                String name = shortName(r.name);
-                if (name.isEmpty() || done.contains(name)) continue;
-                float tw = tp.measureText(name) + 10;
-                int np = r.lat.length;
-                float[] px = new float[np], py = new float[np];
-                for (int i = 0; i < np; i++) {
-                    px[i] = (float) ((x(r.lon[i], z) - x0) * k);
-                    py[i] = (float) ((y(r.lat[i], z) - y0) * k);
-                }
-                float[] best = null;
-                double bestScore = 1e18;
-                for (int i = 0; i < np - 1; i++) {                       // a straight enough stretch, long enough
-                    double path = 0;
-                    for (int j = i + 1; j < np; j++) {
-                        path += Math.hypot(px[j] - px[j - 1], py[j] - py[j - 1]);
-                        if (path < tw) continue;
-                        double chord = Math.hypot(px[j] - px[i], py[j] - py[i]);
-                        if (chord < path * 0.92) break;
-                        float mx = (px[i] + px[j]) / 2, my = (py[i] + py[j]) / 2;
-                        float ang = (float) Math.toDegrees(Math.atan2(py[j] - py[i], px[j] - px[i]));
-                        if (ang > 90) ang -= 180;
-                        if (ang < -90) ang += 180;
-                        float[] box = box(mx, my, tw, 14, ang);
-                        if (box[0] < 2 || box[1] < 2 || box[2] > bm.getWidth() - 2 || box[3] > bm.getHeight() - 2) break;
-                        boolean clash = false;
-                        for (float[] o : placed) if (hit(o, box)) clash = true;
-                        for (float[] o : keepOut) if (hit(o, box)) clash = true;
-                        if (!clash) {
-                            double score = Math.hypot(mx - bm.getWidth() / 2f, my - bm.getHeight() / 2f);
-                            if (score < bestScore) { bestScore = score; best = new float[]{mx, my, ang, box[0], box[1], box[2], box[3]}; }
-                        }
-                        break;
-                    }
-                }
-                if (best == null) {                                      // one short block: let the name run past its ends
-                    for (int i = 0; i < np - 1; i++) {
-                        double len = Math.hypot(px[i + 1] - px[i], py[i + 1] - py[i]);
-                        if (len < tw * 0.45) continue;
-                        float mx = (px[i] + px[i + 1]) / 2, my = (py[i] + py[i + 1]) / 2;
-                        float ang = (float) Math.toDegrees(Math.atan2(py[i + 1] - py[i], px[i + 1] - px[i]));
-                        if (ang > 90) ang -= 180;
-                        if (ang < -90) ang += 180;
-                        float[] box = box(mx, my, tw, 14, ang);
-                        if (box[0] < 2 || box[1] < 2 || box[2] > bm.getWidth() - 2 || box[3] > bm.getHeight() - 2) continue;
-                        boolean clash = false;
-                        for (float[] o : placed) if (hit(o, box)) clash = true;
-                        for (float[] o : keepOut) if (hit(o, box)) clash = true;
-                        if (clash) continue;
-                        double score = Math.hypot(mx - bm.getWidth() / 2f, my - bm.getHeight() / 2f) + 1000;
-                        if (score < bestScore) { bestScore = score; best = new float[]{mx, my, ang, box[0], box[1], box[2], box[3]}; }
-                    }
-                }
-                if (best == null) continue;
-                cv.save();
-                cv.rotate(best[2], best[0], best[1]);
-                float tx = best[0] - (tw - 10) / 2, ty = best[1] + 4.5f;
-                cv.drawText(name, tx, ty, halo);
-                cv.drawText(name, tx, ty, tp);
-                cv.restore();
-                placed.add(new float[]{best[3], best[4], best[5], best[6]});
-                done.add(name);
-                if (placed.size() >= 8) break;
-            }
-            if (placed.isEmpty()) return null;
+            float k = PX / (float) F;
+            List<float[]> keepOut = keepOut(m, z, x0, y0, k, 1f, bm.getWidth(), bm.getHeight());
+            if (drawLabels(cv, roads, z, x0, y0, k, 1f, colour, keepOut, 8) == 0) return null;
             FileOutputStream fo = new FileOutputStream(lf);
             bm.compress(Bitmap.CompressFormat.PNG, 100, fo);
             fo.close();
@@ -306,6 +313,140 @@ final class MiniMap {
         } finally {
             BUSY.remove(base.getPath());
         }
+    }
+
+    /** Where names mustn't go: over the pin, the cross, or the footer. */
+    static List<float[]> keepOut(JSONObject m, int z, double x0, double y0, float k, float s, int bw, int bh) {
+        List<float[]> out = new ArrayList<float[]>();
+        float r = 17 * s;
+        float cx = (float) ((x(m.optDouble("lon"), z) - x0) * k), cy = (float) ((y(m.optDouble("lat"), z) - y0) * k);
+        out.add(new float[]{cx - r, cy - r, cx + r, cy + r});
+        if (m.has("ylat")) {
+            cx = (float) ((x(m.optDouble("ylon"), z) - x0) * k);
+            cy = (float) ((y(m.optDouble("ylat"), z) - y0) * k);
+            out.add(new float[]{cx - r, cy - r, cx + r, cy + r});
+        }
+        out.add(new float[]{0, bh - 22 * s, bw, bh});
+        return out;
+    }
+
+    /** Print up to max street names along their streets; how many fitted. */
+    static int drawLabels(Canvas cv, List<Road> roads, int z, double x0, double y0, float k, float s, boolean colour,
+                          List<float[]> keepOut, int max) {
+        int bw = cv.getWidth(), bh = cv.getHeight();
+        Paint tp = new Paint(Paint.ANTI_ALIAS_FLAG);
+        tp.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
+        tp.setTextSize(12.5f * s);
+        tp.setLetterSpacing(0.06f);
+        Paint halo = new Paint(tp);
+        halo.setStyle(Paint.Style.STROKE);
+        halo.setStrokeWidth(4.5f * s);
+        halo.setStrokeJoin(Paint.Join.ROUND);
+        halo.setColor(paper(colour));
+        tp.setColor(ink(colour));
+        List<float[]> placed = new ArrayList<float[]>();
+        java.util.Set<String> done = new java.util.HashSet<String>();
+        List<Road> sorted = new ArrayList<Road>(roads);
+        java.util.Collections.sort(sorted, new java.util.Comparator<Road>() {      // big roads get first pick
+            public int compare(Road a, Road b) { return a.rank - b.rank; }
+        });
+        float th = 14 * s;
+        for (Road r : sorted) {
+            String name = shortName(r.name);
+            if (name.isEmpty() || done.contains(name)) continue;
+            float tw = tp.measureText(name) + 10 * s;
+            int np = r.lat.length;
+            float[] px = new float[np], py = new float[np];
+            for (int i = 0; i < np; i++) {
+                px[i] = (float) ((x(r.lon[i], z) - x0) * k);
+                py[i] = (float) ((y(r.lat[i], z) - y0) * k);
+            }
+            float[] best = null;
+            double bestScore = 1e18;
+            for (int i = 0; i < np - 1; i++) {                       // a straight enough stretch, long enough
+                double path = 0;
+                for (int j = i + 1; j < np; j++) {
+                    path += Math.hypot(px[j] - px[j - 1], py[j] - py[j - 1]);
+                    if (path < tw) continue;
+                    double chord = Math.hypot(px[j] - px[i], py[j] - py[i]);
+                    if (chord < path * 0.92) break;
+                    float[] cand = candidate(px[i], py[i], px[j], py[j], tw, th, bw, bh, placed, keepOut);
+                    if (cand != null) {
+                        double score = Math.hypot(cand[0] - bw / 2f, cand[1] - bh / 2f);
+                        if (score < bestScore) { bestScore = score; best = cand; }
+                    }
+                    break;
+                }
+            }
+            if (best == null) {                                      // one short block: let the name run past its ends
+                for (int i = 0; i < np - 1; i++) {
+                    double len = Math.hypot(px[i + 1] - px[i], py[i + 1] - py[i]);
+                    if (len < tw * 0.45) continue;
+                    float[] cand = candidate(px[i], py[i], px[i + 1], py[i + 1], tw, th, bw, bh, placed, keepOut);
+                    if (cand == null) continue;
+                    double score = Math.hypot(cand[0] - bw / 2f, cand[1] - bh / 2f) + 1e5;
+                    if (score < bestScore) { bestScore = score; best = cand; }
+                }
+            }
+            if (best == null) continue;
+            cv.save();
+            cv.rotate(best[2], best[0], best[1]);
+            float tx = best[0] - (tw - 10 * s) / 2, ty = best[1] + 4.5f * s;
+            cv.drawText(name, tx, ty, halo);
+            cv.drawText(name, tx, ty, tp);
+            cv.restore();
+            placed.add(new float[]{best[3], best[4], best[5], best[6]});
+            done.add(name);
+            if (placed.size() >= max) break;
+        }
+        return placed.size();
+    }
+
+    /** A label centred between two points, turned along them, upright: {x, y, angle, box...}, or null if it won't fit. */
+    private static float[] candidate(float ax, float ay, float bx, float by, float tw, float th, int bw, int bh,
+                                     List<float[]> placed, List<float[]> keepOut) {
+        float mx = (ax + bx) / 2, my = (ay + by) / 2;
+        float ang = (float) Math.toDegrees(Math.atan2(by - ay, bx - ax));
+        if (ang > 90) ang -= 180;
+        if (ang < -90) ang += 180;
+        float[] box = box(mx, my, tw, th, ang);
+        if (box[0] < 2 || box[1] < 2 || box[2] > bw - 2 || box[3] > bh - 2) return null;
+        for (float[] o : placed) if (hit(o, box)) return null;
+        for (float[] o : keepOut) if (hit(o, box)) return null;
+        return new float[]{mx, my, ang, box[0], box[1], box[2], box[3]};
+    }
+
+    static void saveRoads(File f, List<Road> roads) {
+        try {
+            JSONArray a = new JSONArray();
+            for (Road r : roads) {
+                JSONArray la = new JSONArray(), lo = new JSONArray();
+                for (int i = 0; i < r.lat.length; i++) { la.put(r.lat[i]); lo.put(r.lon[i]); }
+                a.put(new JSONObject().put("n", r.name).put("r", r.rank).put("la", la).put("lo", lo));
+            }
+            FileOutputStream fo = new FileOutputStream(f);
+            fo.write(a.toString().getBytes("UTF-8"));
+            fo.close();
+        } catch (Exception ignored) {}
+    }
+
+    static List<Road> loadRoads(File f) {
+        List<Road> out = new ArrayList<Road>();
+        try {
+            JSONArray a = new JSONArray(new String(read(f), "UTF-8"));
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.getJSONObject(i);
+                Road r = new Road();
+                r.name = o.getString("n");
+                r.rank = o.optInt("r");
+                JSONArray la = o.getJSONArray("la"), lo = o.getJSONArray("lo");
+                r.lat = new double[la.length()];
+                r.lon = new double[la.length()];
+                for (int j = 0; j < la.length(); j++) { r.lat[j] = la.getDouble(j); r.lon[j] = lo.getDouble(j); }
+                out.add(r);
+            }
+        } catch (Exception ignored) {}
+        return out;
     }
 
     static final class Road {
@@ -466,8 +607,8 @@ final class MiniMap {
         return LAND;
     }
 
-    private static int at(int[] c, int x, int y) {
-        return x < 0 || y < 0 || x >= W || y >= H ? -1 : c[y * W + x];
+    private static int at(int[] c, int w, int h, int x, int y) {
+        return x < 0 || y < 0 || x >= w || y >= h ? -1 : c[y * w + x];
     }
 
     private static boolean edge(int n) {
@@ -475,8 +616,8 @@ final class MiniMap {
     }
 
     /** "WIDTH 700 M": how much ground the map covers, left to right. */
-    static String scaleText(int z, double lat) {
-        double m = W * F * 156543.03 * Math.cos(Math.toRadians(lat)) / (1 << z);
+    static String scaleText(int z, double lat, double mapPx) {
+        double m = mapPx * 156543.03 * Math.cos(Math.toRadians(lat)) / (1 << z);
         return "WIDTH " + (m < 1000 ? Math.round(m / 50) * 50 + " M" : String.format(java.util.Locale.US, "%.1f KM", m / 1000));
     }
 

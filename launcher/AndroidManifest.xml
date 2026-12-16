@@ -69,6 +69,13 @@
             android:configChanges="orientation|screenSize|keyboardHidden|uiMode"
             android:theme="@android:style/Theme.NoTitleBar.Fullscreen" />
 
+        <!-- The directory's map, full screen, to move around and zoom. -->
+        <activity
+            android:name=".MapActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:theme="@android:style/Theme.NoTitleBar.Fullscreen" />
+
         <!-- Screen saver: the launcher's clock, shown while charging. Pick it in Settings > Display > Screen saver. -->
         <service
             android:name=".ClockDream"

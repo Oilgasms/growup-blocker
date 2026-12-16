@@ -164,13 +164,17 @@ final class Directory {
         if (o == null) o = new JSONObject(p.getString("saved", "{}")).optJSONObject(id);
         if (o == null) return null;
         Place pl = Place.from(o);
-        double lat = p.getFloat("lat", (float) Config.LATITUDE), lon = p.getFloat("lon", (float) Config.LONGITUDE);
+        double[] here = here(c);                                         // where you are now (a saved place can be old)
+        double lat = here[0], lon = here[1];
+        boolean located = here[2] > 0;
         pl.hours = Hours.parse(pl.tags.optString("opening_hours", ""));
         pl.state = pl.hours == null ? null : pl.hours.state(Calendar.getInstance());
         Ask.Answer a = new Ask.Answer("DIRECTORY", pl.name());
         a.lines.add("~" + kind(pl.tags) + distance(meters(lat, lon, pl.lat, pl.lon)) + " " + compass(lat, lon, pl.lat, pl.lon));
+        double far = meters(lat, lon, pl.lat, pl.lon);
+        Route route = located && far > 40 && far < 400000 ? Route.get(c, lat, lon, pl.lat, pl.lon) : null;
         if (Sections.on(c, "nearmap")) {
-            java.io.File map = MiniMap.make(c, id, pl.lat, pl.lon, lat, lon, p.getBoolean("located", false));
+            java.io.File map = MiniMap.make(c, id, pl.lat, pl.lon, lat, lon, located, route);
             if (map != null) a.lines.add("%" + map.getAbsolutePath());
         }
         boolean bare = pl.tags.optBoolean("bare");                     // just an address: no hours to tell
@@ -189,7 +193,17 @@ final class Directory {
         }
         String web = pl.tags.optString("website", pl.tags.optString("contact:website", ""));
         if (!web.isEmpty()) a.lines.add("=WEB|" + web.replaceFirst("^https?://(www\\.)?", "").replaceFirst("/$", ""));
-        a.lines.add(">{directions ↗|map:" + pl.lat + "," + pl.lon + "," + pl.name().replace('|', ' ').replace('}', ' ') + "}");
+        if (route != null && !route.steps.isEmpty()) {                  // turn by turn, along the red line
+            boolean walk = route.meters < 2500;
+            a.lines.add("#DIRECTIONS");
+            a.lines.add("~" + route.summary(walk));
+            int n = 0;
+            for (String[] st : route.steps) {
+                double d = Double.parseDouble(st[2]);
+                a.lines.add(String.format(Locale.US, "%2d %s %s", ++n, st[0], st[1]) + (d >= 5 ? " · " + Route.dist(d) : ""));
+            }
+        } else if (!located) a.lines.add(">{use where I am, for directions|locate}");
+        a.lines.add(">{open in maps app ↗|map:" + pl.lat + "," + pl.lon + "," + pl.name().replace('|', ' ').replace('}', ' ') + "}");
         a.lines.add(saved ? ">{forget it (saved on Near)|forget:" + id + "}" : ">{★ save to Near|save:" + id + "}");
         return a;
     }

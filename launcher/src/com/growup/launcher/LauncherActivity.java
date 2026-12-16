@@ -1686,6 +1686,17 @@ public class LauncherActivity extends Activity {
                     ip.bottomMargin = (int) (6 * d);
                     into.addView(iv, ip);
                     final String path = line.substring(1);
+                    final String mapTitle = a.title;
+                    if (path.contains("/map")) {                                 // press it: the big map, to move and zoom
+                        iv.setFocusable(true);
+                        iv.setOnClickListener(new View.OnClickListener() {
+                            public void onClick(View x) {
+                                go(new Intent(LauncherActivity.this, MapActivity.class)
+                                        .putExtra(MapActivity.META, path).putExtra("title", mapTitle));
+                            }
+                        });
+                        dpad(iv, INK, "near:map");
+                    }
                     if (path.contains("/map") && !path.endsWith("-l.png")) {     // street names come a few seconds later
                         final android.widget.ImageView target = iv;
                         final Context app = getApplicationContext();
