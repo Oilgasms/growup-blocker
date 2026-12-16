@@ -28,6 +28,7 @@ final class Sections {
             {"leaders", "NHL top 10 points"},
             {"f1", "F1: next race · last podium · drivers"},
             {"roll", "Camera roll on film (very bottom)"},
+            {"rollcolour", "Roll in colour (Thermo-Autochrome)"},
             {"#WEATHER PAGE", ""},
             {"hourly", "Hourly"},
             {"moon", "Moon"},

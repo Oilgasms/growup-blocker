@@ -100,7 +100,7 @@ final class Roll {
 
     /** The frame printed in dots (cached; run it off the main thread). */
     static Bitmap print(Context c, Item it) {
-        String key = (it.video ? "v" : "i") + it.id;
+        String key = (it.video ? "v" : "i") + it.id + (Sections.on(c, "rollcolour") ? "c" : "");
         synchronized (prints) {
             Bitmap b = prints.get(key);
             if (b != null) return b;
@@ -120,10 +120,84 @@ final class Roll {
         if (src == null) return null;
         float ratio = src.getWidth() / (float) Math.max(1, src.getHeight());
         int cells = Math.max(70, Math.min(260, Math.round(140 * ratio)));   // ~140 dots tall, however it's turned
-        Bitmap b = NowPlaying.print(src, null, cells, 3, 0.6f, 0.9f);
+        Bitmap b = Sections.on(c, "rollcolour") ? autochrome(src, cells, 3) : NowPlaying.print(src, null, cells, 3, 0.6f, 0.9f);
         if (b != null) b = b.copy(Bitmap.Config.RGB_565, false);          // half the memory: it's only black on white
         synchronized (prints) { prints.put(key, b); }
         return b;
+    }
+
+    /**
+     * Thermo-Autochrome, Fujifilm's 90s colour heat paper: three layers - yellow, magenta, cyan - each
+     * printed by heat, on cream paper, with no black (the darks are all three, a soft brown-black).
+     * Each layer is dithered on its own and printed as dots, a hair out of register with the others.
+     */
+    static Bitmap autochrome(Bitmap src, int cells, int px) {
+        int w = cells, h = Math.max(8, Math.round(src.getHeight() * (cells / (float) src.getWidth())));
+        Bitmap s = Bitmap.createScaledBitmap(src.copy(Bitmap.Config.ARGB_8888, false), w, h, true);
+        int[] p = new int[w * h];
+        s.getPixels(p, 0, w, 0, 0, w, h);
+        float[][] ch = new float[3][w * h];                       // r, g, b
+        float[] lum = new float[w * h];
+        for (int i = 0; i < p.length; i++) {
+            ch[0][i] = (p[i] >> 16) & 255;
+            ch[1][i] = (p[i] >> 8) & 255;
+            ch[2][i] = p[i] & 255;
+            lum[i] = 0.299f * ch[0][i] + 0.587f * ch[1][i] + 0.114f * ch[2][i];
+        }
+        float[] sorted = lum.clone();
+        java.util.Arrays.sort(sorted);
+        float lo = sorted[(int) (sorted.length * 0.01f)], hi = sorted[Math.max(0, (int) (sorted.length * 0.99f) - 1)];
+        float span = Math.max(48, hi - lo);
+        for (int k = 0; k < 3; k++) {
+            float[] g = ch[k];
+            for (int i = 0; i < g.length; i++) {
+                float v = Math.max(0, Math.min(255, (g[i] - lo) * 255 / span));
+                v = 255f * (float) Math.pow(v / 255f, 0.65f);             // lift the shadows
+                g[i] = v;
+            }
+            sharpen(g, w, h, 0.7f);
+        }
+        Bitmap out = Bitmap.createBitmap(w * px, h * px, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(out);
+        c.drawColor(0xFFFBF6EA);                                  // the paper: a little cream
+        Paint dot = new Paint(Paint.ANTI_ALIAS_FLAG);
+        dot.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.MULTIPLY));
+        int[] ink = {0xFF16A6C9, 0xFFD6388E, 0xFFF4D21E};         // cyan (from red), magenta (from green), yellow (from blue)
+        float[][] off = {{0, 0}, {0.35f, 0.2f}, {-0.2f, 0.35f}};  // a hair out of register
+        float r = px * 0.56f;
+        for (int k = 0; k < 3; k++) {
+            float[] g = ch[k];
+            dot.setColor(ink[k]);
+            for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+                int i = y * w + x;
+                // dye laid down = how much of this primary is missing; faded a touch, like the real paper
+                float want = (255 - g[i]) * 0.82f, got = want < 128 ? 0 : 255, e = want - got;
+                if (got > 0) c.drawCircle((x + 0.5f + off[k][0]) * px, (y + 0.5f + off[k][1]) * px, r, dot);
+                if (x + 1 < w) g[i + 1] -= e * 7 / 16;
+                if (y + 1 < h) {
+                    if (x > 0) g[i + w - 1] -= e * 3 / 16;
+                    g[i + w] -= e * 5 / 16;
+                    if (x + 1 < w) g[i + w + 1] -= e / 16;
+                }
+            }
+        }
+        return out;
+    }
+
+    private static void sharpen(float[] g, int w, int h, float amount) {
+        float[] b = new float[g.length];
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+            float sum = 0;
+            int n = 0;
+            for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) {
+                int xx = x + dx, yy = y + dy;
+                if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+                sum += g[yy * w + xx];
+                n++;
+            }
+            b[y * w + x] = sum / n;
+        }
+        for (int i = 0; i < g.length; i++) g[i] = Math.max(0, Math.min(255, g[i] + amount * (g[i] - b[i])));
     }
 
     static String stamp(Item it) {
