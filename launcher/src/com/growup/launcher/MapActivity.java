@@ -192,6 +192,7 @@ public class MapActivity extends Activity {
                         MiniMap.drawRoute(cv, route, zz, x0, y0, k, s, colour);
                         List<float[]> keep = MiniMap.keepOut(m, zz, x0, y0, k, s, bm.getWidth(), bm.getHeight());
                         keep.add(new float[]{0, 0, bm.getWidth(), 46 * s});                       // the title strip
+                        MiniMap.keepOffRoute(keep, route, zz, x0, y0, k, s * 0.9f);
                         if (!roads.isEmpty()) MiniMap.drawLabels(cv, roads, zz, x0, y0, k, s * 0.9f, colour, keep, 24);
                         MiniMap.drawPins(cv, lat, lon, you, zz, x0, y0, k, s * 0.85f, colour);
                     }

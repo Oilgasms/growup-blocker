@@ -24,6 +24,7 @@ final class Route {
     double[] lat, lon;          // the line
     double meters, seconds;     // by car
     final List<String[]> steps = new ArrayList<String[]>();   // {arrow, words, distance}
+    final List<MiniMap.Road> named = new ArrayList<MiniMap.Road>();   // the streets along the way, to print their names
     File file;
 
     private static final long DAY = 24L * 3600 * 1000;
@@ -97,6 +98,29 @@ final class Route {
                 JSONObject s = st.getJSONObject(i), m = s.getJSONObject("maneuver");
                 String type = m.optString("type"), mod = m.optString("modifier"), name = s.optString("name");
                 if (name.isEmpty()) name = s.optString("ref");
+                JSONObject sg = s.optJSONObject("geometry");
+                if (!name.isEmpty() && sg != null && sg.optJSONArray("coordinates") != null) {
+                    JSONArray cs = sg.getJSONArray("coordinates");
+                    MiniMap.Road last = r.named.isEmpty() ? null : r.named.get(r.named.size() - 1);
+                    int start = last != null && last.name.equals(name) ? 1 : 0;      // the same street goes on: join
+                    double[] la = new double[cs.length() - start], lo = new double[cs.length() - start];
+                    for (int c = start; c < cs.length(); c++) {
+                        lo[c - start] = cs.getJSONArray(c).getDouble(0);
+                        la[c - start] = cs.getJSONArray(c).getDouble(1);
+                    }
+                    if (start == 1) {
+                        last.lat = cat(last.lat, la);
+                        last.lon = cat(last.lon, lo);
+                    } else if (la.length >= 2) {
+                        MiniMap.Road rd = new MiniMap.Road();
+                        rd.name = name;
+                        rd.rank = -1;
+                        rd.beside = true;
+                        rd.lat = la;
+                        rd.lon = lo;
+                        r.named.add(rd);
+                    }
+                }
                 String[] said = words(type, mod, name, m.optInt("bearing_after"), m.optInt("exit", 0));
                 if (said == null) continue;
                 String[] prev = r.steps.isEmpty() ? null : r.steps.get(r.steps.size() - 1);
@@ -110,6 +134,13 @@ final class Route {
             }
         }
         return r;
+    }
+
+    private static double[] cat(double[] a, double[] b) {
+        double[] o = new double[a.length + b.length];
+        System.arraycopy(a, 0, o, 0, a.length);
+        System.arraycopy(b, 0, o, a.length, b.length);
+        return o;
     }
 
     private static String[] words(String type, String mod, String name, int bearing, int exit) {

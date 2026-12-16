@@ -40,7 +40,7 @@ final class MiniMap {
     static File make(Context c, String id, double lat, double lon, double hLat, double hLon, boolean located, Route route) {
         try {
             boolean colour = Sections.on(c, "rollcolour");
-            File out = new File(c.getCacheDir(), "map7" + (colour ? "c-" : "-") + id.replaceAll("[^A-Za-z0-9]", "") + "-"
+            File out = new File(c.getCacheDir(), "map8" + (colour ? "c-" : "-") + id.replaceAll("[^A-Za-z0-9]", "") + "-"
                     + (located ? Math.round(hLat * 2000) + "_" + Math.round(hLon * 2000) : "x") + (route != null ? "r" : "") + ".png");
             if (out.exists() && System.currentTimeMillis() - out.lastModified() < WEEK) {
                 File l = labelledFile(out);
@@ -292,8 +292,12 @@ final class MiniMap {
             // streets for three times the card's width and height: the big map scrolls around a bit
             double west = (x0 - W * F) / n * 360 - 180, east = (x0 + 2 * W * F) / n * 360 - 180;
             double north = lat((y0 - H * F) / n), south = lat((y0 + 2 * H * F) / n);
-            List<Road> roads = overpass(south, west, north, east);
-            if (roads == null) roads = nominatim(x0, y0, z);
+            List<Road> roads = new ArrayList<Road>();
+            Route rt = m.has("route") ? Route.load(new File(m.optString("route"))) : null;
+            if (rt != null) roads.addAll(rt.named);                     // the way there names its own streets
+            List<Road> more = overpass(south, west, north, east, z <= 13);
+            if (more == null) more = nominatim(x0, y0, z);
+            roads.addAll(more);
             if (roads.isEmpty()) return null;
             saveRoads(new File(base.getPath() + ".roads"), roads);
 
@@ -301,6 +305,7 @@ final class MiniMap {
             Canvas cv = new Canvas(bm);
             float k = PX / (float) F;
             List<float[]> keepOut = keepOut(m, z, x0, y0, k, 1f, bm.getWidth(), bm.getHeight());
+            keepOffRoute(keepOut, rt, z, x0, y0, k, 1f);
             if (drawLabels(cv, roads, z, x0, y0, k, 1f, colour, keepOut, 8) == 0) return null;
             FileOutputStream fo = new FileOutputStream(lf);
             bm.compress(Bitmap.CompressFormat.PNG, 100, fo);
@@ -361,14 +366,47 @@ final class MiniMap {
             }
             float[] best = null;
             double bestScore = 1e18;
-            for (int i = 0; i < np - 1; i++) {                       // a straight enough stretch, long enough
+            if (r.beside) {                                          // the route's streets: beside the dots
+                float off = th * 0.9f + 2 * s;
+                for (int i = 0; i < np - 1; i++) {
+                    double path = 0;
+                    for (int j = i + 1; j < np; j++) {
+                        path += Math.hypot(px[j] - px[j - 1], py[j] - py[j - 1]);
+                        double chord = Math.hypot(px[j] - px[i], py[j] - py[i]);
+                        if (chord < tw * 0.8) continue;
+                        if (chord < path * 0.8) break;
+                        float ang = (float) Math.toDegrees(Math.atan2(py[j] - py[i], px[j] - px[i]));
+                        if (ang > 90) ang -= 180;
+                        if (ang < -90) ang += 180;
+                        for (int sgn = -1; sgn <= 1; sgn += 2) {
+                            float nx = (float) -Math.sin(Math.toRadians(ang)) * sgn, ny = (float) Math.cos(Math.toRadians(ang)) * sgn;
+                            float[] cand = at((px[i] + px[j]) / 2 - nx * off, (py[i] + py[j]) / 2 - ny * off, ang, tw, th, bw, bh, placed, keepOut);
+                            if (cand == null) continue;
+                            double score = Math.hypot(cand[0] - bw / 2f, cand[1] - bh / 2f);
+                            if (score < bestScore) { bestScore = score; best = cand; }
+                        }
+                        break;
+                    }
+                }
+                if (best == null)                                    // too curvy: level, just off the road
+                    for (int i = 0; i < np; i++) {
+                        float[][] nudges = {{0, -off}, {0, off}, {tw / 2 + 8 * s, 0}, {-tw / 2 - 8 * s, 0}};
+                        for (float[] nd : nudges) {
+                            float[] cand = at(px[i] + nd[0], py[i] + nd[1], 0, tw, th, bw, bh, placed, keepOut);
+                            if (cand == null) continue;
+                            double score = Math.abs(i - np / 2.0) + 1e5;
+                            if (score < bestScore) { bestScore = score; best = cand; }
+                        }
+                    }
+            }
+            if (!r.beside) for (int i = 0; i < np - 1; i++) {        // a straight enough stretch, long enough
                 double path = 0;
                 for (int j = i + 1; j < np; j++) {
                     path += Math.hypot(px[j] - px[j - 1], py[j] - py[j - 1]);
                     if (path < tw) continue;
                     double chord = Math.hypot(px[j] - px[i], py[j] - py[i]);
                     if (chord < path * 0.92) break;
-                    float[] cand = candidate(px[i], py[i], px[j], py[j], tw, th, bw, bh, placed, keepOut);
+                    float[] cand = candidate(px[i], py[i], px[j], py[j], tw, th, r.beside ? th : 0, bw, bh, placed, keepOut);
                     if (cand != null) {
                         double score = Math.hypot(cand[0] - bw / 2f, cand[1] - bh / 2f);
                         if (score < bestScore) { bestScore = score; best = cand; }
@@ -376,11 +414,11 @@ final class MiniMap {
                     break;
                 }
             }
-            if (best == null) {                                      // one short block: let the name run past its ends
+            if (best == null && !r.beside) {                         // one short block: let the name run past its ends
                 for (int i = 0; i < np - 1; i++) {
                     double len = Math.hypot(px[i + 1] - px[i], py[i + 1] - py[i]);
                     if (len < tw * 0.45) continue;
-                    float[] cand = candidate(px[i], py[i], px[i + 1], py[i + 1], tw, th, bw, bh, placed, keepOut);
+                    float[] cand = candidate(px[i], py[i], px[i + 1], py[i + 1], tw, th, r.beside ? th : 0, bw, bh, placed, keepOut);
                     if (cand == null) continue;
                     double score = Math.hypot(cand[0] - bw / 2f, cand[1] - bh / 2f) + 1e5;
                     if (score < bestScore) { bestScore = score; best = cand; }
@@ -400,10 +438,46 @@ final class MiniMap {
         return placed.size();
     }
 
+    /** A label centred at (mx, my), turned by ang: {x, y, angle, box...}, or null if it won't fit. */
+    private static float[] at(float mx, float my, float ang, float tw, float th, int bw, int bh,
+                              List<float[]> placed, List<float[]> keepOut) {
+        float[] box = box(mx, my, tw, th, ang);
+        if (box[0] < 2 || box[1] < 2 || box[2] > bw - 2 || box[3] > bh - 2) return null;
+        for (float[] o : placed) if (hit(o, box)) return null;
+        for (float[] o : keepOut) if (hit(o, box)) return null;
+        return new float[]{mx, my, ang, box[0], box[1], box[2], box[3]};
+    }
+
+    /** The route's dots, so names don't print over them. */
+    static void keepOffRoute(List<float[]> out, Route r, int z, double x0, double y0, float k, float s) {
+        if (r == null) return;
+        float left = 0, step = 6 * s, h = 4 * s;
+        for (int i = 1; i < r.lat.length; i++) {
+            float ax = (float) ((x(r.lon[i - 1], z) - x0) * k), ay = (float) ((y(r.lat[i - 1], z) - y0) * k);
+            float bx = (float) ((x(r.lon[i], z) - x0) * k), by = (float) ((y(r.lat[i], z) - y0) * k);
+            float len = (float) Math.hypot(bx - ax, by - ay), t = left;
+            while (t <= len) {
+                float qx = ax + (bx - ax) * (len == 0 ? 0 : t / len), qy = ay + (by - ay) * (len == 0 ? 0 : t / len);
+                out.add(new float[]{qx - h, qy - h, qx + h, qy + h});
+                t += step;
+            }
+            left = t - len;
+        }
+    }
+
     /** A label centred between two points, turned along them, upright: {x, y, angle, box...}, or null if it won't fit. */
-    private static float[] candidate(float ax, float ay, float bx, float by, float tw, float th, int bw, int bh,
+    private static float[] candidate(float ax, float ay, float bx, float by, float tw, float th, float off, int bw, int bh,
                                      List<float[]> placed, List<float[]> keepOut) {
         float mx = (ax + bx) / 2, my = (ay + by) / 2;
+        if (off != 0) {                                          // beside the line: shifted off it, above it if level
+            float len = (float) Math.hypot(bx - ax, by - ay);
+            if (len > 0) {
+                float nx = -(by - ay) / len, ny = (bx - ax) / len;
+                if (ny > 0 || (ny == 0 && nx > 0)) { nx = -nx; ny = -ny; }
+                mx += nx * off;
+                my += ny * off;
+            }
+        }
         float ang = (float) Math.toDegrees(Math.atan2(by - ay, bx - ax));
         if (ang > 90) ang -= 180;
         if (ang < -90) ang += 180;
@@ -420,7 +494,7 @@ final class MiniMap {
             for (Road r : roads) {
                 JSONArray la = new JSONArray(), lo = new JSONArray();
                 for (int i = 0; i < r.lat.length; i++) { la.put(r.lat[i]); lo.put(r.lon[i]); }
-                a.put(new JSONObject().put("n", r.name).put("r", r.rank).put("la", la).put("lo", lo));
+                a.put(new JSONObject().put("n", r.name).put("r", r.rank).put("b", r.beside).put("la", la).put("lo", lo));
             }
             FileOutputStream fo = new FileOutputStream(f);
             fo.write(a.toString().getBytes("UTF-8"));
@@ -437,6 +511,7 @@ final class MiniMap {
                 Road r = new Road();
                 r.name = o.getString("n");
                 r.rank = o.optInt("r");
+                r.beside = o.optBoolean("b");
                 JSONArray la = o.getJSONArray("la"), lo = o.getJSONArray("lo");
                 r.lat = new double[la.length()];
                 r.lon = new double[la.length()];
@@ -451,6 +526,7 @@ final class MiniMap {
         String name;
         double[] lat, lon;
         int rank;
+        boolean beside;        // one of the route's: name it beside the dots, not over them
     }
 
     /** "Main Street" -> "MAIN ST", like a printed street map. */
@@ -469,11 +545,13 @@ final class MiniMap {
         return order.length;
     }
 
+    private static final String ROADS_FAR = "^(motorway|trunk|primary|secondary|tertiary)$";   // zoomed out: the big ones
     private static final String ROADS = "^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|pedestrian)$";
 
     /** All the named streets in the box, in one go; null if no Overpass server answers. */
-    private static java.util.List<Road> overpass(double s, double w, double n, double e) {
-        String q = "[out:json][timeout:8];way(" + s + "," + w + "," + n + "," + e + ")[highway~\"" + ROADS + "\"][name];out geom;";
+    private static java.util.List<Road> overpass(double s, double w, double n, double e, boolean far) {
+        String q = "[out:json][timeout:8];way(" + s + "," + w + "," + n + "," + e + ")[highway~\"" + (far ? ROADS_FAR : ROADS)
+                + "\"][name];out geom;";
         for (String server : new String[]{"https://overpass-api.de/api/interpreter",
                 "https://maps.mail.ru/osm/tools/overpass/api/interpreter"}) {
             try {
@@ -539,6 +617,7 @@ final class MiniMap {
                     org.json.JSONObject gj = o.optJSONObject("geojson");
                     String key = o.optString("osm_type") + o.optLong("osm_id");
                     if ("highway".equals(o.optString("category")) && !o.optString("name").isEmpty() && gj != null
+                            && rank(o.optString("type")) < 8                     // streets, not tracks and paths
                             && "LineString".equals(gj.optString("type")) && seen.add(key)) {
                         org.json.JSONArray g = gj.getJSONArray("coordinates");
                         Road r = new Road();
