@@ -1849,8 +1849,10 @@ public class LauncherActivity extends Activity {
                 }
             });
             t.setText("[" + it[0] + "]");
+            t.setSingleLine(true);                                  // "[sound]" never breaks onto a second line
             dpad(t, INK, "quick:" + it[0]);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            // each button gets its own text's width, and the spare room is shared out
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             lp.setMargins((int) (1 * d), 0, (int) (1 * d), 0);
             r.addView(t, lp);
         }
