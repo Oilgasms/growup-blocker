@@ -175,16 +175,19 @@ final class NowPlaying {
     }
 
     /**
-     * Lyrics printed sideways in the strip of paper beside the cover (reading bottom to top): the line
-     * being sung in reverse print nearest the cover, the next ones fading out to the edge. Tap it (or
-     * select it with the D-pad) for the full lyrics. Drawn over the cover's box; touches on the cover
-     * itself fall through to it.
+     * Lyrics printed sideways in the paper either side of the cover (reading bottom to top): on the right,
+     * the line being sung in reverse print and the next one after it; on the left, the two just gone, in
+     * grey. Outward from the cover is further in time. Up to two lines a side, as many as fit. A line too
+     * long for the cover's height prints smaller, and if it still doesn't fit it's cut short with "…",
+     * so it never spills past the cover. Tap either side (or select it with the D-pad) for the full lyrics.
+     * Touches on the cover itself fall through to it.
      */
     static final class SideLyrics extends View {
         private final View art;
-        private final float d;
-        private final Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG), text = new Paint(Paint.ANTI_ALIAS_FLAG),
-                frame = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final float d, big, small;
+        private final Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG), frame = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final android.text.TextPaint text = new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.Typeface regular, bold;
         private Lyrics.Song song;
         private int index = -2;
 
@@ -192,9 +195,12 @@ final class NowPlaying {
             super(c);
             this.art = art;
             this.d = d;
+            float sp = c.getResources().getDisplayMetrics().scaledDensity;
+            big = 11.5f * sp;
+            small = 9.5f * sp;
+            regular = Fonts.mono(c);
+            bold = Fonts.monoBold(c);
             ink.setColor(0xFF111111);
-            text.setTypeface(Fonts.mono(c));
-            text.setTextSize(11.5f * c.getResources().getDisplayMetrics().scaledDensity);
             frame.setColor(0xFF111111);
             frame.setStyle(Paint.Style.STROKE);
             frame.setStrokeWidth(2.2f * d);
@@ -202,9 +208,12 @@ final class NowPlaying {
             setClickable(true);
         }
 
-        /** How wide the paper beside the cover is, in px (0 until laid out). */
-        int gutter() {
-            return art.getWidth() == 0 ? 0 : getWidth() - art.getRight() - (int) (6 * d);
+        private float col() { return big * 1.5f; }
+
+        /** How many lines fit on the right of the cover (0 until laid out). */
+        int fits() {
+            if (art.getWidth() == 0) return 0;
+            return (int) Math.min(2, Math.floor((getWidth() - art.getRight() - 6 * d) / col()));
         }
 
         void set(Lyrics.Song s, int i) {
@@ -216,43 +225,51 @@ final class NowPlaying {
 
         @Override
         public boolean onTouchEvent(android.view.MotionEvent e) {
-            if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN && e.getX() < art.getRight()) return false;
+            if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN
+                    && e.getX() >= art.getLeft() && e.getX() <= art.getRight()) return false;
             return super.onTouchEvent(e);
         }
 
         @Override
         protected void onDraw(Canvas c) {
             if (song == null || song.lines.isEmpty() || art.getWidth() == 0) return;
-            float x0 = art.getRight() + 6 * d, x1 = getWidth(), top = art.getTop(), bottom = art.getBottom();
-            float lineW = text.getTextSize() * 1.5f;
-            int cols = (int) Math.min(4, Math.floor((x1 - x0) / lineW));
-            if (cols < 1) return;
-            float room = bottom - top - 12 * d;
-            int first = Math.max(0, index);
-            for (int k = 0; k < cols && first + k < song.lines.size(); k++) {
-                float xl = x0 + k * lineW;
-                boolean cur = k == 0 && index >= 0;
-                String t = song.lines.get(first + k).text;
-                CharSequence fit = android.text.TextUtils.ellipsize(t, new android.text.TextPaint(text), room,
-                        android.text.TextUtils.TruncateAt.END);
-                if (cur) {
-                    c.drawRect(xl, top, xl + lineW - 2 * d, bottom, ink);
-                    text.setColor(0xFFFFFFFF);
-                    text.setFakeBoldText(true);
-                } else {
-                    text.setColor(k <= 1 ? 0xFF111111 : 0xFF8A8A8A);
-                    text.setFakeBoldText(false);
-                }
-                c.save();
-                c.translate(xl, bottom);
-                c.rotate(-90);
-                // after the turn, x runs up the page and y runs right across the column
-                float base = (lineW - 2 * d) / 2 - (text.descent() + text.ascent()) / 2;
-                c.drawText(fit.toString(), 6 * d, base, text);
-                c.restore();
+            float w = col(), top = art.getTop(), bottom = art.getBottom();
+            int right = fits(), left = (int) Math.min(2, Math.floor((art.getLeft() - 6 * d) / w));
+            // right: the line being sung, then the next (before the first line: the first two)
+            int now = Math.max(0, index);
+            for (int k = 0; k < right && now + k < song.lines.size(); k++)
+                line(c, art.getRight() + 6 * d + k * w, top, bottom, song.lines.get(now + k).text, k == 0 && index >= 0, k > 0);
+            // left: the ones gone by, the latest nearest the cover
+            for (int k = 0; k < left && index - 1 - k >= 0; k++)
+                line(c, art.getLeft() - 6 * d - (k + 1) * w, top, bottom, song.lines.get(index - 1 - k).text, false, true);
+            if (isFocused() || isPressed()) {
+                float g = 3 * d;
+                if (right > 0) c.drawRect(art.getRight() + 6 * d - g, top - g, art.getRight() + 6 * d + right * w + g, bottom + g, frame);
+                if (left > 0) c.drawRect(art.getLeft() - 6 * d - left * w - g, top - g, art.getLeft() - 6 * d + g, bottom + g, frame);
             }
-            if (isFocused() || isPressed())
-                c.drawRect(x0 - 3 * d, top - 3 * d, Math.min(x1 - d, x0 + cols * lineW + 1 * d), bottom + 3 * d, frame);
+        }
+
+        /** One line, sideways, in the column starting at x: shrunk to fit if long, then cut short. */
+        private void line(Canvas c, float x, float top, float bottom, String t, boolean current, boolean grey) {
+            float w = col(), room = bottom - top - 12 * d;
+            text.setTypeface(current ? bold : regular);
+            text.setTextSize(big);
+            if (text.measureText(t) > room) text.setTextSize(small);
+            CharSequence fit = android.text.TextUtils.ellipsize(t, text, room, android.text.TextUtils.TruncateAt.END);
+            if (current) {
+                c.drawRect(x, top, x + w - 2 * d, bottom, ink);
+                text.setColor(0xFFFFFFFF);
+            } else {
+                text.setColor(grey ? 0xFF8A8A8A : 0xFF111111);
+            }
+            c.save();
+            c.clipRect(x, top, x + w, bottom);                          // the rule: nothing spills past the cover
+            c.translate(x, bottom);
+            c.rotate(-90);
+            // after the turn, x runs up the page and y runs right across the column
+            float base = (w - 2 * d) / 2 - (text.descent() + text.ascent()) / 2;
+            c.drawText(fit.toString(), 6 * d, base, text);
+            c.restore();
         }
 
         @Override

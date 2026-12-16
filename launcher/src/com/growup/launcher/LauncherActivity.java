@@ -708,7 +708,7 @@ public class LauncherActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER);
         artBox.addView(art, artLp);
 
-        // lyrics (music only): sideways in the paper beside the cover; tap them for the whole song
+        // lyrics (music only): sideways either side of the cover - gone by on the left, coming up on the right
         final Lyrics.Song before = playLyrics;
         playLyrics = null;
         sideLyrics = null;
@@ -732,7 +732,6 @@ public class LauncherActivity extends Activity {
                 }).start();
             } else if (song != Lyrics.NONE) {
                 playLyrics = song;
-                artLp.gravity = Gravity.START | Gravity.CENTER_VERTICAL;       // all the spare paper on one side
                 sideLyrics = new NowPlaying.SideLyrics(this, art, d);
                 sideLyrics.setTag("media:lyrics");
                 sideLyrics.setOnClickListener(new View.OnClickListener() {
@@ -743,10 +742,7 @@ public class LauncherActivity extends Activity {
                 artBox.post(new Runnable() {                            // no room beside it: one line under the title
                     public void run() {
                         if (sideLyrics == null || lyricLine == null) return;
-                        float need = 11.5f * getResources().getDisplayMetrics().scaledDensity * 1.5f;
-                        if (sideLyrics.gutter() >= need) return;
-                        artLp.gravity = Gravity.CENTER;
-                        art.setLayoutParams(artLp);
+                        if (sideLyrics.fits() >= 1) return;
                         sideLyrics.setVisibility(View.GONE);
                         sideLyrics = null;
                         lyricLine.setVisibility(View.VISIBLE);
