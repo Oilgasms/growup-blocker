@@ -108,9 +108,24 @@ final class Directory {
         boolean located = here[2] > 0;
         String[] cat = CATS.get(what);
         List<Place> found = new ArrayList<Place>();
-        for (int radius : new int[]{1500, 5000, 20000}) {
-            found = fetch(cat, what, here[0], here[1], radius);
-            if (found.size() >= 4) break;
+        Exception trouble = null;
+        try {
+            for (int radius : new int[]{1500, 5000, 20000}) {
+                found = fetch(cat, what, here[0], here[1], radius);
+                if (found.size() >= 4) break;
+            }
+        } catch (Exception e) {                                         // Overpass down or busy: ask Nominatim
+            trouble = e;
+        }
+        if (trouble != null) {
+            try {
+                for (int radius : new int[]{5000, 25000}) {
+                    found = nominatim(cat, what, here[0], here[1], radius);
+                    if (found.size() >= 4) break;
+                }
+            } catch (Exception e) {
+                throw new Exception(why(trouble) + " / " + why(e));
+            }
         }
         Calendar now = Calendar.getInstance();
         for (Place p : found) {
@@ -207,9 +222,11 @@ final class Directory {
             q.append("nwr[\"name\"~\"").append(rx).append("\",i]").append(around).append(';');
             q.append("nwr[\"brand\"~\"").append(rx).append("\",i]").append(around).append(';');
         }
-        q.append(");out center tags 60;");
+        q.append(");out center;");
         String body = post(q.toString());
-        JSONArray els = new JSONObject(body).optJSONArray("elements");
+        JSONObject res = new JSONObject(body);
+        if (res.optString("remark", "").contains("error")) throw new Exception("overpass busy");   // timed out on its side
+        JSONArray els = res.optJSONArray("elements");
         List<Place> out = new ArrayList<Place>();
         java.util.Set<String> seen = new java.util.HashSet<String>();
         if (els == null) return out;
@@ -233,7 +250,99 @@ final class Directory {
     }
 
     private static final String[] SERVERS = {"https://overpass-api.de/api/interpreter",
-            "https://overpass.kumi.systems/api/interpreter"};
+            "https://overpass.private.coffee/api/interpreter",
+            "https://maps.mail.ru/osm/tools/overpass/api/interpreter"};
+
+    /** A short reason for the card: "busy (429)", "timed out", "no internet"… */
+    static String why(Exception e) {
+        String m = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+        if (e instanceof java.net.SocketTimeoutException) return "timed out";
+        if (e instanceof java.net.UnknownHostException) return "no internet";
+        if (m.contains(" 429")) return "busy (429)";
+        if (m.contains(" 504") || m.contains(" 503")) return "overloaded";
+        return m.length() > 40 ? m.substring(0, 40) : m;
+    }
+
+    // ------------------------------------------------------------------ Nominatim, when Overpass won't answer
+    /** The same search through OpenStreetMap's Nominatim: one kind at a time, a second apart (its rules). */
+    private static List<Place> nominatim(String[] cat, String what, double lat, double lon, int radius) throws Exception {
+        double dLat = radius / 111000.0, dLon = radius / (111000.0 * Math.max(0.2, Math.cos(Math.toRadians(lat))));
+        String box = "&viewbox=" + (lon - dLon) + "," + (lat + dLat) + "," + (lon + dLon) + "," + (lat - dLat) + "&bounded=1";
+        List<String> asks = new ArrayList<String>();
+        String cuisine = null;
+        if (cat != null) {
+            for (int i = 1; i < cat.length; i++) {
+                java.util.regex.Matcher m = java.util.regex.Pattern.compile("^\\[(\\w+)[=~]([^\\]]+)\\]").matcher(cat[i]);
+                if (!m.find()) continue;
+                String v = m.group(2).replace('_', ' ');
+                if (m.group(1).equals("cuisine")) {                          // pizza, sushi: restaurants that serve it
+                    cuisine = v;
+                    if (!asks.contains("amenity=restaurant")) { asks.add("amenity=restaurant"); asks.add("amenity=fast+food"); }
+                } else {
+                    asks.add("amenity=" + URLEncoder.encode(v.equals("alcohol") ? "liquor store" : v, "UTF-8"));
+                }
+            }
+            if (cuisine == null) asks.add("q=" + URLEncoder.encode(cat[0], "UTF-8"));   // and the plain word, in case
+        } else {
+            asks.add("q=" + URLEncoder.encode(what, "UTF-8"));
+        }
+        List<Place> out = new ArrayList<Place>();
+        java.util.Set<String> seen = new java.util.HashSet<String>();
+        Exception last = null;
+        boolean any = false;
+        for (int k = 0; k < asks.size(); k++) {
+            if (k > 0) Thread.sleep(1100);
+            String body;
+            try {
+                body = get("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=40&extratags=1&addressdetails=1&"
+                        + asks.get(k) + box);
+                any = true;
+            } catch (Exception e) { last = e; continue; }
+            JSONArray arr = new JSONArray(body);
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject e = arr.getJSONObject(i);
+                Place p = new Place();
+                p.id = e.optString("osm_type", "n").substring(0, 1) + e.optLong("osm_id");
+                if (!seen.add(p.id)) continue;
+                p.lat = Double.parseDouble(e.optString("lat", "0"));
+                p.lon = Double.parseDouble(e.optString("lon", "0"));
+                JSONObject t = e.optJSONObject("extratags");
+                p.tags = t == null ? new JSONObject() : t;
+                if (!e.optString("name", "").isEmpty()) p.tags.put("name", e.optString("name"));
+                p.tags.put(e.optString("category", "amenity"), e.optString("type", ""));
+                JSONObject a = e.optJSONObject("address");
+                if (a != null) {
+                    if (a.has("house_number")) p.tags.put("addr:housenumber", a.optString("house_number"));
+                    if (a.has("road")) p.tags.put("addr:street", a.optString("road"));
+                }
+                if (p.tags.optString("name", "").isEmpty() && cat != null && !"parking washrooms parks".contains(cat[0])) continue;
+                if (cuisine != null && !(p.tags.optString("cuisine", "") + " " + p.tags.optString("name", ""))
+                        .toLowerCase(Locale.US).contains(cuisine)) continue;
+                out.add(p);
+            }
+        }
+        if (!any && last != null) throw last;
+        return out;
+    }
+
+    private static String get(String url) throws Exception {
+        HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
+        try {
+            h.setConnectTimeout(10000);
+            h.setReadTimeout(20000);
+            h.setRequestProperty("User-Agent", "GrowUpLauncher/1.0 (minimal phone launcher)");
+            h.setRequestProperty("Accept-Language", "en");
+            if (h.getResponseCode() != 200) throw new Exception("nominatim " + h.getResponseCode());
+            InputStream in = h.getInputStream();
+            ByteArrayOutputStream b = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            for (int n; (n = in.read(buf)) > 0; ) b.write(buf, 0, n);
+            in.close();
+            return b.toString("UTF-8");
+        } finally {
+            h.disconnect();
+        }
+    }
 
     private static String post(String query) throws Exception {
         Exception last = null;
@@ -241,8 +350,8 @@ final class Directory {
             HttpURLConnection h = null;
             try {
                 h = (HttpURLConnection) new URL(server).openConnection();
-                h.setConnectTimeout(10000);
-                h.setReadTimeout(25000);
+                h.setConnectTimeout(6000);
+                h.setReadTimeout(15000);
                 h.setDoOutput(true);
                 h.setRequestProperty("User-Agent", "GrowUpLauncher/1.0 (minimal phone launcher)");
                 h.setRequestProperty("Content-Type", "application/x-www-form-urlencoded");
@@ -256,6 +365,8 @@ final class Directory {
                 for (int n; (n = in.read(buf)) > 0; ) b.write(buf, 0, n);
                 in.close();
                 return b.toString("UTF-8");
+            } catch (java.net.SocketTimeoutException e) {
+                throw e;                                                 // slow: don't wait on the others, go to Nominatim
             } catch (Exception e) {
                 last = e;
             } finally {

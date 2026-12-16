@@ -509,7 +509,11 @@ public class LauncherActivity extends Activity {
             back.setPadding(0, (int) (6 * d), 0, (int) (6 * d));
             back.setOnClickListener(new View.OnClickListener() { public void onClick(View x) { nearBack(); } });
             nearBody.addView(dpad(back, INK, "near:back"));
-            View card = answerCard(nearShown, new Links() { public void go(String q) { runNear(q, true); } });
+            View card = answerCard(nearShown, new Links() {
+                public void go(String q) {                                   // "try again" doesn't stack up
+                    runNear(q, nearStack.isEmpty() || !q.equals(nearStack.get(nearStack.size() - 1)));
+                }
+            });
             card.setTag("near:card");
             nearBody.addView(card);
             return;
@@ -607,8 +611,9 @@ public class LauncherActivity extends Activity {
                         a = Directory.answer(app, m != null ? m : q.trim());
                     }
                 } catch (Exception e) {
-                    a = new Ask.Answer("DIRECTORY", "Offline?");
-                    a.lines.add("~couldn't reach OpenStreetMap · try again in a bit");
+                    a = new Ask.Answer("DIRECTORY", "Couldn't get the map data");
+                    a.lines.add("~" + Directory.why(e) + " · try again in a bit");
+                    a.lines.add(">{try again|" + q + "}");
                 }
                 if (a == null) { a = new Ask.Answer("DIRECTORY", "Gone"); a.lines.add("~look it up again"); }
                 final Ask.Answer got = a;
