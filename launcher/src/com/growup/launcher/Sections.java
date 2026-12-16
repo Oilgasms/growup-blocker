@@ -29,7 +29,7 @@ final class Sections {
             {"leaders", "NHL top 10 points"},
             {"f1", "F1: next race · last podium · drivers"},
             {"roll", "Camera roll on film (very bottom)"},
-            {"rollcolour", "Colour: roll, raccoon + fox (Thermo-Autochrome)"},
+            {"rollcolour", "Colour: roll, raccoon + fox, maps (Thermo-Autochrome)"},
             {"nearmap", "Directory: printed mini map of the place"},
             {"daylight", "Home: daylight ticker (minutes gained or lost today)"},
             {"dreamphoto", "Charging screen: a photo from the roll each day"},

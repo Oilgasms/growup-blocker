@@ -32,7 +32,8 @@ final class MiniMap {
     /** The printed map as a file, or null when the tiles can't be had. Runs on a background thread. */
     static File make(Context c, String id, double lat, double lon, double hLat, double hLon, boolean located) {
         try {
-            File out = new File(c.getCacheDir(), "map-" + id.replaceAll("[^A-Za-z0-9]", "") + "-"
+            boolean colour = Sections.on(c, "rollcolour");
+            File out = new File(c.getCacheDir(), "map2" + (colour ? "c-" : "-") + id.replaceAll("[^A-Za-z0-9]", "") + "-"
                     + (located ? Math.round(hLat * 2000) + "_" + Math.round(hLon * 2000) : "x") + ".png");
             if (out.exists() && System.currentTimeMillis() - out.lastModified() < WEEK) return out;
 
@@ -67,41 +68,62 @@ final class MiniMap {
                 }
             if (got == 0) return null;
 
-            Bitmap small = Bitmap.createScaledBitmap(big, W, H, true);
-            int[] p = new int[W * H];
-            small.getPixels(p, 0, W, 0, 0, W, H);
-            float[] g = new float[W * H];
+            // what each dot is: the majority of its map pixels (any road wins, so thin streets survive)
+            int[] p = new int[bw * bh];
+            big.getPixels(p, 0, bw, 0, 0, bw, bh);
+            int[] cls = new int[W * H];
+            int[] cnt = new int[5];
             for (int yy = 0; yy < H; yy++) for (int xx = 0; xx < W; xx++) {
-                int i = yy * W + xx, r = Color.red(p[i]), gr = Color.green(p[i]), b = Color.blue(p[i]);
-                float l = 0.299f * r + 0.587f * gr + 0.114f * b;
-                float t = Math.max(0, Math.min(1, (250 - l) / 100f));
-                float ink = 255 * (float) Math.pow(t, 2.6);           // paper and streets white, names and edges black
-                if (r - b > 10 && l < 235) ink = 40 + ink;            // buildings: a light speckle
-                if (b - r > 25) ink = yy % 3 == 0 ? 255 : ink * 0.2f; // water: ruled lines
-                g[i] = Math.min(255, ink);
+                java.util.Arrays.fill(cnt, 0);
+                for (int dy = 0; dy < F; dy++) for (int dx = 0; dx < F; dx++) cnt[kind(p[(yy * F + dy) * bw + xx * F + dx])]++;
+                int best = LAND;
+                if (cnt[ROAD] >= 2) best = ROAD;
+                else for (int q = 0; q < 5; q++) if (cnt[q] > cnt[best] || (cnt[q] == cnt[best] && q > best)) best = q;
+                cls[yy * W + xx] = best;
+            }
+            for (int yy = 0; yy < H; yy++) for (int xx = 0; xx < W; xx++) {      // a lone building dot is just noise
+                if (cls[yy * W + xx] != BLD) continue;
+                int n = 0;
+                for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) if (at(cls, xx + dx, yy + dy) == BLD) n++;
+                if (n <= 2) cls[yy * W + xx] = LAND;
             }
 
             Bitmap bm = Bitmap.createBitmap(W * PX, H * PX, Bitmap.Config.ARGB_8888);
             Canvas cv = new Canvas(bm);
-            cv.drawColor(0xFFFFFFFF);
+            int paper = colour ? 0xFFFBF6EA : 0xFFFFFFFF;
+            cv.drawColor(paper);
             Paint dot = new Paint(Paint.ANTI_ALIAS_FLAG);
             dot.setColor(0xFF111111);
-            float rad = PX * 0.62f;
+            float rad = PX * 0.6f;
+            boolean close = z >= 16;
+            // Thermo-Autochrome (when colour is on): the roll's inks on cream; else black on white
+            int inkC = colour ? 0xFF2B2420 : 0xFF111111, bldC = colour ? 0xFFD6384E : inkC, bld2 = colour ? 0xFFD6388E : 0;
+            int waterC = colour ? 0xFF16A6C9 : inkC, tintC = colour ? 0xFFF4D21E : inkC;
             for (int yy = 0; yy < H; yy++) for (int xx = 0; xx < W; xx++) {
-                int i = yy * W + xx;
-                float old = g[i], nw = old >= 128 ? 255 : 0, e = old - nw;
-                if (nw > 0) cv.drawCircle(xx * PX + PX / 2f, yy * PX + PX / 2f, rad, dot);
-                if (xx + 1 < W) g[i + 1] = Math.max(0, g[i + 1] + e * 7 / 16);
-                if (yy + 1 < H) {
-                    if (xx > 0) g[i + W - 1] = Math.max(0, g[i + W - 1] + e * 3 / 16);
-                    g[i + W] = Math.max(0, g[i + W] + e * 5 / 16);
-                    if (xx + 1 < W) g[i + W + 1] = Math.max(0, g[i + W + 1] + e / 16);
-                }
+                int k0 = cls[yy * W + xx];
+                int e = at(cls, xx + 1, yy), w = at(cls, xx - 1, yy), sN = at(cls, xx, yy + 1), nN = at(cls, xx, yy - 1);
+                boolean byRoad = e == ROAD || w == ROAD || sN == ROAD || nN == ROAD;
+                boolean even = xx % 2 == 0 && yy % 2 == 0;
+                int col = 0;
+                if (k0 == ROAD) col = 0;                                               // streets: bare paper
+                else if (byRoad && (close || k0 == BLD)) col = inkC;                   // the kerb
+                else if (k0 == BLD) {
+                    if (!close) col = bldC;                                            // far: solid blocks
+                    else if (edge(e) || edge(w) || edge(sN) || edge(nN)) col = inkC;   // close: outlined,
+                    else if (even) col = bldC;                                         //  with a light fill
+                    else if (xx % 2 == 1 && yy % 2 == 1) col = bld2;
+                } else if (k0 == WATER) col = yy % 3 == 0 || (colour && xx % 4 == 0 && yy % 3 == 1) ? waterC : 0;
+                else if (k0 == PARK) col = even ? (colour && (xx + yy) % 4 != 0 ? 0xFF16A6C9 : tintC) : 0;
+                else if (!close && even) col = tintC;                                  // land far out: a tint
+                if (col == 0) continue;
+                dot.setColor(col);
+                cv.drawCircle(xx * PX + PX / 2f, yy * PX + PX / 2f, rad, dot);
             }
+            dot.setColor(inkC);
 
             float k = PX / (float) F;                                // map pixels -> bitmap pixels
             Paint white = new Paint(Paint.ANTI_ALIAS_FLAG);
-            white.setColor(0xFFFFFFFF);
+            white.setColor(paper);
             if (showYou) {                                           // you: a cross in a ring
                 float yx = (float) ((x(hLon, z) - x0) * k), yy = (float) ((y(hLat, z) - y0) * k);
                 cv.drawCircle(yx, yy, 13, white);
@@ -116,6 +138,7 @@ final class MiniMap {
             }
             float px = (float) ((x(lon, z) - x0) * k), py = (float) ((y(lat, z) - y0) * k);
             cv.drawCircle(px, py, 15, white);                        // the place: a black pin with a white eye
+            if (colour) dot.setColor(0xFFD6384E);
             cv.drawCircle(px, py, 11.5f, dot);
             cv.drawCircle(px, py, 4, white);
 
@@ -139,6 +162,29 @@ final class MiniMap {
         } catch (Exception e) {
             return null;
         }
+    }
+
+    static final int LAND = 0, ROAD = 1, BLD = 2, WATER = 3, PARK = 4;
+
+    /** Sort a pixel of the OpenStreetMap style into what it shows. */
+    static int kind(int px) {
+        int r = Color.red(px), g = Color.green(px), b = Color.blue(px);
+        float l = 0.299f * r + 0.587f * g + 0.114f * b;
+        if (b - r > 25) return WATER;
+        if (l >= 247) return ROAD;                                            // white streets
+        if (r >= 240 && g >= 200 && b <= 200 && r - b > 40) return ROAD;      // yellow / orange main roads
+        if (r >= 230 && g <= 190 && b <= 190 && r - g > 50) return ROAD;      // red-pink highways
+        if (r - b >= 10 && l >= 190 && l <= 222 && Math.abs(r - g) < 20) return BLD;
+        if (g - r > 12 && g - b > 8) return PARK;
+        return LAND;
+    }
+
+    private static int at(int[] c, int x, int y) {
+        return x < 0 || y < 0 || x >= W || y >= H ? -1 : c[y * W + x];
+    }
+
+    private static boolean edge(int n) {
+        return n != BLD && n != -1;
     }
 
     /** "WIDTH 700 M": how much ground the map covers, left to right. */
