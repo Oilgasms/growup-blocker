@@ -534,6 +534,31 @@ public class LauncherActivity extends Activity {
         where.setText((Directory.canLocate(this) ? "OPEN NOW · CLOSEST FIRST" : "NEAR " + Config.PLACE.toUpperCase(Locale.US) + " · OPEN NOW FIRST"));
         where.setPadding(0, (int) (2 * d), 0, (int) (6 * d));
         nearBody.addView(where);
+        List<String[]> saved = Directory.saved(this);
+        if (!saved.isEmpty()) {
+            nearBody.addView(sectionLabel("SAVED"));
+            for (final String[] sv : saved) {
+                LinearLayout r = new LinearLayout(this);
+                r.setOrientation(LinearLayout.HORIZONTAL);
+                r.setGravity(Gravity.CENTER_VERTICAL);
+                r.setPadding(0, (int) (7 * d), 0, (int) (7 * d));
+                TextView star = make(11, FADE);
+                star.setText("★");
+                r.addView(star, new LinearLayout.LayoutParams((int) (30 * d), ViewGroup.LayoutParams.WRAP_CONTENT));
+                TextView t = make(13, INK);
+                t.setText(sv[1]);
+                t.setSingleLine(true);
+                t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                r.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                TextView go = make(13, INK);
+                go.setText("→");
+                r.addView(go);
+                r.setOnClickListener(new View.OnClickListener() { public void onClick(View x) { runNear("place:" + sv[0], true); } });
+                nearBody.addView(new DashDivider(this, d, FADE));
+                nearBody.addView(dpad(r, INK, "near:saved:" + sv[0]));
+            }
+            nearBody.addView(sectionLabel("KINDS OF PLACES"));
+        }
         int n = 0;
         for (final String m : Directory.MENU) {
             nearBody.addView(new DashDivider(this, d, FADE));
@@ -571,9 +596,12 @@ public class LauncherActivity extends Activity {
         in.setSingleLine(true);
         in.setTypeface(Fonts.mono(this));
         in.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        in.setHint("tim hortons · pizza · gas");
+        in.setHint("211 main st · tim hortons · pizza");
         in.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
         box.addView(in);
+        final LinearLayout drop = new LinearLayout(this);                // the drop-down: addresses as you type
+        drop.setOrientation(LinearLayout.VERTICAL);
+        box.addView(drop);
         final android.app.AlertDialog dlg = new android.app.AlertDialog.Builder(this,
                 android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
                 .setTitle("What's near…")
@@ -591,9 +619,76 @@ public class LauncherActivity extends Activity {
                 return true;
             }
         });
+        final int[] seq = {0};
+        final Context app = getApplicationContext();
+        in.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence t, int a, int b, int c) {}
+            public void onTextChanged(CharSequence t, int a, int b, int c) {}
+            public void afterTextChanged(android.text.Editable e) {
+                final String q = e.toString().trim();
+                final int mine = ++seq[0];
+                if (q.length() < 3 || Directory.CATS.containsKey(q.toLowerCase(Locale.US))) { drop.removeAllViews(); return; }
+                handler.postDelayed(new Runnable() {                         // wait for a pause in the typing
+                    public void run() {
+                        if (mine != seq[0]) return;
+                        new Thread(new Runnable() {
+                            public void run() {
+                                List<Directory.Hint> got;
+                                try { got = Directory.suggest(app, q); } catch (Exception ex) { got = null; }
+                                final List<Directory.Hint> hints = got;
+                                handler.post(new Runnable() {
+                                    public void run() {
+                                        if (mine != seq[0] || !dlg.isShowing()) return;
+                                        showHints(drop, hints, dlg);
+                                    }
+                                });
+                            }
+                        }).start();
+                    }
+                }, 280);
+            }
+        });
         pinTop(dlg);
         dlg.show();
         in.requestFocus();
+    }
+
+    /** The drop-down under the search box: two lines each, like the post office's address finder. */
+    private void showHints(LinearLayout drop, List<Directory.Hint> hints, final android.app.AlertDialog dlg) {
+        drop.removeAllViews();
+        if (hints == null) {
+            TextView t = make(10, FADE);
+            t.setText("no suggestions right now · press Find to search");
+            t.setPadding(0, (int) (4 * d), 0, (int) (4 * d));
+            drop.addView(t);
+            return;
+        }
+        for (final Directory.Hint h : hints) {
+            LinearLayout r = new LinearLayout(this);
+            r.setOrientation(LinearLayout.VERTICAL);
+            r.setPadding((int) (4 * d), (int) (6 * d), (int) (4 * d), (int) (6 * d));
+            TextView a = make(13, INK);
+            a.setText(h.line1);
+            a.setSingleLine(true);
+            a.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            r.addView(a);
+            if (h.line2 != null && !h.line2.isEmpty()) {
+                TextView b = make(10.5f, FADE);
+                b.setText(h.line2);
+                b.setSingleLine(true);
+                b.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                r.addView(b);
+            }
+            r.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View x) {
+                    dlg.dismiss();
+                    Directory.pick(LauncherActivity.this, h);
+                    runNear("place:" + h.id, true);
+                }
+            });
+            drop.addView(new DashDivider(this, d, FADE));
+            drop.addView(dpad(r, INK, "near:hint:" + h.id));
+        }
     }
 
     /** Look it up and show it on the NEAR page: a kind ("near coffee"), a name, or one place ("place:n123"). */
@@ -1590,6 +1685,25 @@ public class LauncherActivity extends Activity {
                     ip.topMargin = (int) (4 * d);
                     ip.bottomMargin = (int) (6 * d);
                     into.addView(iv, ip);
+                    final String path = line.substring(1);
+                    if (path.contains("/map") && !path.endsWith("-l.png")) {     // street names come a few seconds later
+                        final android.widget.ImageView target = iv;
+                        final Context app = getApplicationContext();
+                        new Thread(new Runnable() {
+                            public void run() {
+                                final java.io.File l = MiniMap.labelled(app, new java.io.File(path));
+                                if (l == null) return;
+                                final android.graphics.Bitmap lb = android.graphics.BitmapFactory.decodeFile(l.getAbsolutePath());
+                                if (lb == null) return;
+                                handler.post(new Runnable() {
+                                    public void run() {
+                                        if (target.isAttachedToWindow())
+                                            target.setImageDrawable(new android.graphics.drawable.BitmapDrawable(getResources(), lb));
+                                    }
+                                });
+                            }
+                        }).start();
+                    }
                 }
             } else if (line.startsWith("~")) {                           // a small grey note
                 TextView t = make(10.5f, FADE);
@@ -1740,6 +1854,13 @@ public class LauncherActivity extends Activity {
 
     /** Links that do something rather than look something up: dial, directions, use my location. */
     private boolean action(String q) {
+        if (q.startsWith("save:") || q.startsWith("forget:")) {          // the Near page's saved places
+            boolean keep = q.startsWith("save:");
+            Directory.save(this, q.substring(q.indexOf(':') + 1), keep);
+            Toast.makeText(this, keep ? "Saved to the Near page" : "Forgotten", Toast.LENGTH_SHORT).show();
+            if (!nearStack.isEmpty()) runNear(nearStack.get(nearStack.size() - 1), false);   // redraw the card
+            return true;
+        }
         if (q.startsWith("call:")) {                                  // a phone number from the directory
             try { startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + q.substring(5)))); } catch (Exception ignored) {}
             return true;

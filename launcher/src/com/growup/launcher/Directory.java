@@ -33,7 +33,7 @@ final class Directory {
     private Directory() {}
 
     /** what you type -> {heading, overpass filter(s), ...} */
-    private static final Map<String, String[]> CATS = new LinkedHashMap<String, String[]>();
+    static final Map<String, String[]> CATS = new LinkedHashMap<String, String[]>();
     private static void cat(String words, String heading, String... filters) {
         for (String w : words.split(",")) CATS.put(w.trim(), prepend(heading, filters));
     }
@@ -160,6 +160,8 @@ final class Directory {
         SharedPreferences p = prefs(c);
         JSONObject all = new JSONObject(p.getString("last", "{}"));
         JSONObject o = all.optJSONObject(id);
+        boolean saved = new JSONObject(p.getString("saved", "{}")).has(id);
+        if (o == null) o = new JSONObject(p.getString("saved", "{}")).optJSONObject(id);
         if (o == null) return null;
         Place pl = Place.from(o);
         double lat = p.getFloat("lat", (float) Config.LATITUDE), lon = p.getFloat("lon", (float) Config.LONGITUDE);
@@ -171,9 +173,13 @@ final class Directory {
             java.io.File map = MiniMap.make(c, id, pl.lat, pl.lon, lat, lon, p.getBoolean("located", false));
             if (map != null) a.lines.add("%" + map.getAbsolutePath());
         }
-        a.lines.add("=NOW|" + status(pl.state));
+        boolean bare = pl.tags.optBoolean("bare");                     // just an address: no hours to tell
+        if (!bare) a.lines.add("=NOW|" + status(pl.state));
         String addr = address(pl.tags);
-        if (!addr.isEmpty()) a.lines.add("=ADDRESS|" + addr);
+        if (!addr.isEmpty() && !(bare && addr.equals(pl.name()))) a.lines.add("=ADDRESS|" + addr);
+        String town = town(pl.tags);
+        boolean addrShown = !addr.isEmpty() && !(bare && addr.equals(pl.name()));
+        if (!town.isEmpty()) a.lines.add("=" + (addrShown ? "" : "TOWN") + "|" + town);
         String phone = pl.tags.optString("phone", pl.tags.optString("contact:phone", "")).split(";")[0].trim();
         if (!phone.isEmpty()) a.lines.add("=PHONE|{" + phone + "|call:" + phone.replaceAll("[^0-9+]", "") + "}");
         String oh = pl.tags.optString("opening_hours", "");
@@ -184,6 +190,7 @@ final class Directory {
         String web = pl.tags.optString("website", pl.tags.optString("contact:website", ""));
         if (!web.isEmpty()) a.lines.add("=WEB|" + web.replaceFirst("^https?://(www\\.)?", "").replaceFirst("/$", ""));
         a.lines.add(">{directions ↗|map:" + pl.lat + "," + pl.lon + "," + pl.name().replace('|', ' ').replace('}', ' ') + "}");
+        a.lines.add(saved ? ">{forget it (saved on Near)|forget:" + id + "}" : ">{★ save to Near|save:" + id + "}");
         return a;
     }
 
@@ -198,6 +205,7 @@ final class Directory {
         String name() {
             String n = tags.optString("name", "");
             if (n.isEmpty()) n = tags.optString("brand", "");
+            if (n.isEmpty()) n = address(tags);
             if (n.isEmpty()) n = kind(tags).replace(" · ", "");
             return n.replace('|', ' ').replace('}', ' ').replace('{', ' ');
         }
@@ -461,6 +469,130 @@ final class Directory {
         if (s.always) return "open 24 h";
         if (s.open) return "open · closes " + s.when;
         return s.when.isEmpty() ? "closed" : "closed · opens " + s.when;
+    }
+
+    /** "Whitehorse YT  Y1A 2B2" */
+    static String town(JSONObject t) {
+        String s = t.optString("addr:city", "");
+        String prov = t.optString("addr:province", "");
+        if (!prov.isEmpty()) s += (s.isEmpty() ? "" : " ") + prov;
+        String pc = t.optString("addr:postcode", "");
+        if (!pc.isEmpty()) s += (s.isEmpty() ? "" : "  ") + pc.toUpperCase(Locale.US);
+        return s.trim();
+    }
+
+    // ------------------------------------------------------------------ addresses: as you type, and saved
+    /** One suggestion in the drop-down: what it shows, and the place behind it. */
+    static final class Hint {
+        String id, line1, line2;
+        JSONObject place;
+    }
+
+    private static final String[][] PROVINCES = {{"Yukon", "YT"}, {"British Columbia", "BC"}, {"Alberta", "AB"},
+            {"Northwest Territories", "NT"}, {"Nunavut", "NU"}, {"Saskatchewan", "SK"}, {"Manitoba", "MB"}, {"Ontario", "ON"},
+            {"Quebec", "QC"}, {"New Brunswick", "NB"}, {"Nova Scotia", "NS"}, {"Prince Edward Island", "PE"},
+            {"Newfoundland and Labrador", "NL"}, {"Alaska", "AK"}};
+
+    /**
+     * Addresses and places that start like what's typed, closest first: "211 Ma" -> "211 Main St / Whitehorse YT Y1A 2B2".
+     * From Photon (OpenStreetMap's search-as-you-type), leaning towards where you are. Background thread.
+     */
+    static List<Hint> suggest(Context c, String q) throws Exception {
+        double[] here = here(c);
+        String url = "https://photon.komoot.io/api/?limit=6&lang=en&q=" + URLEncoder.encode(q, "UTF-8")
+                + "&lat=" + here[0] + "&lon=" + here[1] + "&location_bias_scale=0.5&zoom=12";
+        HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
+        try {
+            h.setConnectTimeout(5000);
+            h.setReadTimeout(6000);
+            h.setRequestProperty("User-Agent", "GrowUpLauncher/1.0 (personal phone launcher)");
+            if (h.getResponseCode() != 200) throw new Exception("photon " + h.getResponseCode());
+            InputStream in = h.getInputStream();
+            ByteArrayOutputStream b = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            for (int n; (n = in.read(buf)) > 0; ) b.write(buf, 0, n);
+            in.close();
+            return hints(b.toString("UTF-8"));
+        } finally {
+            h.disconnect();
+        }
+    }
+
+    /** Photon's answer -> the drop-down's lines. */
+    static List<Hint> hints(String json) throws Exception {
+        List<Hint> out = new ArrayList<Hint>();
+        {
+            JSONArray fs = new JSONObject(json).getJSONArray("features");
+            java.util.Set<String> seen = new java.util.HashSet<String>();
+            for (int i = 0; i < fs.length(); i++) {
+                JSONObject f = fs.getJSONObject(i), pr = f.getJSONObject("properties");
+                JSONArray xy = f.getJSONObject("geometry").getJSONArray("coordinates");
+                JSONObject t = new JSONObject();
+                String key = pr.optString("osm_key"), val = pr.optString("osm_value");
+                boolean bare = key.equals("place") && (val.equals("house") || val.equals("building"))
+                        || key.equals("building") || key.equals("highway");
+                if (!pr.optString("name").isEmpty() && !key.equals("highway")) t.put("name", pr.optString("name"));
+                if (!pr.optString("housenumber").isEmpty()) t.put("addr:housenumber", pr.optString("housenumber"));
+                if (!pr.optString("street").isEmpty()) t.put("addr:street", pr.optString("street"));
+                else if (key.equals("highway")) t.put("addr:street", pr.optString("name"));
+                if (!pr.optString("city").isEmpty()) t.put("addr:city", pr.optString("city"));
+                String st = pr.optString("state");
+                for (String[] pv : PROVINCES) if (pv[0].equalsIgnoreCase(st)) st = pv[1];
+                if (!st.isEmpty() && st.length() <= 3) t.put("addr:province", st);
+                if (!pr.optString("postcode").isEmpty()) t.put("addr:postcode", pr.optString("postcode"));
+                if (!key.isEmpty() && !bare) t.put(key, val);
+                if (bare) t.put("bare", true);
+                Hint hn = new Hint();
+                hn.id = "a" + pr.optString("osm_type") + pr.optLong("osm_id");
+                String addr = address(t), town = town(t);
+                hn.line1 = t.has("name") ? t.getString("name") : addr;
+                hn.line2 = t.has("name") ? (addr.isEmpty() ? town : addr + " · " + town) : town;
+                if (hn.line1.isEmpty()) continue;
+                if (!seen.add(hn.line1 + "|" + hn.line2)) continue;
+                hn.place = new JSONObject().put("lat", xy.getDouble(1)).put("lon", xy.getDouble(0)).put("tags", t);
+                out.add(hn);
+            }
+        }
+        return out;
+    }
+
+    /** Keep a picked suggestion where place() can find it, and say where you are for the distance. */
+    static void pick(Context c, Hint hn) {
+        try {
+            SharedPreferences p = prefs(c);
+            JSONObject all = new JSONObject(p.getString("last", "{}"));
+            all.put(hn.id, hn.place);
+            double[] here = here(c);
+            p.edit().putString("last", all.toString()).putFloat("lat", (float) here[0]).putFloat("lon", (float) here[1])
+                    .putBoolean("located", here[2] > 0).apply();
+        } catch (Exception ignored) {}
+    }
+
+    /** Saved places, for the top of the Near page: {id, name} in the order saved. */
+    static List<String[]> saved(Context c) {
+        List<String[]> out = new ArrayList<String[]>();
+        try {
+            JSONObject s = new JSONObject(prefs(c).getString("saved", "{}"));
+            JSONArray names = s.names();
+            if (names == null) return out;
+            for (int i = 0; i < names.length(); i++) {
+                Place pl = Place.from(s.getJSONObject(names.getString(i)));
+                out.add(new String[]{names.getString(i), pl.name()});
+            }
+        } catch (Exception ignored) {}
+        return out;
+    }
+
+    static void save(Context c, String id, boolean keep) {
+        try {
+            SharedPreferences p = prefs(c);
+            JSONObject s = new JSONObject(p.getString("saved", "{}"));
+            if (keep) {
+                JSONObject o = new JSONObject(p.getString("last", "{}")).optJSONObject(id);
+                if (o != null) s.put(id, o);
+            } else s.remove(id);
+            p.edit().putString("saved", s.toString()).apply();
+        } catch (Exception ignored) {}
     }
 
     private static String kind(JSONObject t) {
