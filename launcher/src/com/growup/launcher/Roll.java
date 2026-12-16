@@ -119,8 +119,9 @@ final class Roll {
         }
         if (src == null) return null;
         float ratio = src.getWidth() / (float) Math.max(1, src.getHeight());
-        int cells = Math.max(64, Math.min(180, Math.round(112 * ratio)));   // about a dot per dp of the frame
+        int cells = Math.max(70, Math.min(260, Math.round(140 * ratio)));   // ~140 dots tall, however it's turned
         Bitmap b = NowPlaying.print(src, null, cells, 3, 0.6f, 0.9f);
+        if (b != null) b = b.copy(Bitmap.Config.RGB_565, false);          // half the memory: it's only black on white
         synchronized (prints) { prints.put(key, b); }
         return b;
     }
@@ -146,7 +147,7 @@ final class Roll {
         private final String num, date, len;
         private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG), fill = new Paint(Paint.ANTI_ALIAS_FLAG),
                 text = new Paint(Paint.ANTI_ALIAS_FLAG), bold = new Paint(Paint.ANTI_ALIAS_FLAG), pic = new Paint(Paint.FILTER_BITMAP_FLAG);
-        private final float picH, holes, edge;
+        private final float picH, maxW, holes, edge;
 
         Frame(Context c, float d, Bitmap print, int n, Item it) {
             super(c);
@@ -166,7 +167,9 @@ final class Roll {
             bold.setColor(0xFF111111);
             bold.setTypeface(Fonts.monoBold(c));
             bold.setTextSize(8.5f * sp);
-            picH = 112 * d;
+            float screen = c.getResources().getDisplayMetrics().widthPixels;
+            picH = Math.min(184 * d, screen * 0.56f);                           // big: a tall photo is still a good size
+            maxW = screen - 40 * d;
             holes = 9 * d;
             edge = 14 * d;
             setFocusable(true);
@@ -175,7 +178,7 @@ final class Roll {
 
         private float picW() {
             if (print == null) return picH;
-            return Math.max(picH * 0.56f, Math.min(picH * 1.6f, picH * print.getWidth() / (float) print.getHeight()));
+            return Math.max(picH * 0.5f, Math.min(maxW, picH * print.getWidth() / (float) print.getHeight()));
         }
 
         @Override
@@ -198,7 +201,14 @@ final class Roll {
             }
             // the picture
             RectF r = new RectF(x0, top, x0 + pw, top + picH);
-            if (print != null) c.drawBitmap(print, null, r, pic);
+            if (print != null) {                                             // a panorama or a sliver: crop, never squash
+                int bw = print.getWidth(), bh = print.getHeight();
+                float want = pw / picH;
+                android.graphics.Rect src = bw / (float) bh > want
+                        ? new android.graphics.Rect((int) ((bw - bh * want) / 2), 0, (int) ((bw + bh * want) / 2), bh)
+                        : new android.graphics.Rect(0, (int) ((bh - bw / want) / 2), bw, (int) ((bh + bw / want) / 2));
+                c.drawBitmap(print, src, r, pic);
+            }
             else c.drawText("· · ·", r.centerX() - text.measureText("· · ·") / 2, r.centerY(), text);
             c.drawRect(r, line);
             // edge print: frame number and date; a video's length on the right
