@@ -167,6 +167,10 @@ final class Directory {
         pl.state = pl.hours == null ? null : pl.hours.state(Calendar.getInstance());
         Ask.Answer a = new Ask.Answer("DIRECTORY", pl.name());
         a.lines.add("~" + kind(pl.tags) + distance(meters(lat, lon, pl.lat, pl.lon)) + " " + compass(lat, lon, pl.lat, pl.lon));
+        if (Sections.on(c, "nearmap")) {
+            java.io.File map = MiniMap.make(c, id, pl.lat, pl.lon, lat, lon, p.getBoolean("located", false));
+            if (map != null) a.lines.add("%" + map.getAbsolutePath());
+        }
         a.lines.add("=NOW|" + status(pl.state));
         String addr = address(pl.tags);
         if (!addr.isEmpty()) a.lines.add("=ADDRESS|" + addr);
@@ -426,7 +430,8 @@ final class Directory {
             JSONObject all = new JSONObject();
             for (Place p : found) all.put(p.id, p.json());
             prefs(c).edit().putString("last", all.toString())
-                    .putFloat("lat", (float) here[0]).putFloat("lon", (float) here[1]).apply();
+                    .putFloat("lat", (float) here[0]).putFloat("lon", (float) here[1])
+                    .putBoolean("located", here[2] > 0).apply();
         } catch (Exception ignored) {}
     }
 

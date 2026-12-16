@@ -92,7 +92,7 @@ public class LauncherActivity extends Activity {
     private TextView footer;
     private TextView clockView, dateView, alarmView, screenView, torchView;
     private LinearLayout screenBox, todoBox, usedBox, askBox;
-    private TextView glanceView, focusView;
+    private TextView glanceView, daylightView, focusView;
     private View timerView, focusRowView, quickView;
     private LinearLayout hockeyBox, f1Box, rollBox;
     private volatile String rollSig = "";
@@ -350,6 +350,12 @@ public class LauncherActivity extends Activity {
         });
         dpad(glanceView, BLUE, "glance");
         col.addView(glanceView);
+
+        daylightView = make(8.5f * HOME_K, FADE);                  // "DAYLIGHT 5H 38M · −41S TODAY"
+        daylightView.setLetterSpacing(0.16f);
+        daylightView.setGravity(Gravity.CENTER);
+        daylightView.setPadding(0, (int) (2 * getResources().getDisplayMetrics().density), 0, 0);
+        col.addView(daylightView);
 
         alarmView = make(9.5f * HOME_K, FADE);
         alarmView.setLetterSpacing(0.2f);
@@ -1567,6 +1573,24 @@ public class LauncherActivity extends Activity {
                 rp.leftMargin = (int) (10 * d);
                 h.addView(rule, rp);
                 into.addView(h);
+            } else if (line.startsWith("%")) {                           // a printed picture, full width (the directory's map)
+                android.graphics.Bitmap bm = android.graphics.BitmapFactory.decodeFile(line.substring(1));
+                if (bm != null) {
+                    android.widget.ImageView iv = new android.widget.ImageView(this);
+                    android.graphics.drawable.BitmapDrawable bd = new android.graphics.drawable.BitmapDrawable(getResources(), bm);
+                    bd.setFilterBitmap(true);
+                    iv.setImageDrawable(bd);
+                    iv.setAdjustViewBounds(true);
+                    iv.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+                    iv.setBackground(border(0.8f));
+                    int b = Math.max(1, Math.round(d));
+                    iv.setPadding(b, b, b, b);
+                    LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT);
+                    ip.topMargin = (int) (4 * d);
+                    ip.bottomMargin = (int) (6 * d);
+                    into.addView(iv, ip);
+                }
             } else if (line.startsWith("~")) {                           // a small grey note
                 TextView t = make(10.5f, FADE);
                 t.setText(line.substring(1));
@@ -2516,6 +2540,10 @@ public class LauncherActivity extends Activity {
 
     /** Home line under the clock: "-14° ❄ LIGHT SNOW · 60% SNOW" (tap: weather page). */
     private void refreshGlance() {
+        if (Sections.on(this, "daylight")) {
+            daylightView.setText(Daylight.line(java.util.Calendar.getInstance(), Config.LATITUDE));
+            daylightView.setVisibility(View.VISIBLE);
+        } else daylightView.setVisibility(View.GONE);
         SharedPreferences p = Weather.prefs(this);
         if (p.getLong("at", 0) == 0 || !Sections.on(this, "glance")) { glanceView.setVisibility(View.GONE); return; }
         int code = p.getInt("code", -1), pop = p.getInt("pop", 0);
