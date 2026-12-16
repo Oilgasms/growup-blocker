@@ -144,6 +144,7 @@ final class Route {
     /** "walk 5 min · drive 1 min · 360 m" (walking at an easy 5 km/h along the same streets). */
     String summary(boolean walkFirst) {
         String walk = "walk " + minutes(meters / 1.39), drive = "drive " + minutes(seconds);
+        if (meters > 5000) return drive + " · " + dist(meters);                // too far to bother walking
         return (walkFirst ? walk + " · " + drive : drive + " · " + walk) + " · " + dist(meters);
     }
 

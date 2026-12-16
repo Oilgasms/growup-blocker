@@ -40,7 +40,7 @@ final class MiniMap {
     static File make(Context c, String id, double lat, double lon, double hLat, double hLon, boolean located, Route route) {
         try {
             boolean colour = Sections.on(c, "rollcolour");
-            File out = new File(c.getCacheDir(), "map6" + (colour ? "c-" : "-") + id.replaceAll("[^A-Za-z0-9]", "") + "-"
+            File out = new File(c.getCacheDir(), "map7" + (colour ? "c-" : "-") + id.replaceAll("[^A-Za-z0-9]", "") + "-"
                     + (located ? Math.round(hLat * 2000) + "_" + Math.round(hLon * 2000) : "x") + (route != null ? "r" : "") + ".png");
             if (out.exists() && System.currentTimeMillis() - out.lastModified() < WEEK) {
                 File l = labelledFile(out);
@@ -61,7 +61,7 @@ final class MiniMap {
                         minX = Math.min(minX, px); maxX = Math.max(maxX, px);
                         minY = Math.min(minY, py); maxY = Math.max(maxY, py);
                     }
-                    if (maxX - minX <= W * F * 0.82 && maxY - minY <= H * F * 0.78) {
+                    if (maxX - minX <= W * F * 0.92 && maxY - minY <= H * F * 0.9) {
                         z = zz;
                         cx = (minX + maxX) / 2;
                         cy = (minY + maxY) / 2;
@@ -135,7 +135,7 @@ final class MiniMap {
             java.util.Arrays.fill(cnt, 0);
             for (int dy = 0; dy < F; dy++) for (int dx = 0; dx < F; dx++) cnt[kind(p[(yy * F + dy) * bw + xx * F + dx])]++;
             int best = LAND;
-            if (cnt[ROAD] >= 2) best = ROAD;
+            if (cnt[ROAD] >= (z <= 13 ? 1 : 2)) best = ROAD;           // far out, roads are a pixel wide
             else for (int q = 0; q < 5; q++) if (cnt[q] > cnt[best] || (cnt[q] == cnt[best] && q > best)) best = q;
             cls[yy * w + xx] = best;
         }
@@ -161,12 +161,12 @@ final class MiniMap {
             boolean byRoad = e == ROAD || wv == ROAD || sN == ROAD || nN == ROAD;
             boolean even = xx % 2 == 0 && yy % 2 == 0;
             int col = 0;
-            if (k0 == ROAD) col = 0;                                               // streets: bare paper
+            if (k0 == ROAD) col = z <= 13 ? inkC : 0;                               // streets: paper; far out, dark lines
             else if (colour) {                                                     // the colour print:
                 if (k0 == BLD) col = close && (byRoad || edge(e) || edge(wv) || edge(sN) || edge(nN))
                         ? inkC : bldC;                                             //  red buildings (outlined up close)
                 else if (k0 == WATER) col = yy % 3 == 0 || (xx % 4 == 0 && yy % 3 == 1) ? waterC : 0;   // blue water
-                else if (k0 == PARK) col = even ? ((xx + yy) % 4 != 0 ? waterC : tintC) : 0;           // green-ish
+                else if (k0 == PARK) col = xx % 4 == 0 && yy % 4 == 0 ? waterC : xx % 4 == 2 && yy % 4 == 2 ? tintC : 0;   // woods: a light green-ish
                 else if (even) col = tintC;                                         //  yellow blocks
                 else if (close && byRoad && xx % 2 == 0) col = inkC;               //  a dotted kerb up close
             }
@@ -176,7 +176,7 @@ final class MiniMap {
                 else if (edge(e) || edge(wv) || edge(sN) || edge(nN)) col = inkC;  // close: outlined,
                 else if (even) col = bldC;                                         //  with a light fill
             } else if (k0 == WATER) col = yy % 3 == 0 ? waterC : 0;               // water: ruled lines
-            else if (k0 == PARK) col = even ? tintC : 0;
+            else if (k0 == PARK) col = xx % 4 == 0 && yy % 4 == 0 ? tintC : 0;
             else if (!close && even) col = tintC;                                  // land far out: a tint
             if (col == 0) continue;
             dot.setColor(col);
