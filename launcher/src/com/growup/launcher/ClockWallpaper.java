@@ -218,7 +218,8 @@ public class ClockWallpaper extends WallpaperService {
             if (Sections.on(ctx, "raccoon")) {
                 int rpx = Math.max(1, Math.round(2.2f * d));
                 int rw = Raccoon.WALK1[0].length() * rpx;
-                int[] col = {ink, fade, dark ? 0xFF4A4A4A : 0xFFD2D2D2, paper, red, dark ? 0xFFA0A0A0 : 0xFF555555};
+                int[] col = !dark && Sections.on(ctx, "rollcolour") ? Raccoon.AUTOCHROME     // in colour, like the roll
+                        : new int[]{ink, fade, dark ? 0xFF4A4A4A : 0xFFD2D2D2, paper, red, dark ? 0xFFA0A0A0 : 0xFF555555};
                 boolean fox = Raccoon.foxTime(ctx);
                 boolean cold = p.getLong("at", 0) != 0 && p.getInt("temp", 1) <= 0;
                 Raccoon.Acc hat = Raccoon.pastBedtime() ? Raccoon.NIGHTCAP : cold ? Raccoon.TOQUE : null;

@@ -1299,6 +1299,7 @@ public class LauncherActivity extends Activity {
                 return true;                  // long text (hockey, a lookup card): the arrows scroll it
             }
         }
+        if (next != null && (dir == View.FOCUS_LEFT || dir == View.FOCUS_RIGHT) && !sideways(cur, next)) next = null;
         if (next != null) {
             next.requestFocus(dir);
             return true;
@@ -1314,6 +1315,25 @@ public class LauncherActivity extends Activity {
             ((ScrollView) page).smoothScrollBy(0, (dir == View.FOCUS_DOWN ? 1 : -1) * page.getHeight() / 2);
         }
         return true;
+    }
+
+    /**
+     * Left / right go to something you can see, or along the strip you're already in (the roll).
+     * Without this, a photo scrolled off the side counts as "to the right" of everything on the page,
+     * and the arrows wander through the whole roll before they'll change page.
+     */
+    private boolean sideways(View cur, View next) {
+        android.widget.HorizontalScrollView a = strip(cur), b = strip(next);
+        if (b != null && a == b) return true;
+        if (b != null) return false;                                     // into a strip: only by up / down
+        Rect r = new Rect();
+        return next.getGlobalVisibleRect(r) && r.width() > 0;
+    }
+
+    private static android.widget.HorizontalScrollView strip(View v) {
+        for (android.view.ViewParent p = v == null ? null : v.getParent(); p != null; p = p.getParent())
+            if (p instanceof android.widget.HorizontalScrollView) return (android.widget.HorizontalScrollView) p;
+        return null;
     }
 
     private void jumpToLetter(char ch) {

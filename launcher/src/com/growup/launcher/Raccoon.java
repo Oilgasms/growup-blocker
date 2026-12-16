@@ -352,7 +352,7 @@ final class Raccoon extends View implements ViewTreeObserver.OnPreDrawListener,
 
         if (!moving && asleep()) {
             Acc cap = bedtime ? NIGHTCAP : hat;
-            paint(c, paint, fox ? FOX_SLEEP : SLEEP, cap, zTick ? Z1 : Z2, ox, oy + 2 * px, px, LIGHT);
+            paint(c, paint, fox ? FOX_SLEEP : SLEEP, cap, zTick ? Z1 : Z2, ox, oy + 2 * px, px, palette(getContext()));
             return;
         }
         Acc extra = prop;
@@ -360,12 +360,24 @@ final class Raccoon extends View implements ViewTreeObserver.OnPreDrawListener,
         if (prop == SNOW1 && ((now / 700) % 2 == 1)) extra = SNOW2;
         if (celebrate && !moving) extra = ((now / 300) % 2 == 0) ? STAR1 : STAR2;
         if (fox) frame = frame == WALK2 ? FOX_WALK2 : frame == BLINK ? FOX_BLINK : FOX_WALK1;
-        paint(c, paint, frame, hat, moving && prop != LETTER ? null : extra, ox, oy + hop, px, LIGHT);
+        paint(c, paint, frame, hat, moving && prop != LETTER ? null : extra, ox, oy + hop, px, palette(getContext()));
     }
 
     // ---------------------------------------------------------------- drawing (shared with the wallpaper)
     /** Colours for K, G, L, W, R, O. */
     static final int[] LIGHT = {0xFF111111, 0xFF8A8A8A, 0xFFD2D2D2, 0xFFFFFFFF, 0xFF111111, 0xFF555555};   // black and white: the fox is dark grey
+
+    /**
+     * Thermo-Autochrome, like the roll: no true black (the darks are all three dyes, a brown-black),
+     * slate fur from cyan and a touch of magenta, cream paper, a magenta-red toque, and a fox in
+     * yellow-and-magenta orange.
+     */
+    static final int[] AUTOCHROME = {0xFF2B2420, 0xFF6E8A96, 0xFFCFC6B2, 0xFFFBF6EA, 0xFFD6384E, 0xFFE07A2E};
+
+    /** The colours to draw in: Thermo-Autochrome when the colour setting is on, else black and white. */
+    static int[] palette(Context c) {
+        return Sections.on(c, "rollcolour") ? AUTOCHROME : LIGHT;
+    }
 
     /**
      * Draws a frame plus up to two accessories, with a 1-pixel outline in the W colour.
