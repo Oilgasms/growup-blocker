@@ -40,7 +40,7 @@ final class MiniMap {
     static File make(Context c, String id, double lat, double lon, double hLat, double hLon, boolean located, Route route) {
         try {
             boolean colour = Sections.on(c, "rollcolour");
-            File out = new File(c.getCacheDir(), "map4" + (colour ? "c-" : "-") + id.replaceAll("[^A-Za-z0-9]", "") + "-"
+            File out = new File(c.getCacheDir(), "map5" + (colour ? "c-" : "-") + id.replaceAll("[^A-Za-z0-9]", "") + "-"
                     + (located ? Math.round(hLat * 2000) + "_" + Math.round(hLon * 2000) : "x") + (route != null ? "r" : "") + ".png");
             if (out.exists() && System.currentTimeMillis() - out.lastModified() < WEEK) {
                 File l = labelledFile(out);
@@ -194,14 +194,14 @@ final class MiniMap {
     }
 
     /**
-     * The way there: a bold red line with a dark edge (black with paper dashes in black-and-white).
+     * The way there: a bold violet line with a dark edge (black with paper dashes in black-and-white).
      * k = bitmap pixels per map pixel; s = how much bigger than the card everything is drawn.
      */
     static void drawRoute(Canvas cv, Route r, int z, double x0, double y0, float k, float s, boolean colour) {
         if (r == null || r.lat.length < 2) return;
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         // three passes: a paper edge, a dark line, then red down the middle (paper dashes in black-and-white)
-        int[] cols = {paper(colour), ink(colour), colour ? 0xFFE0223C : paper(colour)};
+        int[] cols = {paper(colour), ink(colour), colour ? 0xFF5B2ED4 : paper(colour)};
         float[] rads = {5.6f * s, 4.4f * s, colour ? 3.1f * s : 1.5f * s};
         float step = 2.2f * s;
         for (int pass = 0; pass < 3; pass++) {
