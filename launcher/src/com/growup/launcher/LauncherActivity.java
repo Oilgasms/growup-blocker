@@ -96,6 +96,7 @@ public class LauncherActivity extends Activity {
     private View timerView, focusRowView, quickView;
     private LinearLayout hockeyBox, f1Box, rollBox;
     private volatile String rollSig = "";
+    private LinearLayout mixtapeBox;
     private Raccoon raccoon;
     private boolean torchOn;
     private String torchId;
@@ -404,6 +405,9 @@ public class LauncherActivity extends Activity {
         View end = redRule();
         ((LinearLayout.LayoutParams) end.getLayoutParams()).topMargin = 0;
         today.addView(end);
+        mixtapeBox = new LinearLayout(this);                  // Sundays: the week's mixtape
+        mixtapeBox.setOrientation(LinearLayout.VERTICAL);
+        today.addView(mixtapeBox);
 
 
         today.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
@@ -535,6 +539,7 @@ public class LauncherActivity extends Activity {
         renderHockey();
         renderF1();
         renderRoll();
+        renderMixtapeRow();
         refreshTodos();
         timerView.setVisibility(Sections.on(this, "timers") ? View.VISIBLE : View.GONE);
         focusRowView.setVisibility(Sections.on(this, "focus") ? View.VISIBLE : View.GONE);
@@ -655,6 +660,10 @@ public class LauncherActivity extends Activity {
         if (mc == null) { showPlayPage(false); restoreFocus(focusTag); return; }
         final boolean playing = Media.isPlaying(mc);
         final String pkg = mc.getPackageName();
+        if (playing && Sections.on(this, "mixtape")) {
+            final Context app = getApplicationContext();
+            new Thread(new Runnable() { public void run() { Mixtape.seen(app, mc); } }).start();
+        }
 
         // the line on home
         TextView line = make(10.5f * HOME_K, INK);
@@ -1479,6 +1488,7 @@ public class LauncherActivity extends Activity {
 
     private void runAsk(final String q) {
         if (q.trim().isEmpty()) return;
+        if (q.trim().toLowerCase(Locale.US).matches("mix ?tape")) { showMixtape(); return; }
         Ask.Answer quick = Ask.local(this, q, false);
         Ask.Answer wait = new Ask.Answer("ASK", q.trim());
         wait.lines.add(quick != null ? "…" : "looking it up…");
@@ -1602,6 +1612,173 @@ public class LauncherActivity extends Activity {
 
     // ---------------------------------------------------------------- F1
     /** DESK page, under hockey: "F1 ▸ ——— next: Australian GP · sun 8 mar" folding open to the details. */
+    // ---- the mixtape: Sundays, the week's top 10 printed as a cassette insert
+    private void renderMixtapeRow() {
+        if (mixtapeBox == null) return;
+        mixtapeBox.removeAllViews();
+        long now = System.currentTimeMillis();
+        if (!Sections.on(this, "mixtape") || !Mixtape.showing(now)) return;
+        long from = Mixtape.weekStart(now);
+        List<Mixtape.Track> top = Mixtape.top(this, from, from + 7 * Mixtape.DAY, 10);
+        if (top.size() < 3) return;
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(0, (int) (8 * d), 0, (int) (8 * d));
+        TextView a = make(13, INK);
+        a.setText("▮▮ mixtape · wk " + Mixtape.week(from));
+        r.addView(a);
+        View lead = new DashDivider(this, d, FADE);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, (int) (6 * d), 1f);
+        lp.setMargins((int) (8 * d), (int) (3 * d), (int) (8 * d), 0);
+        r.addView(lead, lp);
+        TextView b = make(10.5f, INK);
+        b.setTypeface(Fonts.monoBold(this));
+        b.setLetterSpacing(0.15f);
+        b.setText(top.size() + " SONGS");
+        r.addView(b);
+        r.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View x) { showMixtape(); }
+        });
+        mixtapeBox.addView(dpad(r, INK, "today:mixtape"));
+    }
+
+    /** The cassette insert: title, the week, side A (1-5) and side B (6-10), each with its cover in dots. */
+    private void showMixtape() {
+        final long now = System.currentTimeMillis();
+        final long from = Mixtape.showing(now) ? Mixtape.weekStart(now) : Mixtape.weekStart(now) + 7 * Mixtape.DAY;
+        final long to = Mixtape.showing(now) ? from + 7 * Mixtape.DAY : now;          // midweek: this week so far
+        final List<Mixtape.Track> top = Mixtape.top(this, from, to, 10);
+        final int plays = Mixtape.plays(this, from, to);
+        final android.app.Dialog dlg = new android.app.Dialog(this, android.R.style.Theme_Light_NoTitleBar_Fullscreen);
+        final LinearLayout col = column();
+        ScrollView sv = new ScrollView(this);
+        sv.setVerticalScrollBarEnabled(false);
+        sv.addView(col);
+        dlg.setContentView(pad(sv));
+
+        TextView kick = make(9, FADE);
+        kick.setLetterSpacing(0.3f);
+        kick.setGravity(Gravity.CENTER);
+        SimpleDateFormat f = new SimpleDateFormat("d MMM", Locale.US);
+        kick.setText(("C-60  ·  WK " + Mixtape.week(from) + "  ·  " + f.format(new Date(from)) + " – "
+                + f.format(new Date(to - 1))).toUpperCase(Locale.US));
+        col.addView(kick);
+        TextView title = make(30, INK);
+        title.setTypeface(Fonts.display(this));
+        title.setGravity(Gravity.CENTER);
+        title.setText(Mixtape.showing(now) ? "Mixtape" : "So far");
+        col.addView(title);
+        col.addView(redRule());
+        if (top.isEmpty()) {
+            TextView t = make(11.5f, FADE);
+            t.setText("nothing played yet this week");
+            t.setPadding(0, (int) (10 * d), 0, 0);
+            col.addView(t);
+        }
+        final LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        col.addView(list);
+        for (int i = 0; i < top.size(); i++) {
+            if (i == 0 || i == 5) list.addView(sectionLabel(i == 0 ? "SIDE A" : "SIDE B"));
+            final Mixtape.Track t = top.get(i);
+            LinearLayout r = new LinearLayout(this);
+            r.setOrientation(LinearLayout.HORIZONTAL);
+            r.setGravity(Gravity.CENTER_VERTICAL);
+            r.setPadding(0, (int) (4 * d), 0, (int) (4 * d));
+            TextView n = make(11, FADE);
+            n.setText(String.format(Locale.US, "%02d", i + 1));
+            r.addView(n, new LinearLayout.LayoutParams((int) (24 * d), ViewGroup.LayoutParams.WRAP_CONTENT));
+            android.widget.ImageView art = new android.widget.ImageView(this);
+            art.setTag("cover");
+            art.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+            art.setBackground(border(1f));
+            int ap = (int) (1.5f * d);
+            art.setPadding(ap, ap, ap, ap);
+            LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams((int) (40 * d), (int) (40 * d));
+            alp.rightMargin = (int) (10 * d);
+            r.addView(art, alp);
+            LinearLayout words = new LinearLayout(this);
+            words.setOrientation(LinearLayout.VERTICAL);
+            TextView tt = make(12.5f, INK);
+            tt.setSingleLine(true);
+            tt.setEllipsize(TextUtils.TruncateAt.END);
+            tt.setText(t.title);
+            words.addView(tt);
+            TextView aa = make(10, FADE);
+            aa.setSingleLine(true);
+            aa.setEllipsize(TextUtils.TruncateAt.END);
+            aa.setText(t.artist);
+            words.addView(aa);
+            r.addView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            TextView x = make(10.5f, INK);
+            x.setTypeface(Fonts.monoBold(this));
+            x.setText("×" + t.plays);
+            x.setPadding((int) (8 * d), 0, 0, 0);
+            r.addView(x);
+            r.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) { dlg.dismiss(); playSong(t); }
+            });
+            list.addView(dpad(r, INK, "mix:" + i));
+        }
+        View cut = new DashDivider(this, d, FADE);
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (6 * d));
+        cp.setMargins(0, (int) (10 * d), 0, (int) (4 * d));
+        col.addView(cut, cp);
+        TextView foot = make(9, FADE);
+        foot.setLetterSpacing(0.2f);
+        foot.setGravity(Gravity.CENTER);
+        foot.setText(plays + " PLAYS  ·  PRESS A SONG TO PLAY IT  ·  BACK: CLOSE");
+        col.addView(foot);
+        dlg.show();
+        if (list.getChildCount() > 1) list.getChildAt(1).requestFocus();
+
+        new Thread(new Runnable() {                              // covers, printed in dots, as they're ready
+            public void run() {
+                for (int i = 0; i < top.size(); i++) {
+                    Bitmap src = Mixtape.cover(LauncherActivity.this, top.get(i));
+                    final Bitmap dots = src == null ? null : NowPlaying.print(src, null, 44, 3);
+                    final int k = i;
+                    if (dots == null) continue;
+                    handler.post(new Runnable() {
+                        public void run() {
+                            int row = 0;
+                            for (int c = 0; c < list.getChildCount(); c++) {
+                                View v = list.getChildAt(c);
+                                if (!(v.getTag() instanceof String) || !((String) v.getTag()).startsWith("mix:")) continue;
+                                if (row++ == k) {
+                                    View art = v.findViewWithTag("cover");
+                                    if (art instanceof android.widget.ImageView) ((android.widget.ImageView) art).setImageBitmap(dots);
+                                }
+                            }
+                        }
+                    });
+                }
+            }
+        }).start();
+    }
+
+    /** Ask the app it was played in to play it again (Spotify takes a "play from search"). */
+    private void playSong(Mixtape.Track t) {
+        Intent i = new Intent(android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
+                .putExtra(android.app.SearchManager.QUERY, t.title + " " + t.artist)
+                .putExtra(android.provider.MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/audio")
+                .putExtra(android.provider.MediaStore.EXTRA_MEDIA_TITLE, t.title)
+                .putExtra(android.provider.MediaStore.EXTRA_MEDIA_ARTIST, t.artist)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        if (t.pkg != null && !t.pkg.isEmpty()) i.setPackage(t.pkg);
+        try {
+            startActivity(i);
+        } catch (Exception e) {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("spotify:search:" + Uri.encode(t.title + " " + t.artist)))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            } catch (Exception e2) {
+                Toast.makeText(this, "Couldn't open it to play", Toast.LENGTH_SHORT).show();
+            }
+        }
+    }
+
     // ---- the camera roll: recent photos and videos as a strip of film, printed in dots
     private static final int ROLL_ASK = 41;
 

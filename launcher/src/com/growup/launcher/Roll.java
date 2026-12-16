@@ -94,6 +94,57 @@ final class Roll {
         }
     }
 
+    /** A photo from the last few hundred, a different one each day (the same all that day). */
+    static Item ofTheDay(Context c) {
+        List<Item> all = new ArrayList<Item>();
+        Cursor q = null;
+        try {
+            Uri base = MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
+            q = c.getContentResolver().query(base, new String[]{"_id", "datetaken", "date_added"}, null, null, "date_added DESC");
+            while (q != null && q.moveToNext() && all.size() < 400) {
+                Item it = new Item();
+                it.id = q.getLong(0);
+                long taken = q.isNull(1) ? 0 : q.getLong(1), added = q.isNull(2) ? 0 : q.getLong(2) * 1000;
+                it.when = taken > 0 ? taken : added;
+                it.uri = ContentUris.withAppendedId(base, it.id);
+                all.add(it);
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (q != null) q.close();
+        }
+        if (all.isEmpty()) return null;
+        java.util.Calendar k = java.util.Calendar.getInstance();
+        long day = k.get(java.util.Calendar.YEAR) * 400L + k.get(java.util.Calendar.DAY_OF_YEAR);
+        return all.get((int) ((day * 7919L) % all.size()));
+    }
+
+    /** That photo, printed big (dots or colour, as the roll is set), kept on file for the day. */
+    static Bitmap bigPrint(Context c, Item it, int cellsAcross) {
+        boolean colour = Sections.on(c, "rollcolour");
+        java.io.File f = new java.io.File(c.getCacheDir(), "dream-" + it.id + (colour ? "c" : "") + "-" + cellsAcross + ".png");
+        if (f.exists()) {
+            Bitmap b = android.graphics.BitmapFactory.decodeFile(f.getPath());
+            if (b != null) return b;
+        }
+        java.io.File[] old = c.getCacheDir().listFiles();
+        if (old != null) for (java.io.File o : old) if (o.getName().startsWith("dream-")) o.delete();
+        Bitmap src = null;
+        try {
+            ContentResolver cr = c.getContentResolver();
+            src = Build.VERSION.SDK_INT >= 29 ? cr.loadThumbnail(it.uri, new android.util.Size(1024, 1024), null)
+                    : MediaStore.Images.Thumbnails.getThumbnail(cr, it.id, MediaStore.Images.Thumbnails.MINI_KIND, null);
+        } catch (Exception ignored) {}
+        if (src == null) return null;
+        Bitmap b = colour ? autochrome(src, cellsAcross, 3) : NowPlaying.print(src, null, cellsAcross, 3, 0.6f, 0.9f);
+        try {
+            java.io.FileOutputStream o = new java.io.FileOutputStream(f);
+            b.compress(Bitmap.CompressFormat.PNG, 100, o);
+            o.close();
+        } catch (Exception ignored) {}
+        return b;
+    }
+
     private static final Map<String, Bitmap> prints = new LinkedHashMap<String, Bitmap>(32, 0.75f, true) {
         protected boolean removeEldestEntry(Map.Entry<String, Bitmap> e) { return size() > MAX + 6; }
     };

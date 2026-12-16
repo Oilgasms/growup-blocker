@@ -1,5 +1,7 @@
 package com.growup.launcher;
 
+import android.content.Context;
+
 import android.app.Notification;
 import android.app.PendingIntent;
 import android.app.Person;
@@ -100,6 +102,12 @@ public class NotifService extends NotificationListenerService {
     }
 
     @Override public void onNotificationPosted(StatusBarNotification sbn) {
+        if (Media.label(sbn.getPackageName()) != null && Sections.on(this, "mixtape")) {   // a song: note it for the mixtape
+            final Context app = getApplicationContext();
+            new Thread(new Runnable() {
+                public void run() { try { Mixtape.seen(app, Media.current(app)); } catch (Exception ignored) {} }
+            }).start();
+        }
         capture(sbn);
         rebuild();
     }

@@ -21,7 +21,8 @@ import java.util.Random;
 
 /**
  * The screen saver ("Grow Up clock"): the launcher's look, for when the phone is charging.
- * Date, big League Spartan time, red rule, weather, moon, and a red * line for unread messages.
+ * A photo from the camera roll (a different one each day, printed like the roll), then the date, big
+ * League Spartan time, rule, weather, moon, and a * line for unread messages.
  * Follows the phone's dark mode, and shifts a little every minute so nothing burns in.
  * Pick it in Settings > Display > Screen saver (or APPS > setup > Open Screen saver settings).
  */
@@ -32,7 +33,8 @@ public class ClockDream extends DreamService {
     private float d;
     private int paper, ink, fade, red;
     private LinearLayout block;
-    private TextView date, clock, weather, moon, unread;
+    private TextView date, clock, weather, moon, unread, photoNote;
+    private android.widget.ImageView photo;
 
     private final Runnable tick = new Runnable() {
         public void run() {
@@ -63,6 +65,53 @@ public class ClockDream extends DreamService {
         block = new LinearLayout(this);
         block.setOrientation(LinearLayout.VERTICAL);
         block.setGravity(Gravity.CENTER_HORIZONTAL);
+
+        // a photo from the roll, printed big - a different one each day
+        photo = new android.widget.ImageView(this);
+        photo.setAdjustViewBounds(true);
+        photo.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+        photo.setVisibility(View.GONE);
+        final int maxW = (int) (getResources().getDisplayMetrics().widthPixels * 0.84f);
+        final int maxH = (int) (getResources().getDisplayMetrics().heightPixels * 0.5f);
+        photo.setMaxWidth(maxW);
+        photo.setMaxHeight(maxH);
+        int pp = (int) (4 * d);
+        photo.setPadding(pp, pp, pp, pp);
+        android.graphics.drawable.GradientDrawable frame = new android.graphics.drawable.GradientDrawable();
+        frame.setColor(0xFFFFFFFF);
+        frame.setStroke(Math.max(1, (int) d), 0xFF111111);
+        photo.setBackground(frame);
+        block.addView(photo, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        photoNote = text(8.5f, fade);
+        photoNote.setLetterSpacing(0.25f);
+        photoNote.setPadding(0, (int) (5 * d), 0, (int) (14 * d));
+        photoNote.setVisibility(View.GONE);
+        block.addView(photoNote);
+        if (Sections.on(this, "dreamphoto") && Roll.allowed(this)) {
+            new Thread(new Runnable() {
+                public void run() {
+                    final Roll.Item it = Roll.ofTheDay(ClockDream.this);
+                    if (it == null) return;
+                    final android.graphics.Bitmap b = Roll.bigPrint(ClockDream.this, it, 200);
+                    if (b == null) return;
+                    handler.post(new Runnable() {
+                        public void run() {
+                            photo.setImageBitmap(b);
+                            float k = Math.min(maxW / (float) b.getWidth(), maxH / (float) b.getHeight());   // as big as fits
+                            int pad = photo.getPaddingLeft() * 2;
+                            photo.setLayoutParams(new LinearLayout.LayoutParams(Math.round(b.getWidth() * k) + pad,
+                                    Math.round(b.getHeight() * k) + pad));
+                            photo.setScaleType(android.widget.ImageView.ScaleType.FIT_XY);
+                            photo.setVisibility(View.VISIBLE);
+                            String when = it.when > 0 ? new SimpleDateFormat("d MMM yyyy", Locale.US).format(new Date(it.when)) : "";
+                            photoNote.setText(("from the roll" + (when.isEmpty() ? "" : "  ·  " + when)).toUpperCase(Locale.US));
+                            photoNote.setVisibility(View.VISIBLE);
+                            clock.setTextSize(TypedValue.COMPLEX_UNIT_SP, 46);       // the photo leads; the time sits under it
+                        }
+                    });
+                }
+            }).start();
+        }
 
         date = text(10, fade);
         date.setLetterSpacing(0.28f);
