@@ -176,7 +176,7 @@ final class NowPlaying {
 
     /**
      * Lyrics printed sideways in the paper either side of the cover (reading bottom to top): on the right,
-     * the line being sung in reverse print and the next one after it; on the left, the two just gone, in
+     * the line being sung in bold, marked ▸, and the next one after it; on the left, the two just gone, in
      * grey. Outward from the cover is further in time. Up to two lines a side, as many as fit. A line too
      * long for one column wraps onto the second (and the other line on that side waits its turn); too long
      * even for two, it prints smaller, then is cut short with "…". Nothing ever spills past the cover.
@@ -187,7 +187,8 @@ final class NowPlaying {
     static final class SideLyrics extends View {
         private final View art;
         private final float d, big, small;
-        private final Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG), frame = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG), frame = new Paint(Paint.ANTI_ALIAS_FLAG),
+                dash = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final android.text.TextPaint text = new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG);
         private final android.graphics.Typeface regular, bold;
         private Lyrics.Song song;
@@ -206,11 +207,19 @@ final class NowPlaying {
             frame.setColor(0xFF111111);
             frame.setStyle(Paint.Style.STROKE);
             frame.setStrokeWidth(2.2f * d);
+            dash.setColor(0xFF8A8A8A);
+            dash.setStrokeWidth(Math.max(1f, d));
             setFocusable(true);
             setClickable(true);
         }
 
         private float col() { return big * 1.5f; }
+
+        /** The room to keep clear each side of the cover so the lyrics always have their two columns. */
+        static int gutter(Context c) {
+            float sp = c.getResources().getDisplayMetrics().scaledDensity, d = c.getResources().getDisplayMetrics().density;
+            return (int) Math.ceil(2 * 11.5f * sp * 1.5f + 8 * d);
+        }
 
         /** How many lines fit on the right of the cover (0 until laid out). */
         int fits() {
@@ -271,6 +280,7 @@ final class NowPlaying {
          */
         private Block block(String t, int cols, float room, boolean current, boolean grey) {
             Block b = new Block();
+            if (current) t = "\u25B8 " + t;                          // ▸ the line being sung, like a receipt's item marker
             b.current = current;
             b.grey = grey;
             text.setTypeface(current ? bold : regular);
@@ -345,6 +355,13 @@ final class NowPlaying {
             x = lx + shift;
             for (Block b : lb) { x -= b.parts.length * w; draw(c, b, x, top, bottom); }
             c.restore();
+            float y = top;                                           // perforations: the lyrics are torn off the cover
+            while (y < bottom) {
+                float e = Math.min(bottom, y + 3 * d);
+                if (right > 0) c.drawLine(rx - 3 * d, y, rx - 3 * d, e, dash);
+                if (left > 0) c.drawLine(lx + 3 * d, y, lx + 3 * d, e, dash);
+                y += 7 * d;
+            }
             if (isFocused() || isPressed()) {
                 float g = 3 * d;
                 if (right > 0) c.drawRect(rx - g, top - g, rx + right * w + g, bottom + g, frame);
@@ -355,10 +372,9 @@ final class NowPlaying {
         /** One line, sideways, from x: its columns left to right, read bottom to top. */
         private void draw(Canvas c, Block b, float x, float top, float bottom) {
             float w = col();
-            if (b.current) c.drawRect(x, top, x + b.parts.length * w - 2 * d, bottom, ink);
             text.setTypeface(b.current ? bold : regular);
             text.setTextSize(b.size);
-            text.setColor(b.current ? 0xFFFFFFFF : b.grey ? 0xFF8A8A8A : 0xFF111111);
+            text.setColor(b.grey ? 0xFF8A8A8A : 0xFF111111);
             float base = (w - 2 * d) / 2 - (text.descent() + text.ascent()) / 2;
             for (int k = 0; k < b.parts.length; k++) {
                 c.save();

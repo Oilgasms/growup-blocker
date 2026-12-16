@@ -251,6 +251,7 @@ public class LauncherActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        if (lyricsDlg != null) { lyricsDlg.dismiss(); return; }
         if (flipper.getDisplayedChild() != HOME) showPage(HOME);
         else if (homeScroll != null) homeScroll.snapTo(0);
     }
@@ -739,17 +740,11 @@ public class LauncherActivity extends Activity {
                 });
                 artBox.addView(sideLyrics, new android.widget.FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-                artBox.post(new Runnable() {                            // no room beside it: one line under the title
-                    public void run() {
-                        if (sideLyrics == null || lyricLine == null) return;
-                        if (sideLyrics.fits() >= 1) return;
-                        sideLyrics.setVisibility(View.GONE);
-                        sideLyrics = null;
-                        lyricLine.setVisibility(View.VISIBLE);
-                        updateLyrics();
-                    }
-                });
             }
+        }
+        if (!podcast && !Media.title(mc).isEmpty() && Lyrics.cached(Lyrics.key(Media.title(mc), Media.subtitle(mc))) != Lyrics.NONE) {
+            artLp.leftMargin = artLp.rightMargin = NowPlaying.SideLyrics.gutter(this);   // lyrics always beside it, never under
+            art.setLayoutParams(artLp);
         }
         LinearLayout.LayoutParams abp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
         abp.leftMargin = abp.rightMargin = -(int) (14 * d);              // nearly to the screen's edges
@@ -771,24 +766,6 @@ public class LauncherActivity extends Activity {
         sub.setEllipsize(TextUtils.TruncateAt.END);
         sub.setText(who + (!album.isEmpty() && !album.equals(who) && !album.equals(Media.title(mc)) ? "  ·  " + album : ""));
         playPage.addView(sub);
-        if (playLyrics != null) {                                      // the fallback: the line being sung
-            lyricLine = make(11.5f, INK);
-            lyricLine.setTypeface(Fonts.monoBold(this));
-            lyricLine.setGravity(Gravity.CENTER);
-            lyricLine.setSingleLine(true);
-            lyricLine.setEllipsize(TextUtils.TruncateAt.END);
-            lyricLine.setPadding((int) (6 * d), (int) (3 * d), (int) (6 * d), (int) (3 * d));
-            lyricLine.setVisibility(View.GONE);
-            final String tt = Media.title(mc);
-            lyricLine.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View x) { showLyrics(tt); }
-            });
-            LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            llp.gravity = Gravity.CENTER_HORIZONTAL;
-            llp.topMargin = (int) (4 * d);
-            playPage.addView(dpad(lyricLine, INK, "media:lyricline"), llp);
-        }
-
         // 1:23 ●●●●●●○○○○○○ 3:45
         LinearLayout prog = new LinearLayout(this);
         prog.setOrientation(LinearLayout.HORIZONTAL);
@@ -898,6 +875,10 @@ public class LauncherActivity extends Activity {
         lyricsDlg.setContentView(col);
         lyricsDlg.setOnDismissListener(new android.content.DialogInterface.OnDismissListener() {
             public void onDismiss(android.content.DialogInterface di) {
+                if (homeScroll != null && playPage != null && playPage.getVisibility() == View.VISIBLE) {
+                    homeScroll.snapTo(playPage);
+                    playPage.post(new Runnable() { public void run() { if (homeScroll != null) homeScroll.snapTo(playPage); } });
+                }
                 lyricsDlg = null;
                 lyricsList = null;
                 lyricsScroll = null;
@@ -906,6 +887,10 @@ public class LauncherActivity extends Activity {
         });
         lyricsDlg.setOnKeyListener(new android.content.DialogInterface.OnKeyListener() {
             public boolean onKey(android.content.DialogInterface di, int code, KeyEvent e) {
+                if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE) {   // back: to the player, nowhere else
+                    if (e.getAction() == KeyEvent.ACTION_UP && !e.isCanceled()) di.dismiss();
+                    return true;
+                }
                 if (code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN) lyricsTouched = android.os.SystemClock.uptimeMillis();
                 if (e.getAction() == KeyEvent.ACTION_UP && (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER)) {
                     di.dismiss();
