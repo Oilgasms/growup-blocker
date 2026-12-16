@@ -40,7 +40,7 @@ final class MiniMap {
     static File make(Context c, String id, double lat, double lon, double hLat, double hLon, boolean located, Route route) {
         try {
             boolean colour = Sections.on(c, "rollcolour");
-            File out = new File(c.getCacheDir(), "map8" + (colour ? "c-" : "-") + id.replaceAll("[^A-Za-z0-9]", "") + "-"
+            File out = new File(c.getCacheDir(), "map9" + (colour ? "c-" : "-") + id.replaceAll("[^A-Za-z0-9]", "") + "-"
                     + (located ? Math.round(hLat * 2000) + "_" + Math.round(hLon * 2000) : "x") + (route != null ? "r" : "") + ".png");
             if (out.exists() && System.currentTimeMillis() - out.lastModified() < WEEK) {
                 File l = labelledFile(out);
@@ -109,18 +109,21 @@ final class MiniMap {
      * each dot px bitmap pixels. Null if no tiles at all could be had. Background thread.
      */
     static Bitmap dots(Context c, int z, double x0, double y0, int w, int h, int px, boolean colour) {
-        int bw = w * F, bh = h * F;
+        // far out, read the next zoom's tiles: there the main roads are drawn wide enough to survive as dots
+        int zt = z <= 13 ? z + 1 : z, ff = zt > z ? F * 2 : F;
+        double tx0 = x0 * ff / F, ty0 = y0 * ff / F;
+        int bw = w * ff, bh = h * ff;
         Bitmap big = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888);
         Canvas bc = new Canvas(big);
         bc.drawColor(0xFFF2EFE9);
         int got = 0;
-        int max = (1 << z) - 1;
-        for (int tx = (int) Math.floor(x0 / 256); tx <= (int) Math.floor((x0 + bw) / 256); tx++)
-            for (int ty = (int) Math.floor(y0 / 256); ty <= (int) Math.floor((y0 + bh) / 256); ty++) {
+        int max = (1 << zt) - 1;
+        for (int tx = (int) Math.floor(tx0 / 256); tx <= (int) Math.floor((tx0 + bw) / 256); tx++)
+            for (int ty = (int) Math.floor(ty0 / 256); ty <= (int) Math.floor((ty0 + bh) / 256); ty++) {
                 if (ty < 0 || ty > max) continue;
-                Bitmap t = tile(c, z, ((tx % (max + 1)) + max + 1) % (max + 1), ty);
+                Bitmap t = tile(c, zt, ((tx % (max + 1)) + max + 1) % (max + 1), ty);
                 if (t == null) continue;
-                bc.drawBitmap(t, (float) (tx * 256 - x0), (float) (ty * 256 - y0), null);
+                bc.drawBitmap(t, (float) (tx * 256 - tx0), (float) (ty * 256 - ty0), null);
                 got++;
             }
         if (got == 0) return null;
@@ -133,9 +136,9 @@ final class MiniMap {
         int[] cnt = new int[5];
         for (int yy = 0; yy < h; yy++) for (int xx = 0; xx < w; xx++) {
             java.util.Arrays.fill(cnt, 0);
-            for (int dy = 0; dy < F; dy++) for (int dx = 0; dx < F; dx++) cnt[kind(p[(yy * F + dy) * bw + xx * F + dx])]++;
+            for (int dy = 0; dy < ff; dy++) for (int dx = 0; dx < ff; dx++) cnt[kind(p[(yy * ff + dy) * bw + xx * ff + dx])]++;
             int best = LAND;
-            if (cnt[ROAD] >= (z <= 13 ? 1 : 2)) best = ROAD;           // far out, roads are a pixel wide
+            if (cnt[ROAD] >= 2) best = ROAD;                            // any road wins, so thin streets survive
             else for (int q = 0; q < 5; q++) if (cnt[q] > cnt[best] || (cnt[q] == cnt[best] && q > best)) best = q;
             cls[yy * w + xx] = best;
         }
