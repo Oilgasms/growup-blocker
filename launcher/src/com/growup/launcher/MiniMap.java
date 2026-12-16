@@ -40,7 +40,7 @@ final class MiniMap {
     static File make(Context c, String id, double lat, double lon, double hLat, double hLon, boolean located, Route route) {
         try {
             boolean colour = Sections.on(c, "rollcolour");
-            File out = new File(c.getCacheDir(), "map9" + (colour ? "c-" : "-") + id.replaceAll("[^A-Za-z0-9]", "") + "-"
+            File out = new File(c.getCacheDir(), "map10" + (colour ? "c-" : "-") + id.replaceAll("[^A-Za-z0-9]", "") + "-"
                     + (located ? Math.round(hLat * 2000) + "_" + Math.round(hLon * 2000) : "x") + (route != null ? "r" : "") + ".png");
             if (out.exists() && System.currentTimeMillis() - out.lastModified() < WEEK) {
                 File l = labelledFile(out);
@@ -336,119 +336,142 @@ final class MiniMap {
         return out;
     }
 
-    /** Print up to max street names along their streets; how many fitted. */
+    /** Print up to max street names along their streets, following their bends; how many fitted. */
     static int drawLabels(Canvas cv, List<Road> roads, int z, double x0, double y0, float k, float s, boolean colour,
                           List<float[]> keepOut, int max) {
         int bw = cv.getWidth(), bh = cv.getHeight();
         Paint tp = new Paint(Paint.ANTI_ALIAS_FLAG);
         tp.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
-        tp.setTextSize(12.5f * s);
+        tp.setTextSize((z <= 13 ? 8.5f : 9.5f) * s);                 // small, like a printed street map
         tp.setLetterSpacing(0.06f);
         Paint halo = new Paint(tp);
         halo.setStyle(Paint.Style.STROKE);
-        halo.setStrokeWidth(4.5f * s);
+        halo.setStrokeWidth(3.4f * s);
         halo.setStrokeJoin(Paint.Join.ROUND);
         halo.setColor(paper(colour));
         tp.setColor(ink(colour));
         List<float[]> placed = new ArrayList<float[]>();
         java.util.Set<String> done = new java.util.HashSet<String>();
         List<Road> sorted = new ArrayList<Road>(roads);
-        java.util.Collections.sort(sorted, new java.util.Comparator<Road>() {      // big roads get first pick
+        java.util.Collections.sort(sorted, new java.util.Comparator<Road>() {      // the route's, then big roads, first
             public int compare(Road a, Road b) { return a.rank - b.rank; }
         });
-        float th = 14 * s;
+        float th = (z <= 13 ? 10 : 11) * s, step = 2 * s, base = (z <= 13 ? 3 : 3.4f) * s;
+        int sm = z <= 13 ? 8 : 4;                                    // far out, smooth the wiggles more
         for (Road r : sorted) {
             String name = shortName(r.name);
             if (name.isEmpty() || done.contains(name)) continue;
-            float tw = tp.measureText(name) + 10 * s;
-            int np = r.lat.length;
-            float[] px = new float[np], py = new float[np];
-            for (int i = 0; i < np; i++) {
-                px[i] = (float) ((x(r.lon[i], z) - x0) * k);
-                py[i] = (float) ((y(r.lat[i], z) - y0) * k);
-            }
-            float[] best = null;
-            double bestScore = 1e18;
-            if (r.beside) {                                          // the route's streets: beside the dots
-                float off = th * 0.9f + 2 * s;
-                for (int i = 0; i < np - 1; i++) {
-                    double path = 0;
-                    for (int j = i + 1; j < np; j++) {
-                        path += Math.hypot(px[j] - px[j - 1], py[j] - py[j - 1]);
-                        double chord = Math.hypot(px[j] - px[i], py[j] - py[i]);
-                        if (chord < tw * 0.8) continue;
-                        if (chord < path * 0.8) break;
-                        float ang = (float) Math.toDegrees(Math.atan2(py[j] - py[i], px[j] - px[i]));
-                        if (ang > 90) ang -= 180;
-                        if (ang < -90) ang += 180;
-                        for (int sgn = -1; sgn <= 1; sgn += 2) {
-                            float nx = (float) -Math.sin(Math.toRadians(ang)) * sgn, ny = (float) Math.cos(Math.toRadians(ang)) * sgn;
-                            float[] cand = at((px[i] + px[j]) / 2 - nx * off, (py[i] + py[j]) / 2 - ny * off, ang, tw, th, bw, bh, placed, keepOut);
-                            if (cand == null) continue;
-                            double score = Math.hypot(cand[0] - bw / 2f, cand[1] - bh / 2f);
-                            if (score < bestScore) { bestScore = score; best = cand; }
-                        }
-                        break;
+            float tw = tp.measureText(name) + 8 * s;
+            boolean whole = r.beside && r.wlat != null;
+            float[][] line = whole ? smooth(r.wlat, r.wlon, z, x0, y0, k, step, sm) : smooth(r.lat, r.lon, z, x0, y0, k, step, sm);
+            if (line == null) continue;
+            int n = line[0].length, span = (int) Math.ceil(tw / step);
+            if (n <= span + 1) continue;
+            // on the route, the name's middle stays on its own street (or near its middle, if the street is short)
+            double c0 = whole ? r.f0 * n : -1e9, c1 = whole ? r.f1 * n : 1e9, mid = (c0 + c1) / 2;
+            if (whole) { c0 = Math.min(c0, mid - span * 0.6); c1 = Math.max(c1, mid + span * 0.6); }
+            float off = th * 0.8f + (z <= 13 ? 6 : 2.5f) * s;   // far out the smoothed line cuts corners: stand clear of the dots
+            float[] sides = r.beside ? new float[]{-off, off} : new float[]{0};
+            float[] best = null;                                     // {start, end, side, reversed, score}
+            List<float[]> bestBoxes = null;
+            for (int i0 = 0; i0 + span < n; i0 += 2) {
+                int i1 = i0 + span;
+                if (i0 + span / 2.0 < c0 || i0 + span / 2.0 > c1) continue;
+                if (!gentle(line, i0, i1, z <= 13 ? 20 : 25, z <= 13 ? 45 : 70)) continue;
+                boolean rev = line[0][i1] < line[0][i0];                // read left to right
+                for (float side : sides) {
+                    List<float[]> boxes = new ArrayList<float[]>();
+                    boolean ok = true;
+                    for (int i = i0; i <= i1 && ok; i += Math.max(1, (int) (th * 0.6f / step))) {
+                        int j = Math.min(i + 1, n - 1), h = Math.max(j - 1, 0);
+                        float dx = line[0][j] - line[0][h], dy = line[1][j] - line[1][h];
+                        float len = (float) Math.hypot(dx, dy);
+                        if (len == 0) continue;
+                        float nx = -dy / len, ny = dx / len;               // "below", going the way the points go
+                        float sd = rev ? -side : side;
+                        float cx = line[0][i] + nx * sd, cy = line[1][i] + ny * sd, hh = th / 2;
+                        float[] bx = {cx - hh, cy - hh, cx + hh, cy + hh};
+                        if (bx[0] < 2 || bx[1] < 2 || bx[2] > bw - 2 || bx[3] > bh - 22 * s) ok = false;
+                        for (float[] o : placed) if (ok && hit(o, bx)) ok = false;
+                        for (float[] o : keepOut) if (ok && hit(o, bx)) ok = false;
+                        boxes.add(bx);
                     }
-                }
-                if (best == null)                                    // too curvy: level, just off the road
-                    for (int i = 0; i < np; i++) {
-                        float[][] nudges = {{0, -off}, {0, off}, {tw / 2 + 8 * s, 0}, {-tw / 2 - 8 * s, 0}};
-                        for (float[] nd : nudges) {
-                            float[] cand = at(px[i] + nd[0], py[i] + nd[1], 0, tw, th, bw, bh, placed, keepOut);
-                            if (cand == null) continue;
-                            double score = Math.abs(i - np / 2.0) + 1e5;
-                            if (score < bestScore) { bestScore = score; best = cand; }
-                        }
+                    if (!ok) continue;
+                    float mx = line[0][(i0 + i1) / 2], my = line[1][(i0 + i1) / 2];
+                    double score = Math.hypot(mx - bw / 2f, my - bh / 2f) + (side > 0 ? 5 : 0);
+                    if (best == null || score < best[4]) {
+                        best = new float[]{i0, i1, side, rev ? 1 : 0, (float) score};
+                        bestBoxes = boxes;
                     }
-            }
-            if (!r.beside) for (int i = 0; i < np - 1; i++) {        // a straight enough stretch, long enough
-                double path = 0;
-                for (int j = i + 1; j < np; j++) {
-                    path += Math.hypot(px[j] - px[j - 1], py[j] - py[j - 1]);
-                    if (path < tw) continue;
-                    double chord = Math.hypot(px[j] - px[i], py[j] - py[i]);
-                    if (chord < path * 0.92) break;
-                    float[] cand = candidate(px[i], py[i], px[j], py[j], tw, th, r.beside ? th : 0, bw, bh, placed, keepOut);
-                    if (cand != null) {
-                        double score = Math.hypot(cand[0] - bw / 2f, cand[1] - bh / 2f);
-                        if (score < bestScore) { bestScore = score; best = cand; }
-                    }
-                    break;
-                }
-            }
-            if (best == null && !r.beside) {                         // one short block: let the name run past its ends
-                for (int i = 0; i < np - 1; i++) {
-                    double len = Math.hypot(px[i + 1] - px[i], py[i + 1] - py[i]);
-                    if (len < tw * 0.45) continue;
-                    float[] cand = candidate(px[i], py[i], px[i + 1], py[i + 1], tw, th, r.beside ? th : 0, bw, bh, placed, keepOut);
-                    if (cand == null) continue;
-                    double score = Math.hypot(cand[0] - bw / 2f, cand[1] - bh / 2f) + 1e5;
-                    if (score < bestScore) { bestScore = score; best = cand; }
                 }
             }
             if (best == null) continue;
-            cv.save();
-            cv.rotate(best[2], best[0], best[1]);
-            float tx = best[0] - (tw - 10 * s) / 2, ty = best[1] + 4.5f * s;
-            cv.drawText(name, tx, ty, halo);
-            cv.drawText(name, tx, ty, tp);
-            cv.restore();
-            placed.add(new float[]{best[3], best[4], best[5], best[6]});
+            android.graphics.Path path = new android.graphics.Path();
+            int i0 = (int) best[0], i1 = (int) best[1];
+            boolean rev = best[3] > 0;
+            for (int q = 0; q <= i1 - i0; q++) {
+                int i = rev ? i1 - q : i0 + q;
+                if (q == 0) path.moveTo(line[0][i], line[1][i]); else path.lineTo(line[0][i], line[1][i]);
+            }
+            float v = best[2] + base;
+            cv.drawTextOnPath(name, path, 4 * s, v, halo);
+            cv.drawTextOnPath(name, path, 4 * s, v, tp);
+            placed.addAll(bestBoxes);
             done.add(name);
-            if (placed.size() >= max) break;
+            if (done.size() >= max + 4) break;
         }
-        return placed.size();
+        return done.size();
     }
 
-    /** A label centred at (mx, my), turned by ang: {x, y, angle, box...}, or null if it won't fit. */
-    private static float[] at(float mx, float my, float ang, float tw, float th, int bw, int bh,
-                              List<float[]> placed, List<float[]> keepOut) {
-        float[] box = box(mx, my, tw, th, ang);
-        if (box[0] < 2 || box[1] < 2 || box[2] > bw - 2 || box[3] > bh - 2) return null;
-        for (float[] o : placed) if (hit(o, box)) return null;
-        for (float[] o : keepOut) if (hit(o, box)) return null;
-        return new float[]{mx, my, ang, box[0], box[1], box[2], box[3]};
+    /** The road as bitmap points every `step` pixels, smoothed so names don't wobble: {xs, ys}. */
+    private static float[][] smooth(double[] lat, double[] lon, int z, double x0, double y0, float k, float step, int w) {
+        int np = lat.length;
+        if (np < 2) return null;
+        List<float[]> pts = new ArrayList<float[]>();
+        float ax = (float) ((x(lon[0], z) - x0) * k), ay = (float) ((y(lat[0], z) - y0) * k), left = 0;
+        pts.add(new float[]{ax, ay});
+        for (int i = 1; i < np; i++) {
+            float bx = (float) ((x(lon[i], z) - x0) * k), by = (float) ((y(lat[i], z) - y0) * k);
+            float len = (float) Math.hypot(bx - ax, by - ay), t = step - left;
+            while (t <= len) {
+                pts.add(new float[]{ax + (bx - ax) * t / len, ay + (by - ay) * t / len});
+                t += step;
+            }
+            left = len - (t - step);
+            ax = bx;
+            ay = by;
+            if (pts.size() > 4000) break;
+        }
+        int n = pts.size();
+        if (n < 3) return null;
+        float[][] out = new float[2][n];
+        for (int i = 0; i < n; i++) {
+            float sx = 0, sy = 0;
+            int c = 0;
+            for (int j = Math.max(0, i - w); j <= Math.min(n - 1, i + w); j++) { sx += pts.get(j)[0]; sy += pts.get(j)[1]; c++; }
+            out[0][i] = sx / c;
+            out[1][i] = sy / c;
+        }
+        return out;
+    }
+
+    /** No sharp bends between i0 and i1: text can follow a curve, not a corner. */
+    private static boolean gentle(float[][] l, int i0, int i1, double turn, double bend) {
+        double first = Math.atan2(l[1][Math.min(i0 + 2, i1)] - l[1][i0], l[0][Math.min(i0 + 2, i1)] - l[0][i0]);
+        double prev = first;
+        for (int i = i0 + 2; i + 2 <= i1; i += 2) {
+            double a = Math.atan2(l[1][i + 2] - l[1][i], l[0][i + 2] - l[0][i]);
+            if (Math.abs(wrap(a - prev)) > Math.toRadians(turn)) return false;     // a corner
+            if (Math.abs(wrap(a - first)) > Math.toRadians(bend)) return false;    // too much bend overall
+            prev = a;
+        }
+        return true;
+    }
+
+    private static double wrap(double a) {
+        while (a > Math.PI) a -= 2 * Math.PI;
+        while (a < -Math.PI) a += 2 * Math.PI;
+        return a;
     }
 
     /** The route's dots, so names don't print over them. */
@@ -468,36 +491,14 @@ final class MiniMap {
         }
     }
 
-    /** A label centred between two points, turned along them, upright: {x, y, angle, box...}, or null if it won't fit. */
-    private static float[] candidate(float ax, float ay, float bx, float by, float tw, float th, float off, int bw, int bh,
-                                     List<float[]> placed, List<float[]> keepOut) {
-        float mx = (ax + bx) / 2, my = (ay + by) / 2;
-        if (off != 0) {                                          // beside the line: shifted off it, above it if level
-            float len = (float) Math.hypot(bx - ax, by - ay);
-            if (len > 0) {
-                float nx = -(by - ay) / len, ny = (bx - ax) / len;
-                if (ny > 0 || (ny == 0 && nx > 0)) { nx = -nx; ny = -ny; }
-                mx += nx * off;
-                my += ny * off;
-            }
-        }
-        float ang = (float) Math.toDegrees(Math.atan2(by - ay, bx - ax));
-        if (ang > 90) ang -= 180;
-        if (ang < -90) ang += 180;
-        float[] box = box(mx, my, tw, th, ang);
-        if (box[0] < 2 || box[1] < 2 || box[2] > bw - 2 || box[3] > bh - 2) return null;
-        for (float[] o : placed) if (hit(o, box)) return null;
-        for (float[] o : keepOut) if (hit(o, box)) return null;
-        return new float[]{mx, my, ang, box[0], box[1], box[2], box[3]};
-    }
-
     static void saveRoads(File f, List<Road> roads) {
         try {
             JSONArray a = new JSONArray();
             for (Road r : roads) {
                 JSONArray la = new JSONArray(), lo = new JSONArray();
                 for (int i = 0; i < r.lat.length; i++) { la.put(r.lat[i]); lo.put(r.lon[i]); }
-                a.put(new JSONObject().put("n", r.name).put("r", r.rank).put("b", r.beside).put("la", la).put("lo", lo));
+                a.put(new JSONObject().put("n", r.name).put("r", r.rank).put("b", r.beside).put("f0", r.f0).put("f1", r.f1)
+                        .put("la", la).put("lo", lo));
             }
             FileOutputStream fo = new FileOutputStream(f);
             fo.write(a.toString().getBytes("UTF-8"));
@@ -515,6 +516,8 @@ final class MiniMap {
                 r.name = o.getString("n");
                 r.rank = o.optInt("r");
                 r.beside = o.optBoolean("b");
+                r.f0 = o.optDouble("f0", 0);
+                r.f1 = o.optDouble("f1", 1);
                 JSONArray la = o.getJSONArray("la"), lo = o.getJSONArray("lo");
                 r.lat = new double[la.length()];
                 r.lon = new double[la.length()];
@@ -530,6 +533,8 @@ final class MiniMap {
         double[] lat, lon;
         int rank;
         boolean beside;        // one of the route's: name it beside the dots, not over them
+        double[] wlat, wlon;   // ...and the whole route, which the name may follow past this street's ends
+        double f0, f1;         // where this street is along it (0-1)
     }
 
     /** "Main Street" -> "MAIN ST", like a printed street map. */

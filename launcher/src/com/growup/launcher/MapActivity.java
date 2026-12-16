@@ -73,6 +73,7 @@ public class MapActivity extends Activity {
             you = m.has("ylat") ? new double[]{m.optDouble("ylat"), m.optDouble("ylon")} : null;
             route = m.has("route") ? Route.load(new File(m.optString("route"))) : null;
             roads = roadsFile.exists() ? MiniMap.loadRoads(roadsFile) : new ArrayList<MiniMap.Road>();
+            if (route != null) for (MiniMap.Road rd : roads) if (rd.beside) { rd.wlat = route.lat; rd.wlon = route.lon; }
             float d = c.getResources().getDisplayMetrics().density;
             cell = Math.max(3, Math.round(2.4f * d));
             z = Math.min(18, m.optInt("z", 16) + 1);                     // a step closer than the card

@@ -92,12 +92,15 @@ final class Route {
             r.lat[i] = g.getJSONArray(i).getDouble(1);
         }
         JSONArray legs = rt.getJSONArray("legs");
+        double walked = 0;
         for (int l = 0; l < legs.length(); l++) {
             JSONArray st = legs.getJSONObject(l).getJSONArray("steps");
             for (int i = 0; i < st.length(); i++) {
                 JSONObject s = st.getJSONObject(i), m = s.getJSONObject("maneuver");
                 String type = m.optString("type"), mod = m.optString("modifier"), name = s.optString("name");
                 if (name.isEmpty()) name = s.optString("ref");
+                double before = walked;
+                walked += s.optDouble("distance");
                 JSONObject sg = s.optJSONObject("geometry");
                 if (!name.isEmpty() && sg != null && sg.optJSONArray("coordinates") != null) {
                     JSONArray cs = sg.getJSONArray("coordinates");
@@ -111,6 +114,7 @@ final class Route {
                     if (start == 1) {
                         last.lat = cat(last.lat, la);
                         last.lon = cat(last.lon, lo);
+                        last.f1 = walked;
                     } else if (la.length >= 2) {
                         MiniMap.Road rd = new MiniMap.Road();
                         rd.name = name;
@@ -118,6 +122,8 @@ final class Route {
                         rd.beside = true;
                         rd.lat = la;
                         rd.lon = lo;
+                        rd.f0 = before;
+                        rd.f1 = walked;
                         r.named.add(rd);
                     }
                 }
@@ -132,6 +138,12 @@ final class Route {
                 }
                 r.steps.add(new String[]{said[0], said[1], String.valueOf(d)});
             }
+        }
+        for (MiniMap.Road rd : r.named) {                         // along the route, 0-1; and the route itself
+            rd.f0 = r.meters > 0 ? rd.f0 / r.meters : 0;
+            rd.f1 = r.meters > 0 ? rd.f1 / r.meters : 1;
+            rd.wlat = r.lat;
+            rd.wlon = r.lon;
         }
         return r;
     }
