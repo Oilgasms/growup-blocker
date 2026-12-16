@@ -178,8 +178,10 @@ final class NowPlaying {
      * Lyrics printed sideways in the paper either side of the cover (reading bottom to top): on the right,
      * the line being sung in reverse print and the next one after it; on the left, the two just gone, in
      * grey. Outward from the cover is further in time. Up to two lines a side, as many as fit. A line too
-     * long for the cover's height prints smaller, and if it still doesn't fit it's cut short with "…",
-     * so it never spills past the cover. Tap either side (or select it with the D-pad) for the full lyrics.
+     * long for one column wraps onto the second (and the other line on that side waits its turn); too long
+     * even for two, it prints smaller, then is cut short with "…". Nothing ever spills past the cover.
+     * When the song moves on a line, everything slides along a column. Tap either side (or select it with
+     * the D-pad) for the full lyrics.
      * Touches on the cover itself fall through to it.
      */
     static final class SideLyrics extends View {
@@ -216,11 +218,37 @@ final class NowPlaying {
             return (int) Math.min(2, Math.floor((getWidth() - art.getRight() - 6 * d) / col()));
         }
 
+        private android.animation.ValueAnimator slide;
+        private float slid = 1f;                                   // 0 → 1 as the lines move along
+
         void set(Lyrics.Song s, int i) {
             if (s == song && i == index) return;
+            boolean next = s == song && i == index + 1 && index >= -1 && isShown();
             song = s;
             index = i;
-            invalidate();
+            if (slide != null) slide.cancel();
+            if (next) {                                            // one line on: slide everything along
+                slide = android.animation.ValueAnimator.ofFloat(0f, 1f);
+                slide.setDuration(320);
+                slide.setInterpolator(new android.view.animation.DecelerateInterpolator());
+                slide.addUpdateListener(new android.animation.ValueAnimator.AnimatorUpdateListener() {
+                    public void onAnimationUpdate(android.animation.ValueAnimator va) {
+                        slid = (Float) va.getAnimatedValue();
+                        invalidate();
+                    }
+                });
+                slid = 0f;
+                slide.start();
+            } else {
+                slid = 1f;
+                invalidate();
+            }
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            super.onDetachedFromWindow();
+            if (slide != null) slide.cancel();
         }
 
         @Override
@@ -230,46 +258,116 @@ final class NowPlaying {
             return super.onTouchEvent(e);
         }
 
+        /** A lyric line laid out sideways: one column, or two when it's too long for one. */
+        private final class Block {
+            String[] parts;
+            float size;
+            boolean current, grey;
+        }
+
+        /**
+         * Lay the line out in up to `cols` columns of `room` length: whole in one at full size if it fits;
+         * else (with two columns to spare) wrapped onto two; else smaller; and at the last, cut short with "…".
+         */
+        private Block block(String t, int cols, float room, boolean current, boolean grey) {
+            Block b = new Block();
+            b.current = current;
+            b.grey = grey;
+            text.setTypeface(current ? bold : regular);
+            for (float size : new float[]{big, small}) {
+                text.setTextSize(size);
+                b.size = size;
+                if (text.measureText(t) <= room) { b.parts = new String[]{t}; return b; }
+                if (cols >= 2) {
+                    String[] two = wrap(t, room);
+                    if (two != null) { b.parts = two; return b; }
+                }
+            }
+            text.setTextSize(small);                                // still too long: cut it short
+            if (cols >= 2) {
+                String[] w = wrapLoose(t, room);
+                w[1] = android.text.TextUtils.ellipsize(w[1], text, room, android.text.TextUtils.TruncateAt.END).toString();
+                b.parts = w;
+            } else {
+                b.parts = new String[]{android.text.TextUtils.ellipsize(t, text, room, android.text.TextUtils.TruncateAt.END).toString()};
+            }
+            return b;
+        }
+
+        /** Split at a space so both halves fit `room` (at the text paint's size), or null. */
+        private String[] wrap(String t, float room) {
+            String[] w = wrapLoose(t, room);
+            return w[1].isEmpty() || text.measureText(w[1]) > room ? null : w;
+        }
+
+        private String[] wrapLoose(String t, float room) {
+            int cut = -1;
+            for (int i = t.indexOf(' '); i > 0; i = t.indexOf(' ', i + 1)) {
+                if (text.measureText(t, 0, i) <= room) cut = i; else break;
+            }
+            if (cut < 0) {                                          // one long word: break it where it fills up
+                int n = text.breakText(t, true, room, null);
+                return new String[]{t.substring(0, Math.max(1, n)), t.substring(Math.max(1, n)).trim()};
+            }
+            return new String[]{t.substring(0, cut), t.substring(cut + 1).trim()};
+        }
+
+        /** The inner line takes both columns if it needs them (and the other line waits); else one each. */
+        private java.util.List<Block> side(int cols, float room, int inner, int step, boolean currentFirst, boolean grey) {
+            java.util.List<Block> out = new java.util.ArrayList<Block>();
+            if (cols <= 0 || inner < 0 || inner >= song.lines.size()) return out;
+            Block first = block(song.lines.get(inner).text, cols, room, currentFirst, grey);
+            out.add(first);
+            int other = inner + step;
+            if (cols - first.parts.length >= 1 && other >= 0 && other < song.lines.size())
+                out.add(block(song.lines.get(other).text, 1, room, false, true));
+            return out;
+        }
+
         @Override
         protected void onDraw(Canvas c) {
             if (song == null || song.lines.isEmpty() || art.getWidth() == 0) return;
-            float w = col(), top = art.getTop(), bottom = art.getBottom();
+            float w = col(), top = art.getTop(), bottom = art.getBottom(), room = bottom - top - 12 * d;
             int right = fits(), left = (int) Math.min(2, Math.floor((art.getLeft() - 6 * d) / w));
-            // right: the line being sung, then the next (before the first line: the first two)
-            int now = Math.max(0, index);
-            for (int k = 0; k < right && now + k < song.lines.size(); k++)
-                line(c, art.getRight() + 6 * d + k * w, top, bottom, song.lines.get(now + k).text, k == 0 && index >= 0, k > 0);
+            float rx = art.getRight() + 6 * d, lx = art.getLeft() - 6 * d;
+            float shift = (1 - slid) * w;                             // mid-slide: everything still a column to the right
+            // right: the line being sung (or, before the first, the first), then the next
+            java.util.List<Block> rb = side(right, room, Math.max(0, index), 1, index >= 0, false);
+            c.save();
+            c.clipRect(rx, top, rx + right * w, bottom);
+            float x = rx + shift;
+            for (Block b : rb) { draw(c, b, x, top, bottom); x += b.parts.length * w; }
+            c.restore();
             // left: the ones gone by, the latest nearest the cover
-            for (int k = 0; k < left && index - 1 - k >= 0; k++)
-                line(c, art.getLeft() - 6 * d - (k + 1) * w, top, bottom, song.lines.get(index - 1 - k).text, false, true);
+            java.util.List<Block> lb = side(left, room, index - 1, -1, false, true);
+            c.save();
+            c.clipRect(lx - left * w, top, lx, bottom);
+            x = lx + shift;
+            for (Block b : lb) { x -= b.parts.length * w; draw(c, b, x, top, bottom); }
+            c.restore();
             if (isFocused() || isPressed()) {
                 float g = 3 * d;
-                if (right > 0) c.drawRect(art.getRight() + 6 * d - g, top - g, art.getRight() + 6 * d + right * w + g, bottom + g, frame);
-                if (left > 0) c.drawRect(art.getLeft() - 6 * d - left * w - g, top - g, art.getLeft() - 6 * d + g, bottom + g, frame);
+                if (right > 0) c.drawRect(rx - g, top - g, rx + right * w + g, bottom + g, frame);
+                if (left > 0) c.drawRect(lx - left * w - g, top - g, lx + g, bottom + g, frame);
             }
         }
 
-        /** One line, sideways, in the column starting at x: shrunk to fit if long, then cut short. */
-        private void line(Canvas c, float x, float top, float bottom, String t, boolean current, boolean grey) {
-            float w = col(), room = bottom - top - 12 * d;
-            text.setTypeface(current ? bold : regular);
-            text.setTextSize(big);
-            if (text.measureText(t) > room) text.setTextSize(small);
-            CharSequence fit = android.text.TextUtils.ellipsize(t, text, room, android.text.TextUtils.TruncateAt.END);
-            if (current) {
-                c.drawRect(x, top, x + w - 2 * d, bottom, ink);
-                text.setColor(0xFFFFFFFF);
-            } else {
-                text.setColor(grey ? 0xFF8A8A8A : 0xFF111111);
-            }
-            c.save();
-            c.clipRect(x, top, x + w, bottom);                          // the rule: nothing spills past the cover
-            c.translate(x, bottom);
-            c.rotate(-90);
-            // after the turn, x runs up the page and y runs right across the column
+        /** One line, sideways, from x: its columns left to right, read bottom to top. */
+        private void draw(Canvas c, Block b, float x, float top, float bottom) {
+            float w = col();
+            if (b.current) c.drawRect(x, top, x + b.parts.length * w - 2 * d, bottom, ink);
+            text.setTypeface(b.current ? bold : regular);
+            text.setTextSize(b.size);
+            text.setColor(b.current ? 0xFFFFFFFF : b.grey ? 0xFF8A8A8A : 0xFF111111);
             float base = (w - 2 * d) / 2 - (text.descent() + text.ascent()) / 2;
-            c.drawText(fit.toString(), 6 * d, base, text);
-            c.restore();
+            for (int k = 0; k < b.parts.length; k++) {
+                c.save();
+                c.clipRect(x + k * w, top, x + (k + 1) * w, bottom);       // the rule: nothing spills past the cover
+                c.translate(x + k * w, bottom);
+                c.rotate(-90);
+                c.drawText(b.parts[k], 6 * d, base, text);
+                c.restore();
+            }
         }
 
         @Override
