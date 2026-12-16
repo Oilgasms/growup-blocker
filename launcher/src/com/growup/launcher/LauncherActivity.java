@@ -102,6 +102,7 @@ public class LauncherActivity extends Activity {
     private LinearLayout shortcutBox, homeAppsBox, mediaBox, weatherBody, appsBox, inboxBody;
     private InboxList inboxList;
     private SnapScroll homeScroll;
+    private LinearLayout cityBox;
     private LinearLayout playPage;
     private View deskPage;
     private TextView homeHint, playTime, playLeft;
@@ -198,6 +199,14 @@ public class LauncherActivity extends Activity {
             Brief.refresh(this, new Runnable() {
                 public void run() { handler.post(new Runnable() { public void run() { refreshHome(); } }); }
             });
+        }
+        if (Weather.city(this) != null) {
+            new Thread(new Runnable() {
+                public void run() {
+                    Weather.refreshCity(LauncherActivity.this);
+                    handler.post(new Runnable() { public void run() { renderCity(); } });
+                }
+            }).start();
         }
         if (Weather.isStale(this)) {
             Weather.refresh(this, new Runnable() {
@@ -434,6 +443,9 @@ public class LauncherActivity extends Activity {
         });
         col.addView(dpad(place, INK, "weather:refresh"));
         col.addView(redRule());
+        cityBox = new LinearLayout(this);                     // "? look up a city", and the city looked up
+        cityBox.setOrientation(LinearLayout.VERTICAL);
+        col.addView(cityBox);
         weatherBody = new LinearLayout(this);
         weatherBody.setOrientation(LinearLayout.VERTICAL);
         col.addView(weatherBody);
@@ -2099,8 +2111,176 @@ public class LauncherActivity extends Activity {
     }
 
     // ---------------------------------------------------------------- weather content
+    /** Top of WEATHER: "? look up a city" - and once looked up, that city's weather, in its own time. */
+    private void renderCity() {
+        if (cityBox == null) return;
+        Object focusTag = focusedTag();
+        cityBox.removeAllViews();
+        final org.json.JSONObject c = Weather.city(this);
+        TextView ask = make(11.5f, FADE);
+        SpannableStringBuilder sb = new SpannableStringBuilder("?  ");
+        sb.setSpan(new ForegroundColorSpan(INK), 0, 1, 0);
+        sb.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, 1, 0);
+        sb.append(c == null ? "look up a city" : "another city");
+        ask.setText(sb);
+        ask.setPadding((int) (6 * d), (int) (6 * d), 0, (int) (6 * d));
+        ask.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View x) { cityDialog(); }
+        });
+        cityBox.addView(dpad(ask, INK, "city:ask"));
+        if (c == null) { restoreFocus(focusTag); return; }
+
+        final LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding((int) (10 * d), (int) (8 * d), (int) (10 * d), (int) (8 * d));
+        StateListDrawable bg = new StateListDrawable();
+        bg.addState(new int[]{android.R.attr.state_focused}, border(2.6f));
+        bg.addState(new int[]{android.R.attr.state_pressed}, border(2.6f));
+        bg.addState(new int[]{}, border(1f));
+        card.setBackground(bg);
+        card.setFocusable(true);
+        card.setTag("city:card");
+
+        if (c.optString("err").length() > 0) {                  // "no such place" / offline
+            TextView t = make(11.5f, INK);
+            t.setText(c.optString("err"));
+            card.addView(t);
+        } else {
+            TextView kind = make(9, FADE);
+            kind.setLetterSpacing(0.3f);
+            long local = System.currentTimeMillis() + c.optInt("offset", 0) * 1000L;
+            SimpleDateFormat lf = new SimpleDateFormat(Config.CLOCK_24H ? "EEE HH:mm" : "EEE h:mm a", Locale.US);
+            lf.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+            kind.setText(("CITY  ·  " + lf.format(new Date(local)) + " there").toUpperCase(Locale.US));
+            card.addView(kind);
+            TextView name = make(17, INK);
+            name.setTypeface(Fonts.display(this));
+            name.setText(c.optString("name"));
+            name.setPadding(0, (int) (2 * d), 0, 0);
+            card.addView(name);
+            TextView where = make(10.5f, FADE);
+            where.setText(c.optString("where"));
+            where.setPadding(0, 0, 0, (int) (4 * d));
+            card.addView(where);
+            int code = c.optInt("code", -1);
+            TextView big = make(16, INK);
+            big.setTypeface(Fonts.monoBold(this));
+            big.setText(Weather.symbol(code) + " " + c.optInt("temp") + "°C  " + Weather.condition(code));
+            big.setPadding(0, (int) (2 * d), 0, (int) (4 * d));
+            card.addView(big);
+            card.addView(row("FEELS LIKE", c.optInt("feels") + "°C"));
+            card.addView(row("WIND FROM", c.optString("from") + "  " + c.optInt("wind") + " km/h"));
+            card.addView(row("SUN", c.optString("sunrise") + " – " + c.optString("sunset")));
+            String hours = c.optString("hours");
+            if (!hours.isEmpty()) {
+                card.addView(sectionLabel("NEXT HOURS"));
+                boolean first = true;
+                for (String e : hours.split(";")) {
+                    String[] f = e.split("\\|");
+                    if (f.length < 5) continue;
+                    card.addView(hourRow(f, first));
+                    first = false;
+                }
+            }
+            String days = c.optString("days");
+            if (!days.isEmpty()) {
+                card.addView(sectionLabel("5 DAYS"));
+                for (String e : days.split(";")) {
+                    String[] f = e.split("\\|");
+                    if (f.length >= 5) card.addView(forecastRow(f));
+                }
+            }
+        }
+        TextView fine = make(9, FADE);
+        fine.setGravity(Gravity.END);
+        fine.setText("tap: another city · hold: clear");
+        fine.setPadding(0, (int) (6 * d), 0, 0);
+        card.addView(fine);
+        card.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View x) { cityDialog(); }
+        });
+        card.setOnLongClickListener(new View.OnLongClickListener() {
+            public boolean onLongClick(View x) {
+                Weather.clearCity(LauncherActivity.this);
+                renderCity();
+                View a = cityBox.findViewWithTag("city:ask");
+                if (a != null) a.requestFocus();
+                return true;
+            }
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, (int) (2 * d), 0, (int) (10 * d));
+        cityBox.addView(card, lp);
+        PixelIcons.applyTree(card);
+        restoreFocus(focusTag);
+    }
+
+    private void cityDialog() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int p = (int) (20 * d);
+        box.setPadding(p, (int) (8 * d), p, 0);
+        final android.widget.EditText in = new android.widget.EditText(this);
+        in.setSingleLine(true);
+        in.setTypeface(Fonts.mono(this));
+        in.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        in.setHint("tokyo · paris, texas");
+        in.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        box.addView(in);
+        final android.app.AlertDialog dlg = new android.app.AlertDialog.Builder(this,
+                android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+                .setTitle("Weather in…")
+                .setView(box)
+                .setPositiveButton("Go", new android.content.DialogInterface.OnClickListener() {
+                    public void onClick(android.content.DialogInterface di, int w) { runCity(in.getText().toString()); }
+                })
+                .setNegativeButton("Cancel", null)
+                .create();
+        in.setOnEditorActionListener(new TextView.OnEditorActionListener() {
+            public boolean onEditorAction(TextView v, int action, KeyEvent e) {
+                if (e != null && e.getAction() != KeyEvent.ACTION_DOWN) return true;
+                dlg.dismiss();
+                runCity(in.getText().toString());
+                return true;
+            }
+        });
+        pinTop(dlg);
+        dlg.show();
+        in.requestFocus();
+    }
+
+    private void runCity(final String q) {
+        if (q.trim().isEmpty()) return;
+        Toast.makeText(this, "Looking up " + q.trim() + "…", Toast.LENGTH_SHORT).show();
+        final Context app = getApplicationContext();
+        new Thread(new Runnable() {
+            public void run() {
+                String err = null;
+                try {
+                    if (Weather.lookupCity(app, q) == null) err = "no place called \"" + q.trim() + "\"";
+                } catch (Exception e) {
+                    err = "offline? couldn't look up " + q.trim();
+                }
+                if (err != null) {
+                    try {
+                        org.json.JSONObject o = new org.json.JSONObject().put("err", err).put("q", q.trim());
+                        Weather.prefs(app).edit().putString("city", o.toString()).apply();
+                    } catch (Exception ignored) {}
+                }
+                handler.post(new Runnable() {
+                    public void run() {
+                        renderCity();
+                        View card = cityBox == null ? null : cityBox.findViewWithTag("city:card");
+                        if (card != null) card.requestFocus();
+                    }
+                });
+            }
+        }).start();
+    }
+
     private void renderWeather() {
         if (weatherBody == null) return;
+        renderCity();
         weatherBody.removeAllViews();
         SharedPreferences p = Weather.prefs(this);
         if (p.getLong("at", 0) == 0) {

@@ -282,4 +282,131 @@ final class Weather {
     private static String tail5(String iso) {
         return iso.length() >= 5 ? iso.substring(iso.length() - 5) : iso;
     }
+
+    // ------------------------------------------------------------------ another city
+    /**
+     * Look up any city ("tokyo", "paris, texas"): Open-Meteo's place search, then its forecast in that
+     * city's own time zone. Saved as JSON in the "city" pref (until cleared); null if no such place.
+     * Runs on the calling thread.
+     */
+    static JSONObject lookupCity(Context c, String query) throws Exception {
+        String q = query.trim(), hint = "";
+        int comma = q.indexOf(',');
+        if (comma > 0) { hint = q.substring(comma + 1).trim().toLowerCase(Locale.US); q = q.substring(0, comma).trim(); }
+        String body = fetch("https://geocoding-api.open-meteo.com/v1/search?count=10&language=en&format=json&name="
+                + java.net.URLEncoder.encode(q, "UTF-8"));
+        if (body == null) throw new java.io.IOException("offline");
+        JSONArray res = new JSONObject(body).optJSONArray("results");
+        if (res == null || res.length() == 0) return null;
+        JSONObject place = res.getJSONObject(0);                   // the biggest match comes first
+        if (!hint.isEmpty()) {                                     // "paris, texas": the one in Texas
+            for (int i = 0; i < res.length(); i++) {
+                JSONObject r = res.getJSONObject(i);
+                String where = (r.optString("country") + " " + r.optString("admin1") + " " + r.optString("country_code")).toLowerCase(Locale.US);
+                if (where.contains(hint)) { place = r; break; }
+            }
+        }
+        JSONObject out = new JSONObject();
+        out.put("q", query.trim());
+        out.put("name", place.optString("name"));
+        String admin = place.optString("admin1", ""), country = place.optString("country", "");
+        out.put("where", (admin.isEmpty() || admin.equals(place.optString("name")) ? "" : admin + ", ") + country);
+        out.put("lat", place.optDouble("latitude"));
+        out.put("lon", place.optDouble("longitude"));
+        out.put("pop", place.optLong("population", 0));
+        cityForecast(out);
+        prefs(c).edit().putString("city", out.toString()).apply();
+        return out;
+    }
+
+    /** Refresh the saved city's forecast (e.g. it's an hour old). */
+    static void refreshCity(Context c) {
+        try {
+            String s = prefs(c).getString("city", "");
+            if (s.isEmpty()) return;
+            JSONObject o = new JSONObject(s);
+            if (System.currentTimeMillis() - o.optLong("at", 0) < 30 * 60 * 1000) return;
+            cityForecast(o);
+            prefs(c).edit().putString("city", o.toString()).apply();
+        } catch (Exception ignored) {}
+    }
+
+    static JSONObject city(Context c) {
+        try {
+            String s = prefs(c).getString("city", "");
+            return s.isEmpty() ? null : new JSONObject(s);
+        } catch (Exception e) { return null; }
+    }
+
+    static void clearCity(Context c) {
+        prefs(c).edit().remove("city").apply();
+    }
+
+    private static void cityForecast(JSONObject o) throws Exception {
+        String body = fetch("https://api.open-meteo.com/v1/forecast?latitude=" + o.getDouble("lat") + "&longitude=" + o.getDouble("lon")
+                + "&timezone=auto&wind_speed_unit=kmh"
+                + "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m"
+                + "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code,sunrise,sunset&forecast_days=5"
+                + "&hourly=temperature_2m,weather_code,precipitation_probability,wind_speed_10m&forecast_hours=30");
+        if (body == null) throw new java.io.IOException("offline");
+        JSONObject root = new JSONObject(body);
+        JSONObject cur = root.getJSONObject("current"), day = root.getJSONObject("daily");
+        o.put("at", System.currentTimeMillis());
+        o.put("tz", root.optString("timezone", ""));
+        o.put("abbr", root.optString("timezone_abbreviation", ""));
+        o.put("offset", root.optInt("utc_offset_seconds", 0));
+        o.put("temp", (int) Math.round(cur.getDouble("temperature_2m")));
+        o.put("feels", (int) Math.round(cur.getDouble("apparent_temperature")));
+        o.put("code", cur.optInt("weather_code", -1));
+        o.put("wind", (int) Math.round(cur.getDouble("wind_speed_10m")));
+        o.put("from", compass(cur.optDouble("wind_direction_10m", 0)));
+        o.put("sunrise", tail5(day.getJSONArray("sunrise").getString(0)));
+        o.put("sunset", tail5(day.getJSONArray("sunset").getString(0)));
+        // days: date|code|hi|lo|pop ; ...   (the same packing as home's 7 DAYS)
+        StringBuilder days = new StringBuilder();
+        JSONArray dt = day.getJSONArray("time");
+        for (int i = 0; i < dt.length(); i++) {
+            if (i > 0) days.append(';');
+            days.append(dt.getString(i)).append('|').append(day.getJSONArray("weather_code").optInt(i, -1)).append('|')
+                .append((int) Math.round(day.getJSONArray("temperature_2m_max").getDouble(i))).append('|')
+                .append((int) Math.round(day.getJSONArray("temperature_2m_min").getDouble(i))).append('|')
+                .append(day.getJSONArray("precipitation_probability_max").optInt(i, 0));
+        }
+        o.put("days", days.toString());
+        // the next 6 hours from now, in the city's own time: HH|code|temp|pop|wind ; ...
+        StringBuilder hours = new StringBuilder();
+        JSONObject hr = root.optJSONObject("hourly");
+        String now = cur.optString("time", "");
+        String nowHour = now.length() >= 13 ? now.substring(0, 13) : "";
+        if (hr != null) {
+            JSONArray ht = hr.getJSONArray("time");
+            int picked = 0;
+            for (int i = 0; i < ht.length() && picked < 6; i++) {
+                String t = ht.getString(i);
+                if (t.substring(0, 13).compareTo(nowHour) < 0) continue;
+                if (hours.length() > 0) hours.append(';');
+                hours.append(t.substring(11, 13)).append('|').append(hr.getJSONArray("weather_code").optInt(i, -1)).append('|')
+                     .append((int) Math.round(hr.getJSONArray("temperature_2m").getDouble(i))).append('|')
+                     .append(hr.getJSONArray("precipitation_probability").optInt(i, 0)).append('|')
+                     .append((int) Math.round(hr.getJSONArray("wind_speed_10m").getDouble(i)));
+                picked++;
+            }
+        }
+        o.put("hours", hours.toString());
+    }
+
+    private static String fetch(String url) throws Exception {
+        HttpURLConnection con = (HttpURLConnection) new URL(url).openConnection();
+        con.setConnectTimeout(12000);
+        con.setReadTimeout(12000);
+        con.setRequestProperty("User-Agent", "GrowUpLauncher/1.0");
+        if (con.getResponseCode() != 200) return null;
+        InputStream in = con.getInputStream();
+        java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+        byte[] buf = new byte[4096];
+        int n;
+        while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
+        in.close();
+        return bos.toString("UTF-8");
+    }
 }
