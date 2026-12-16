@@ -939,6 +939,7 @@ public class LauncherActivity extends Activity {
             head.addView(sub);
         }
         int beside = 0;
+        TextView lastProse = null;
         for (; i < a.lines.size(); i++) {
             String line = a.lines.get(i);
             int bar0 = line.indexOf('|');
@@ -993,12 +994,39 @@ public class LauncherActivity extends Activity {
                 rp.leftMargin = (int) (10 * d);
                 h.addView(rule, rp);
                 into.addView(h);
+            } else if (line.startsWith("~")) {                           // a small grey note
+                TextView t = make(10.5f, FADE);
+                t.setText(line.substring(1));
+                t.setPadding(0, (int) (1 * d), 0, (int) (2 * d));
+                into.addView(t);
+            } else if (line.startsWith("+") && lastProse != null) {     // "more": the rest of the article's opening
+                final TextView prose = lastProse;
+                final String full = line.substring(1);
+                final TextView more = make(10.5f, INK);
+                SpannableStringBuilder sb = new SpannableStringBuilder("▸ more");
+                sb.setSpan(new android.text.style.UnderlineSpan(), 2, 6, 0);
+                more.setText(sb);
+                more.setPadding(0, (int) (4 * d), 0, (int) (4 * d));
+                more.setOnClickListener(new View.OnClickListener() {
+                    public void onClick(View x) {
+                        prose.setText(full);
+                        ViewGroup parent = (ViewGroup) more.getParent();
+                        int at = parent.indexOfChild(more);
+                        more.setVisibility(View.GONE);
+                        // keep the d-pad somewhere sensible: the next link, else the card
+                        View next = at + 1 < parent.getChildCount() ? parent.getChildAt(at + 1) : null;
+                        if (next != null && next.isFocusable()) next.requestFocus(); else card.requestFocus();
+                    }
+                });
+                dpad(more, INK, "ask:more");
+                into.addView(more);
             } else {
                 TextView l = make(11.5f, INK);
                 l.setText(line.isEmpty() ? " " : linkText(line));
                 l.setLineSpacing(0, 1.15f);
                 l.setPadding(0, (int) (2 * d), 0, (int) (2 * d));
                 into.addView(l);
+                if (!line.isEmpty()) lastProse = l;
             }
         }
         TextView hint = make(9, FADE);

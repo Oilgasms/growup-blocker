@@ -126,17 +126,23 @@ final class Ask {
             Answer w = null;
             if (hit != null && !hit.extract.isEmpty()) {
                 w = new Answer("WIKIPEDIA", hit.title);
-                w.lines.add(hit.extract.endsWith("may refer to:") ? "several meanings — add a word or two" : hit.extract);
+                if (hit.extract.endsWith("may refer to:")) w.lines.add("several meanings — add a word or two");
+                else Lookup.prose(w.lines, hit.extract, 3, 420);
             }
-            Answer d = !wikiOnly && !q.contains(" ") ? define(q) : null;
+            Answer d = null;
+            if (!wikiOnly && !q.contains(" ")) try { d = define(q); } catch (Exception ignored) {}
             if (d != null && w != null) {                     // a word: definition, then the article's opening
                 d.lines.add("");
                 d.lines.add("#WIKIPEDIA · " + w.title.toUpperCase(Locale.US));
-                d.lines.add(Lookup.sentences(w.lines.get(0), 2, 300));
+                Lookup.prose(d.lines, hit.extract, 2, 300);
+                if (hit.thumb != null && Lookup.picture(c, hit.thumb)) d.lines.add(0, "@");
                 return d;
             }
             if (d != null) return d;
-            if (w != null) return w;
+            if (w != null) {                                  // anything else: the article's top picture too
+                if (hit.thumb != null && Lookup.picture(c, hit.thumb)) w.lines.add(0, "@");
+                return w;
+            }
             return none(q, "nothing found");
         } catch (Exception e) {
             return none(q, "offline? couldn't look that up");

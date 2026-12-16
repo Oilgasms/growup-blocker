@@ -46,26 +46,148 @@ final class Lookup {
     }
 
     // ------------------------------------------------------------------ finding the thing
-    /** Wikipedia's best match: title, opening text, Wikidata id and picture, in one request. */
+    /**
+     * Wikipedia's best match: title, opening text, Wikidata id and picture. The search is full-text, so a typo
+     * ("tokyo grandfathers") can land on some popular page that happens to contain the words. So: prefer a
+     * result whose title looks like what was typed, else Wikipedia's "did you mean", else its first result.
+     */
     static Hit wikipedia(String q) throws Exception {
+        List<String> titles = new ArrayList<String>();
+        bestTitles(q, true, titles);
+        for (int i = 0; i < titles.size() && i < 3; i++) {
+            Hit h = page(titles.get(i));
+            if (h != null) return h;                              // null: a "may refer to" page, try the next
+        }
+        return null;
+    }
+
+    private static Hit page(String title) throws Exception {
         String url = "https://en.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&redirects=1"
-                + "&generator=search&gsrlimit=1&gsrsearch=" + URLEncoder.encode(q, "UTF-8")
-                + "&prop=extracts|pageprops|pageimages&ppprop=wikibase_item&piprop=thumbnail&pithumbsize=330&pilicense=any"
-                + "&exintro=1&explaintext=1&exchars=700";
+                + "&titles=" + URLEncoder.encode(title, "UTF-8")
+                + "&prop=extracts|pageprops|pageimages&ppprop=wikibase_item|disambiguation&piprop=thumbnail&pithumbsize=330&pilicense=any"
+                + "&exintro=1&explaintext=1";
         String body = get(url);
         if (body == null) return null;
         JSONObject query = new JSONObject(body).optJSONObject("query");
         JSONArray pages = query == null ? null : query.optJSONArray("pages");
         if (pages == null || pages.length() == 0) return null;
         JSONObject pg = pages.getJSONObject(0);
+        if (pg.optBoolean("missing", false)) return null;
         Hit h = new Hit();
-        h.title = pg.optString("title", q);
+        h.title = pg.optString("title", title);
         h.extract = pg.optString("extract", "").replaceAll("\\s*\\([^()]*\\)", "").replaceAll("\\s+", " ").trim();
+        if (h.extract.length() > 2000) h.extract = sentences(h.extract, 99, 2000);
         JSONObject pp = pg.optJSONObject("pageprops");
+        if (pp != null && pp.has("disambiguation")) return null;
         if (pp != null) h.qid = pp.optString("wikibase_item", null);
         JSONObject th = pg.optJSONObject("thumbnail");
         if (th != null) h.thumb = th.optString("source", null);
         return h;
+    }
+
+    /** Search results, the ones whose title looks like what was typed first; else "did you mean"'s; else as given. */
+    private static void bestTitles(final String q, boolean retry, List<String> out) throws Exception {
+        String body = get("https://en.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&list=search"
+                + "&srlimit=6&srprop=&srinfo=suggestion&srsearch=" + URLEncoder.encode(q, "UTF-8"));
+        if (body == null) return;
+        JSONObject query = new JSONObject(body).optJSONObject("query");
+        if (query == null) return;
+        JSONArray res = query.optJSONArray("search");
+        String suggestion = query.optJSONObject("searchinfo") == null ? "" : query.optJSONObject("searchinfo").optString("suggestion", "");
+        // good: every word typed is (nearly) in the title; partial: at least half are
+        List<String> good = new ArrayList<String>(), partial = new ArrayList<String>(), rest = new ArrayList<String>();
+        for (int i = 0; res != null && i < res.length(); i++) {
+            String t = res.getJSONObject(i).optString("title");
+            (matches(q, t) == 1 ? good : looksLike(q, t) ? partial : rest).add(t);
+        }
+        if (good.isEmpty() && retry) {
+            // a typo: Wikipedia's "did you mean", else titles that start the same way ("tokyo g…" → Tokyo Godfathers)
+            if (!suggestion.isEmpty() && !suggestion.equalsIgnoreCase(q)) {
+                List<String> again = new ArrayList<String>();
+                bestTitles(suggestion, false, again);
+                if (!again.isEmpty() && matches(q, again.get(0)) == 1) { out.addAll(again); return; }
+            }
+            String[] w = q.trim().split("\\s+");
+            String last = w[w.length - 1];
+            String stem = w.length > 1 ? q.trim().substring(0, q.trim().length() - last.length()) + last.charAt(0)
+                    : last.substring(0, Math.max(3, (last.length() + 1) / 2));
+            for (String prefix : new String[]{q, stem}) {
+                for (String t : opensearch(prefix)) if (matches(q, t) == 1 && !good.contains(t)) good.add(t);
+                if (!good.isEmpty()) break;
+            }
+        }
+        Collections.sort(good, new Comparator<String>() {          // "The Bear (TV series)" over "Bear"
+            public int compare(String x, String y) { return Double.compare(fit(q, y), fit(q, x)); }
+        });
+        Collections.sort(partial, new Comparator<String>() {
+            public int compare(String x, String y) { return Double.compare(fit(q, y), fit(q, x)); }
+        });
+        out.addAll(good);
+        out.addAll(partial);
+        out.addAll(rest);
+    }
+
+    /** Titles starting with what's typed, most-read first (Wikipedia's own search-box suggestions). */
+    private static List<String> opensearch(String prefix) throws Exception {
+        List<String> out = new ArrayList<String>();
+        String body = get("https://en.wikipedia.org/w/api.php?action=opensearch&format=json&namespace=0&limit=40&search="
+                + URLEncoder.encode(prefix, "UTF-8"));
+        if (body == null) return out;
+        JSONArray t = new JSONArray(body).optJSONArray(1);
+        for (int i = 0; t != null && i < t.length(); i++) out.add(t.optString(i));
+        return out;
+    }
+
+    /** How well a title fits: words typed that are in it, less a little for each extra word; episodes and lists last. */
+    private static double fit(String q, String title) {
+        String base = title.replaceAll("\\s*\\(.*\\)$", "");
+        String[] tw = words(base), qw = words(q);
+        int hit = 0;
+        for (String w : qw) for (String t : tw) if (t.equals(w) || close(w, t)) { hit++; break; }
+        double score = hit - 0.25 * Math.max(0, tw.length - hit);
+        String tl = title.toLowerCase(Locale.US);
+        if (tl.contains("episode)") || tl.contains("song)") || tl.startsWith("list of") || tl.contains("disambiguation")) score -= 1;
+        return score;
+    }
+
+    private static final java.util.Set<String> FILLER = new java.util.HashSet<String>(java.util.Arrays.asList(
+            "the", "a", "an", "of", "and", "in", "on", "movie", "film", "show", "tv", "series", "book", "novel", "album",
+            "band", "who", "what", "is", "was", "city", "town", "actor", "singer", "player"));
+
+    /** At least half the words typed are (nearly) in the title. */
+    static boolean looksLike(String q, String title) {
+        return matches(q, title) >= 0.5;
+    }
+
+    /** The share of the words typed (leaving out filler like "the", "movie") that are (nearly) in the title. */
+    static double matches(String q, String title) {
+        String[] tw = words(title);
+        int want = 0, got = 0;
+        for (String w : words(q)) {
+            if (FILLER.contains(w) || w.matches("\\d{4}")) continue;
+            want++;
+            for (String t : tw) if (t.equals(w) || close(w, t)) { got++; break; }
+        }
+        return want == 0 ? 0 : got / (double) want;
+    }
+
+    private static String[] words(String s) {
+        return java.text.Normalizer.normalize(s.toLowerCase(Locale.US), java.text.Normalizer.Form.NFD)
+                .replaceAll("[^a-z0-9 ]", " ").trim().split("\\s+");
+    }
+
+    /** "grandfathers" ~ "godfathers", "mcdavd" ~ "mcdavid": an edit distance of up to a third of the word. */
+    private static boolean close(String a, String b) {
+        if (a.length() < 4 || Math.abs(a.length() - b.length()) > a.length() / 3) return false;
+        int[] prev = new int[b.length() + 1], cur = new int[b.length() + 1];
+        for (int j = 0; j <= b.length(); j++) prev[j] = j;
+        for (int i = 1; i <= a.length(); i++) {
+            cur[0] = i;
+            for (int j = 1; j <= b.length(); j++)
+                cur[j] = Math.min(Math.min(cur[j - 1], prev[j]) + 1, prev[j - 1] + (a.charAt(i - 1) == b.charAt(j - 1) ? 0 : 1));
+            int[] t = prev; prev = cur; cur = t;
+        }
+        return prev[b.length()] * 3 <= Math.max(a.length(), b.length());
     }
 
     /** Backup when Wikipedia is unreachable: Wikidata's own search. */
@@ -84,7 +206,8 @@ final class Lookup {
         JSONArray b = sparql("SELECT ?x WHERE { VALUES ?l { \"" + t + "\"@en \"" + t + "\"@mul }"
                 + (kind.equals("book") ? " ?x rdfs:label ?l ; wdt:P31 ?t . VALUES ?t { " + BOOKS + " }"
                    : kind.equals("album") ? " ?x rdfs:label ?l ; wdt:P31 ?t . VALUES ?t { " + ALBUMS + " }"
-                   : " ?x rdfs:label ?l ; wdt:P31/wdt:P279* wd:" + (kind.startsWith("tv") ? "Q5398426" : "Q11424") + " .")
+                   : kind.startsWith("tv") ? " ?x rdfs:label ?l ; wdt:P31/wdt:P279* ?t . VALUES ?t { wd:Q5398426 wd:Q526877 }"
+                   : " ?x rdfs:label ?l ; wdt:P31/wdt:P279* wd:Q11424 .")
                 + " OPTIONAL { ?x wdt:P577 ?d } OPTIONAL { ?x wdt:P580 ?s }"
                 + " FILTER(YEAR(COALESCE(?d, ?s)) = " + year + ") } LIMIT 1");
         if (b == null || b.length() == 0) return null;
@@ -101,7 +224,9 @@ final class Lookup {
             + " (GROUP_CONCAT(DISTINCT ?dirl; separator=\"|\") AS ?directors) (MAX(?box) AS ?boxoffice)"
             + " (GROUP_CONCAT(DISTINCT ?gl; separator=\"|\") AS ?genres) (SAMPLE(?ns) AS ?seasons)"
             + " (GROUP_CONCAT(DISTINCT ?aul; separator=\"|\") AS ?authors) (GROUP_CONCAT(DISTINCT ?pfl; separator=\"|\") AS ?artists)"
-            + " (SAMPLE(?pg) AS ?pages) (SAMPLE(?sel) AS ?series) (SAMPLE(?rll) AS ?label) (MIN(?inc) AS ?formed) WHERE {"
+            + " (SAMPLE(?pg) AS ?pages) (SAMPLE(?sel) AS ?series) (SAMPLE(?rll) AS ?label) (MIN(?inc) AS ?formed)"
+            + " (SAMPLE(?ep) AS ?episodes) (MAX(?en) AS ?ended) (GROUP_CONCAT(DISTINCT ?nwl; separator=\"|\") AS ?network)"
+            + " (GROUP_CONCAT(DISTINCT ?crl; separator=\"|\") AS ?creators) (SAMPLE(?im) AS ?imdb) (SAMPLE(?co) AS ?coord) WHERE {"
             + " OPTIONAL { wd:QID schema:description ?d FILTER(lang(?d)=\"en\") }"
             + " OPTIONAL { wd:QID wdt:P31 ?t } OPTIONAL { wd:QID wdt:P569 ?b } OPTIONAL { wd:QID wdt:P570 ?dd }"
             + " OPTIONAL { wd:QID p:P2048/psv:P2048 [wikibase:quantityAmount ?hv; wikibase:quantityUnit ?hu] }"
@@ -112,9 +237,11 @@ final class Lookup {
             + " OPTIONAL { wd:QID wdt:P2142 ?box } OPTIONAL { wd:QID wdt:P136 ?g } OPTIONAL { wd:QID wdt:P2437 ?ns }"
             + " OPTIONAL { wd:QID wdt:P50 ?au } OPTIONAL { wd:QID wdt:P175 ?pf } OPTIONAL { wd:QID wdt:P1104 ?pg }"
             + " OPTIONAL { wd:QID wdt:P179 ?se } OPTIONAL { wd:QID wdt:P264 ?rl } OPTIONAL { wd:QID wdt:P571 ?inc }"
+            + " OPTIONAL { wd:QID wdt:P1113 ?ep } OPTIONAL { wd:QID wdt:P582 ?en } OPTIONAL { wd:QID wdt:P449 ?nw }"
+            + " OPTIONAL { wd:QID wdt:P170 ?cr } OPTIONAL { wd:QID wdt:P345 ?im } OPTIONAL { wd:QID wdt:P625 ?co }"
             + " SERVICE wikibase:label { bd:serviceParam wikibase:language \"en,mul\". wd:QID rdfs:label ?lab . ?t rdfs:label ?tl ."
             + " ?p rdfs:label ?pl . ?o rdfs:label ?ol . ?po rdfs:label ?posl . ?di rdfs:label ?dirl . ?g rdfs:label ?gl ."
-            + " ?au rdfs:label ?aul . ?pf rdfs:label ?pfl . ?se rdfs:label ?sel . ?rl rdfs:label ?rll . } }";
+            + " ?au rdfs:label ?aul . ?pf rdfs:label ?pfl . ?se rdfs:label ?sel . ?rl rdfs:label ?rll . ?nw rdfs:label ?nwl . ?cr rdfs:label ?crl . } }";
 
     /** novel, literary work, book, written work, novel series, novella */
     private static final String BOOKS = "wd:Q7725634 wd:Q8261 wd:Q571 wd:Q47461344 wd:Q1667921 wd:Q149537";
@@ -124,8 +251,8 @@ final class Lookup {
             + " (MAX(?ln) AS ?links) (SAMPLE(?nm) AS ?num) (MAX(?tv) AS ?series) WHERE {"
             + " { BIND(\"team\" AS ?k) wd:QID p:P54 ?st . ?st ps:P54 ?x . OPTIONAL{?st pq:P580 ?s} OPTIONAL{?st pq:P582 ?e} OPTIONAL{?st pq:P1618 ?nm} }"
             + " UNION { ?x ?role wd:QID . VALUES (?role ?k) { (wdt:P161 \"cast\") (wdt:P57 \"dir\") }"
-            + "   ?x wdt:P31/wdt:P279* ?root . VALUES ?root { wd:Q11424 wd:Q5398426 wd:Q18011172 }"
-            + "   BIND(IF(?root = wd:Q5398426, 1, 0) AS ?tv)"
+            + "   ?x wdt:P31/wdt:P279* ?root . VALUES ?root { wd:Q11424 wd:Q5398426 wd:Q18011172 wd:Q526877 }"
+            + "   BIND(IF(?root IN (wd:Q5398426, wd:Q526877), 1, 0) AS ?tv)"
             + "   OPTIONAL{?x wdt:P577 ?s} OPTIONAL{?x wdt:P580 ?s} OPTIONAL{?x wdt:P2142 ?bo} ?x wikibase:sitelinks ?ln }"
             + " UNION { BIND(\"album\" AS ?k) ?x wdt:P175 wd:QID ; wdt:P31 ?at . VALUES ?at { wd:Q482994 wd:Q208569 }"
             + "   BIND(IF(EXISTS{ ?x wdt:P7937|wdt:P31 wd:Q208569 }, 1, 0) AS ?tv) OPTIONAL{?x wdt:P577 ?s} ?x wikibase:sitelinks ?ln }"
@@ -155,9 +282,10 @@ final class Lookup {
         boolean group = types.matches(".*\\|[^|]*(musical group|band|musical duo|girl group|boy band)\\|.*");
         boolean album = !person && types.matches(".*\\|[^|]*album\\|.*");
         boolean book = !person && !album && types.matches(".*\\|(novel|literary work|book|written work|novel series|novella|short story collection)\\|.*");
-        boolean show = types.contains("television series") || types.contains("miniseries");
+        boolean show = types.matches(".*\\|[^|]*(television series|miniseries|web series|television program|sitcom|anime|animated series|soap opera|docuseries|reality television)[^|]*\\|.*");
         boolean film = !person && (types.contains("film") || show || desc.toLowerCase(Locale.US).matches(".*\\bfilm\\b.*"));
-        if (!person && !group && !album && !book && !film) return null;
+        boolean place = !person && !group && !album && !book && !film && !val(f, "coord").isEmpty();
+        if (!person && !group && !album && !book && !film && !place) return null;
 
         List<Work> works = new ArrayList<Work>();
         JSONArray wb = sparql(WORKS.replace("QID", hit.qid));
@@ -178,10 +306,10 @@ final class Lookup {
         }
         String name = val(f, "name").isEmpty() ? hit.title : val(f, "name");
         Ask.Answer a = person || group ? person(c, hit, f, name, works, group) : album ? album(f, name)
-                : book ? book(f, name) : film(hit, f, name, works, show);
+                : book ? book(f, name) : place ? place(hit.qid, f, name) : film(hit, f, name, works, show);
         if (!hit.extract.isEmpty() && !hit.extract.endsWith("may refer to:")) {
             a.lines.add("");
-            a.lines.add(sentences(hit.extract, 2, 320));
+            prose(a.lines, hit.extract, 2, 320);
         }
         // the picture: NHL headshot (set by person()), else Wikipedia's, else Wikidata's
         String img = a.lines.contains("@nhl") ? null : hit.thumb;
@@ -391,16 +519,20 @@ final class Lookup {
         Ask.Answer a = new Ask.Answer(show ? "TV" : "FILM", name);
         if (!val(f, "desc").isEmpty()) a.lines.add("~" + val(f, "desc"));
         String rel = !val(f, "released").isEmpty() ? val(f, "released") : val(f, "started");
-        if (!rel.isEmpty()) a.lines.add("=" + (show ? "STARTED" : "RELEASED") + "|" + day(rel));
-        if (!val(f, "directors").isEmpty()) {
+        if (show) tvRows(a, f);                                  // status, seasons, episodes, creators
+        if (!rel.isEmpty()) a.lines.add(show ? 1 + (a.lines.get(0).startsWith("~") ? 1 : 0) : a.lines.size(),
+                "=" + (show ? "STARTED" : "RELEASED") + "|" + day(rel));
+        if (!show && !val(f, "directors").isEmpty()) {
             StringBuilder dl = new StringBuilder();
             for (String dn : val(f, "directors").split("\\|")) dl.append(dl.length() > 0 ? " · " : "").append(link(dn, dn));
             a.lines.add("=" + (val(f, "directors").contains("|") ? "DIRECTORS" : "DIRECTOR") + "|" + dl);
         }
         double rt = num(val(f, "runtime"));
         if (rt > 600) rt = Math.round(rt / 60);                  // some films store seconds, not minutes
+        if (show && tvRuntime > 0) rt = tvRuntime;
+        if (show && tvRating != null) a.lines.add(tvRating);
         if (rt > 0) a.lines.add("=RUNTIME|" + ((int) rt >= 60 ? (int) rt / 60 + "h " : "") + (int) rt % 60 + "m");
-        if (!val(f, "seasons").isEmpty()) a.lines.add("=SEASONS|" + (int) num(val(f, "seasons")));
+
         if (!val(f, "genres").isEmpty()) {
             StringBuilder g = new StringBuilder();
             String[] gs = val(f, "genres").split("\\|");
@@ -410,7 +542,7 @@ final class Lookup {
         }
         double box = num(val(f, "boxoffice"));
         if (box > 0) a.lines.add("=BOX OFFICE|" + money(box));
-        String lb = letterboxd(val(f, "letterboxd"));
+        String lb = show ? null : letterboxd(val(f, "letterboxd"));
         if (lb != null) a.lines.add("=LETTERBOXD|★ " + lb + " / 5");
         List<Work> stars = filter(works, "star");
         Collections.sort(stars, new Comparator<Work>() { public int compare(Work x, Work y) { return y.links - x.links; } });
@@ -419,6 +551,164 @@ final class Lookup {
             for (int i = 0; i < stars.size() && i < 6; i++) a.lines.add(">" + link(stars.get(i).name, stars.get(i).name));
         }
         return a;
+    }
+
+    // ------------------------------------------------------------------ tv
+    private static int tvRuntime;
+    private static String tvRating;
+
+    /** Network, seasons · episodes, creators, and from TVmaze: running or ended, the next / last episode, rating. */
+    private static void tvRows(Ask.Answer a, JSONObject f) {
+        tvRuntime = 0;
+        tvRating = null;
+        JSONObject tv = null;
+        try {
+            String id = val(f, "imdb");
+            String body = id.startsWith("tt") ? get("https://api.tvmaze.com/lookup/shows?imdb=" + id) : null;
+            if (body == null) body = get("https://api.tvmaze.com/singlesearch/shows?q=" + URLEncoder.encode(val(f, "name"), "UTF-8"));
+            if (body != null) {
+                int sid = new JSONObject(body).optInt("id", 0);
+                if (sid > 0) {
+                    String full = get("https://api.tvmaze.com/shows/" + sid + "?embed[]=nextepisode&embed[]=previousepisode&embed[]=seasons");
+                    if (full != null) tv = new JSONObject(full);
+                }
+            }
+        } catch (Exception ignored) {}
+
+        String net = "";
+        if (tv != null) {
+            JSONObject n = tv.optJSONObject("network");
+            if (n == null) n = tv.optJSONObject("webChannel");
+            if (n != null) net = n.optString("name", "");
+        }
+        if (net.isEmpty() && !val(f, "network").isEmpty()) net = val(f, "network").split("\\|")[0];
+        String status = tv != null ? tv.optString("status", "") : "";
+        String ended = !val(f, "ended").isEmpty() ? val(f, "ended").substring(0, 4)
+                : tv != null && !tv.optString("ended", "").isEmpty() && !"null".equals(tv.optString("ended")) ? tv.optString("ended").substring(0, 4) : "";
+        String state = status.equalsIgnoreCase("Running") ? "running" : status.equalsIgnoreCase("To Be Determined") ? "between seasons"
+                : status.equalsIgnoreCase("In Development") ? "in development" : !ended.isEmpty() ? "ended " + ended : status.toLowerCase(Locale.US);
+        if (!state.isEmpty() || !net.isEmpty())
+            a.lines.add("=STATUS|" + state + (!state.isEmpty() && !net.isEmpty() ? " · " : "") + net.toLowerCase(Locale.US));
+
+        int seasons = (int) num(val(f, "seasons")), eps = (int) num(val(f, "episodes"));
+        JSONObject emb = tv == null ? null : tv.optJSONObject("_embedded");
+        if (emb != null && emb.optJSONArray("seasons") != null) {
+            JSONArray ss = emb.optJSONArray("seasons");
+            int aired = 0, count = 0;
+            String today = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
+            for (int i = 0; i < ss.length(); i++) {
+                JSONObject se = ss.optJSONObject(i);
+                String pd = se.optString("premiereDate", "");
+                if (!pd.isEmpty() && !"null".equals(pd) && pd.compareTo(today) <= 0) { aired++; count += se.optInt("episodeOrder", 0); }
+            }
+            if (aired > 0) { seasons = aired; if (count > 0) eps = count; }
+        }
+        if (seasons > 0) a.lines.add("=SEASONS|" + seasons + (eps > 0 ? " · " + eps + " eps" : ""));
+        if (!val(f, "creators").isEmpty()) {
+            StringBuilder cl = new StringBuilder();
+            String[] cs = val(f, "creators").split("\\|");
+            for (int i = 0; i < cs.length && i < 3; i++) cl.append(i > 0 ? " · " : "").append(link(cs[i], cs[i]));
+            a.lines.add("=" + (cs.length > 1 ? "CREATORS" : "CREATOR") + "|" + cl);
+        }
+        if (emb != null) {
+            JSONObject nx = emb.optJSONObject("nextepisode"), pv = emb.optJSONObject("previousepisode");
+            if (nx != null) a.lines.add("=NEXT EP|" + episode(nx) + " · " + airDay(nx));
+            if (pv != null) a.lines.add("=LAST EP|" + episode(pv) + " · " + airDay(pv));
+        }
+        if (tv != null) {
+            JSONObject r = tv.optJSONObject("rating");
+            if (r != null && r.optDouble("average", 0) > 0) tvRating = "=RATING|★ " + r.optDouble("average") + " / 10";
+            tvRuntime = tv.optInt("averageRuntime", 0);
+        }
+    }
+
+    private static String episode(JSONObject e) {
+        return "s" + e.optInt("season") + "e" + e.optInt("number");
+    }
+
+    /** "fri 9 jan" (this year or next), else "21 mar 2025". */
+    private static String airDay(JSONObject e) {
+        String stamp = e.optString("airstamp", ""), d = e.optString("airdate", "");
+        try {
+            Date when = stamp.length() >= 19
+                    ? new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.US).parse(stamp)
+                    : new SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(d);
+            long days = (when.getTime() - System.currentTimeMillis()) / 86400000L;
+            if (days >= -1 && days < 300)
+                return new SimpleDateFormat("EEE d MMM", Locale.US).format(when).toLowerCase(Locale.US);
+            return new SimpleDateFormat("d MMM yyyy", Locale.US).format(when).toLowerCase(Locale.US);
+        } catch (Exception x) {
+            return d;
+        }
+    }
+
+    // ------------------------------------------------------------------ places
+    private static final String PLACE = "SELECT (SAMPLE(?cl) AS ?country) (SAMPLE(?inl) AS ?in) (SAMPLE(?capl) AS ?capital)"
+            + " (SAMPLE(?ar) AS ?area) (SAMPLE(?el) AS ?elev) (SAMPLE(?cul) AS ?currency) (SAMPLE(?c) AS ?cq) WHERE {"
+            + " OPTIONAL { wd:QID wdt:P17 ?c } OPTIONAL { wd:QID wdt:P131 ?inn } OPTIONAL { wd:QID wdt:P36 ?cap }"
+            + " OPTIONAL { wd:QID p:P2046/psv:P2046 [wikibase:quantityAmount ?ar; wikibase:quantityUnit wd:Q712226] }"
+            + " OPTIONAL { wd:QID wdt:P2044 ?el } OPTIONAL { wd:QID wdt:P38 ?cu }"
+            + " SERVICE wikibase:label { bd:serviceParam wikibase:language \"en,mul\". ?c rdfs:label ?cl . ?inn rdfs:label ?inl ."
+            + " ?cap rdfs:label ?capl . ?cu rdfs:label ?cul . } }";
+    private static final String POP = "SELECT ?pop ?pt WHERE { wd:QID p:P1082 ?s . ?s ps:P1082 ?pop ; wikibase:rank ?r ."
+            + " FILTER(?r != wikibase:DeprecatedRank) OPTIONAL { ?s pq:P585 ?pt } } ORDER BY DESC(?pt) LIMIT 1";
+
+    private static Ask.Answer place(String qid, JSONObject f, String name) throws Exception {
+        Ask.Answer a = new Ask.Answer("PLACE", name);
+        if (!val(f, "desc").isEmpty()) a.lines.add("~" + val(f, "desc"));
+        JSONArray pb = sparql(POP.replace("QID", qid));
+        if (pb != null && pb.length() > 0) {
+            double pop = num(val(pb.getJSONObject(0), "pop"));
+            String pt = val(pb.getJSONObject(0), "pt");
+            if (pop > 0) a.lines.add("=POPULATION|" + people(pop) + (pt.length() >= 4 ? " · " + pt.substring(0, 4) : ""));
+        }
+        JSONArray ib = sparql(PLACE.replace("QID", qid));
+        JSONObject p = ib != null && ib.length() > 0 ? ib.getJSONObject(0) : new JSONObject();
+        String country = val(p, "country"), in = val(p, "in");
+        boolean isCountry = val(p, "cq").endsWith("/" + qid);
+        if (!in.isEmpty() && !in.equals(country) && !isCountry) a.lines.add("=IN|" + link(in, in));
+        if (!country.isEmpty() && !isCountry) a.lines.add("=COUNTRY|" + link(country, country));
+        if (!val(p, "capital").isEmpty()) a.lines.add("=CAPITAL|" + link(val(p, "capital"), val(p, "capital")));
+        double area = num(val(p, "area"));
+        if (area > 0) a.lines.add("=AREA|" + (area >= 100 ? String.format(Locale.US, "%,.0f", area) : String.format(Locale.US, "%.1f", area)) + " km²");
+        double el = num(val(p, "elev"));
+        if (el != 0 && !isCountry) a.lines.add("=ELEVATION|" + String.format(Locale.US, "%,.0f m · %,.0f ft", el, el * 3.28084));
+        if (!val(p, "currency").isEmpty() && isCountry) a.lines.add("=CURRENCY|" + val(p, "currency"));
+        // right now there: the time and the weather
+        Matcher m = Pattern.compile("Point\\(([-0-9.]+) ([-0-9.]+)\\)").matcher(val(f, "coord"));
+        if (m.find()) {
+            try {
+                String body = get("https://api.open-meteo.com/v1/forecast?latitude=" + m.group(2) + "&longitude=" + m.group(1)
+                        + "&current=temperature_2m,weather_code&timezone=auto");
+                JSONObject cur = body == null ? null : new JSONObject(body).optJSONObject("current");
+                if (cur != null) {
+                    String t = cur.optString("time", "");
+                    String clock = "";
+                    if (t.length() >= 16) {
+                        int h = Integer.parseInt(t.substring(11, 13));
+                        clock = (h % 12 == 0 ? 12 : h % 12) + ":" + t.substring(14, 16) + (h < 12 ? " am" : " pm");
+                    }
+                    a.lines.add("=RIGHT NOW|" + clock + " · " + Math.round(cur.optDouble("temperature_2m")) + "° "
+                            + Weather.condition(cur.optInt("weather_code")));
+                }
+            } catch (Exception ignored) {}
+        }
+        return a;
+    }
+
+    /** exact under ten million, else "41.8M" */
+    private static String people(double n) {
+        if (n >= 1e9) return String.format(Locale.US, "%.2fB", n / 1e9);
+        if (n >= 1e7) return String.format(Locale.US, "%.1fM", n / 1e6);
+        return String.format(Locale.US, "%,.0f", n);
+    }
+
+    /** The first few sentences, and the rest behind "more". */
+    static void prose(List<String> lines, String text, int n, int max) {
+        String shown = sentences(text, n, max);
+        lines.add(shown);
+        String bare = shown.endsWith("…") ? shown.substring(0, shown.length() - 1) : shown;
+        if (text.length() > bare.length() + 20) lines.add("+" + text);
     }
 
     // ------------------------------------------------------------------ albums + books
@@ -539,7 +829,7 @@ final class Lookup {
 
     // ------------------------------------------------------------------ the picture
     /** Download, then print it like a receipt: grey, contrast-stretched, Floyd-Steinberg dithered to ink + paper. */
-    private static boolean picture(Context c, String url) {
+    static boolean picture(Context c, String url) {
         try {
             HttpURLConnection con = (HttpURLConnection) new URL(url).openConnection();
             con.setConnectTimeout(10000);
