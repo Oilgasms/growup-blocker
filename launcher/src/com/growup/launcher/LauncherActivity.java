@@ -108,6 +108,10 @@ public class LauncherActivity extends Activity {
     private TextView homeHint, playTime, playLeft;
     private NowPlaying.DotBar playBar;
     private MediaController watched;
+    private Lyrics.Song playLyrics;
+    private NowPlaying.SideLyrics sideLyrics;
+    private TextView lyricLine;
+    private int playTicks;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private android.view.GestureDetector gestures;
 
@@ -699,9 +703,58 @@ public class LauncherActivity extends Activity {
         art.setOnClickListener(new View.OnClickListener() {
             public void onClick(View x) { launchPackage(pkg); }
         });
-        android.widget.FrameLayout artBox = new android.widget.FrameLayout(this);
-        artBox.addView(art, new android.widget.FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
+        final android.widget.FrameLayout artBox = new android.widget.FrameLayout(this);
+        final android.widget.FrameLayout.LayoutParams artLp = new android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER);
+        artBox.addView(art, artLp);
+
+        // lyrics (music only): sideways in the paper beside the cover; tap them for the whole song
+        final Lyrics.Song before = playLyrics;
+        playLyrics = null;
+        sideLyrics = null;
+        lyricLine = null;
+        if (!podcast && !Media.title(mc).isEmpty()) {
+            final String lk = Lyrics.key(Media.title(mc), Media.subtitle(mc));
+            Lyrics.Song song = Lyrics.cached(lk);
+            if (song == null) {                                         // look it up, then redraw the sheet
+                final String t = Media.title(mc), a = Media.subtitle(mc);
+                final long dur = NowPlaying.duration(mc);
+                new Thread(new Runnable() {
+                    public void run() {
+                        final Lyrics.Song got = Lyrics.fetch(t, a, dur);
+                        if (got == Lyrics.NONE) return;
+                        handler.post(new Runnable() {
+                            public void run() {
+                                if (watched != null && lk.equals(Lyrics.key(Media.title(watched), Media.subtitle(watched)))) refreshMedia();
+                            }
+                        });
+                    }
+                }).start();
+            } else if (song != Lyrics.NONE) {
+                playLyrics = song;
+                artLp.gravity = Gravity.START | Gravity.CENTER_VERTICAL;       // all the spare paper on one side
+                sideLyrics = new NowPlaying.SideLyrics(this, art, d);
+                sideLyrics.setTag("media:lyrics");
+                sideLyrics.setOnClickListener(new View.OnClickListener() {
+                    public void onClick(View x) { showLyrics(Media.title(mc)); }
+                });
+                artBox.addView(sideLyrics, new android.widget.FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                artBox.post(new Runnable() {                            // no room beside it: one line under the title
+                    public void run() {
+                        if (sideLyrics == null || lyricLine == null) return;
+                        float need = 11.5f * getResources().getDisplayMetrics().scaledDensity * 1.5f;
+                        if (sideLyrics.gutter() >= need) return;
+                        artLp.gravity = Gravity.CENTER;
+                        art.setLayoutParams(artLp);
+                        sideLyrics.setVisibility(View.GONE);
+                        sideLyrics = null;
+                        lyricLine.setVisibility(View.VISIBLE);
+                        updateLyrics();
+                    }
+                });
+            }
+        }
         LinearLayout.LayoutParams abp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
         abp.leftMargin = abp.rightMargin = -(int) (14 * d);              // nearly to the screen's edges
         playPage.addView(artBox, abp);
@@ -722,6 +775,23 @@ public class LauncherActivity extends Activity {
         sub.setEllipsize(TextUtils.TruncateAt.END);
         sub.setText(who + (!album.isEmpty() && !album.equals(who) && !album.equals(Media.title(mc)) ? "  ·  " + album : ""));
         playPage.addView(sub);
+        if (playLyrics != null) {                                      // the fallback: the line being sung
+            lyricLine = make(11.5f, INK);
+            lyricLine.setTypeface(Fonts.monoBold(this));
+            lyricLine.setGravity(Gravity.CENTER);
+            lyricLine.setSingleLine(true);
+            lyricLine.setEllipsize(TextUtils.TruncateAt.END);
+            lyricLine.setPadding((int) (6 * d), (int) (3 * d), (int) (6 * d), (int) (3 * d));
+            lyricLine.setVisibility(View.GONE);
+            final String tt = Media.title(mc);
+            lyricLine.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View x) { showLyrics(tt); }
+            });
+            LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            llp.gravity = Gravity.CENTER_HORIZONTAL;
+            llp.topMargin = (int) (4 * d);
+            playPage.addView(dpad(lyricLine, INK, "media:lyricline"), llp);
+        }
 
         // 1:23 ●●●●●●○○○○○○ 3:45
         LinearLayout prog = new LinearLayout(this);
@@ -755,6 +825,126 @@ public class LauncherActivity extends Activity {
         playPage.addView(ctl, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         playPage.addView(new View(this), new LinearLayout.LayoutParams(1, (int) (4 * d)));
+        if (lyricsDlg != null && playLyrics != before) lyricsDlg.dismiss();      // a new song: back to the player
+        updateLyrics();
+    }
+
+    /** Move the lyrics on to the line being sung (only redraws when the line changes: e-ink). */
+    private void updateLyrics() {
+        if (playLyrics == null || watched == null) return;
+        int i = playLyrics.index(NowPlaying.position(watched));
+        if (sideLyrics != null) sideLyrics.set(playLyrics, i);
+        if (lyricLine != null) {
+            String t = i >= 0 ? playLyrics.lines.get(i).text : playLyrics.timed ? "♪  lyrics" : "lyrics ▸";
+            if (!t.contentEquals(lyricLine.getText())) lyricLine.setText(t);
+        }
+        if (lyricsList != null) markLyric(i);
+    }
+
+    // ---- the full lyrics: a page of its own, opened from the lyrics on the sheet
+    private android.app.Dialog lyricsDlg;
+    private LinearLayout lyricsList;
+    private ScrollView lyricsScroll;
+    private int lyricsAt = -2;
+    private long lyricsTouched;
+
+    private void showLyrics(String title) {
+        if (playLyrics == null) return;
+        final Lyrics.Song song = playLyrics;
+        LinearLayout col = column();
+        TextView kick = make(9, FADE);
+        kick.setLetterSpacing(0.3f);
+        kick.setGravity(Gravity.CENTER);
+        kick.setText(("LYRICS  ·  " + title).toUpperCase(Locale.US));
+        kick.setSingleLine(true);
+        kick.setEllipsize(TextUtils.TruncateAt.END);
+        col.addView(kick);
+        col.addView(redRule());
+        lyricsScroll = new ScrollView(this);
+        lyricsScroll.setVerticalScrollBarEnabled(false);
+        lyricsScroll.setFocusable(true);
+        lyricsScroll.setOnTouchListener(new View.OnTouchListener() {
+            public boolean onTouch(View v, MotionEvent e) { lyricsTouched = android.os.SystemClock.uptimeMillis(); return false; }
+        });
+        lyricsList = new LinearLayout(this);
+        lyricsList.setOrientation(LinearLayout.VERTICAL);
+        for (Lyrics.Line l : song.lines) {
+            LinearLayout r = new LinearLayout(this);
+            r.setOrientation(LinearLayout.HORIZONTAL);
+            r.setPadding((int) (6 * d), (int) (5 * d), (int) (6 * d), (int) (5 * d));
+            if (song.timed) {
+                TextView at = make(9, FADE);
+                at.setText(NowPlaying.clock(l.at));
+                at.setPadding(0, (int) (3 * d), 0, 0);
+                r.addView(at, new LinearLayout.LayoutParams((int) (38 * d), ViewGroup.LayoutParams.WRAP_CONTENT));
+            }
+            TextView t = make(13, INK);
+            t.setText(l.text.isEmpty() ? " " : l.text);
+            r.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            lyricsList.addView(r);
+        }
+        View tail = new View(this);                                     // room to scroll the last line up
+        lyricsList.addView(tail, new LinearLayout.LayoutParams(1, getResources().getDisplayMetrics().heightPixels / 2));
+        lyricsScroll.addView(lyricsList);
+        col.addView(lyricsScroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        View cut = new DashDivider(this, d, FADE);
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (6 * d));
+        cp.setMargins(0, (int) (6 * d), 0, (int) (2 * d));
+        col.addView(cut, cp);
+        TextView back = make(9, FADE);
+        back.setLetterSpacing(0.2f);
+        back.setGravity(Gravity.CENTER);
+        back.setText(song.timed ? "FOLLOWS THE SONG  ·  BACK: PLAYER" : "BACK: PLAYER");
+        col.addView(back);
+        pad(col);
+
+        lyricsDlg = new android.app.Dialog(this, android.R.style.Theme_Light_NoTitleBar_Fullscreen);
+        lyricsDlg.setContentView(col);
+        lyricsDlg.setOnDismissListener(new android.content.DialogInterface.OnDismissListener() {
+            public void onDismiss(android.content.DialogInterface di) {
+                lyricsDlg = null;
+                lyricsList = null;
+                lyricsScroll = null;
+                lyricsAt = -2;
+            }
+        });
+        lyricsDlg.setOnKeyListener(new android.content.DialogInterface.OnKeyListener() {
+            public boolean onKey(android.content.DialogInterface di, int code, KeyEvent e) {
+                if (code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN) lyricsTouched = android.os.SystemClock.uptimeMillis();
+                if (e.getAction() == KeyEvent.ACTION_UP && (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER)) {
+                    di.dismiss();
+                    return true;
+                }
+                return false;
+            }
+        });
+        lyricsDlg.show();
+        lyricsTouched = 0;
+        lyricsScroll.requestFocus();
+        lyricsScroll.post(new Runnable() { public void run() { updateLyrics(); } });
+    }
+
+    /** Reverse-print the line being sung, grey out the ones gone by, and keep it a third of the way down. */
+    private void markLyric(int i) {
+        if (lyricsList == null || i == lyricsAt) return;
+        lyricsAt = i;
+        int n = playLyrics == null ? 0 : playLyrics.lines.size();
+        for (int k = 0; k < n && k < lyricsList.getChildCount(); k++) {
+            LinearLayout r = (LinearLayout) lyricsList.getChildAt(k);
+            boolean cur = k == i, past = playLyrics.timed && k < i;
+            r.setBackgroundColor(cur ? INK : 0x00000000);
+            for (int j = 0; j < r.getChildCount(); j++) {
+                TextView t = (TextView) r.getChildAt(j);
+                boolean stamp = playLyrics.timed && j == 0;
+                t.setTextColor(cur ? PAPER : past || stamp ? FADE : INK);
+                t.setTypeface(cur ? Fonts.monoBold(this) : Fonts.mono(this));
+            }
+        }
+        if (i >= 0 && i < lyricsList.getChildCount() && lyricsScroll != null
+                && android.os.SystemClock.uptimeMillis() - lyricsTouched > 8000) {     // you scrolled: leave it be a while
+            View r = lyricsList.getChildAt(i);
+            lyricsScroll.smoothScrollTo(0, Math.max(0, r.getTop() - lyricsScroll.getHeight() / 3));
+        }
     }
 
     /** The album name, if the app gives one. */
@@ -781,8 +971,10 @@ public class LauncherActivity extends Activity {
     private final Runnable playTick = new Runnable() {
         public void run() {
             if (homeScroll == null || playPage == null || playPage.getVisibility() == View.GONE) return;
-            if (watched != null && homeScroll.isOn(playPage) && Media.isPlaying(watched)) updateProgress(watched);
-            handler.postDelayed(this, 3000);
+            boolean on = watched != null && Media.isPlaying(watched) && (homeScroll.isOn(playPage) || lyricsDlg != null);
+            if (on && playTicks++ % 3 == 0) updateProgress(watched);
+            if (on) updateLyrics();
+            handler.postDelayed(this, 1000);
         }
     };
 
