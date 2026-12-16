@@ -1,0 +1,379 @@
+package com.growup.launcher;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.location.Location;
+import android.location.LocationManager;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.net.URLEncoder;
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * The directory: what's near you and open now, from OpenStreetMap - like the Light Phone's.
+ * "coffee", "gas", "pharmacy", "near tim hortons", "pizza near me", or "directory" for the list.
+ * Each place: how far and which way, open or closed (and until / from when), address and phone.
+ */
+final class Directory {
+    private Directory() {}
+
+    /** what you type -> {heading, overpass filter(s), ...} */
+    private static final Map<String, String[]> CATS = new LinkedHashMap<String, String[]>();
+    private static void cat(String words, String heading, String... filters) {
+        for (String w : words.split(",")) CATS.put(w.trim(), prepend(heading, filters));
+    }
+    private static String[] prepend(String h, String[] f) {
+        String[] o = new String[f.length + 1];
+        o[0] = h;
+        System.arraycopy(f, 0, o, 1, f.length);
+        return o;
+    }
+    static {
+        cat("coffee,cafe,cafes,coffee shop", "coffee", "[amenity=cafe]");
+        cat("food,restaurant,restaurants,eat,dinner,lunch", "food", "[amenity=restaurant]", "[amenity=fast_food]");
+        cat("fast food,takeout", "fast food", "[amenity=fast_food]");
+        cat("pizza", "pizza", "[cuisine~pizza]");
+        cat("sushi", "sushi", "[cuisine~sushi]");
+        cat("burger,burgers", "burgers", "[cuisine~burger]");
+        cat("breakfast,brunch", "breakfast", "[cuisine~breakfast]", "[amenity=cafe]");
+        cat("bakery", "bakery", "[shop=bakery]");
+        cat("bar,bars,pub,pubs,beer", "bars", "[amenity=bar]", "[amenity=pub]");
+        cat("gas,gas station,fuel", "gas", "[amenity=fuel]");
+        cat("ev,charging,ev charging", "ev charging", "[amenity=charging_station]");
+        cat("pharmacy,drugstore,drug store", "pharmacy", "[amenity=pharmacy]", "[shop=chemist]");
+        cat("grocery,groceries,supermarket,food store", "groceries", "[shop=supermarket]", "[shop=convenience]", "[shop=greengrocer]");
+        cat("convenience,corner store", "convenience", "[shop=convenience]");
+        cat("liquor,liquor store,booze", "liquor", "[shop=alcohol]");
+        cat("atm", "atm", "[amenity=atm]", "[amenity=bank]");
+        cat("bank,banks", "bank", "[amenity=bank]");
+        cat("hospital,emergency", "hospital", "[amenity=hospital]");
+        cat("clinic,doctor,walk in,walk-in", "clinic", "[amenity=clinic]", "[amenity=doctors]");
+        cat("dentist", "dentist", "[amenity=dentist]");
+        cat("gym,gyms,fitness", "gym", "[leisure=fitness_centre]");
+        cat("library,libraries", "library", "[amenity=library]");
+        cat("post office,canada post", "post office", "[amenity=post_office]");
+        cat("hardware,hardware store", "hardware", "[shop=hardware]", "[shop=doityourself]");
+        cat("laundry,laundromat", "laundry", "[shop=laundry]");
+        cat("parking", "parking", "[amenity=parking]");
+        cat("hotel,hotels,motel", "hotels", "[tourism=hotel]", "[tourism=motel]");
+        cat("bike shop,bike repair,bikes", "bike shop", "[shop=bicycle]");
+        cat("bus,bus stop", "bus stops", "[highway=bus_stop]");
+        cat("park,parks", "parks", "[leisure=park]");
+        cat("washroom,washrooms,bathroom,toilet,toilets", "washrooms", "[amenity=toilets]");
+        cat("church,churches", "churches", "[amenity=place_of_worship][religion=christian]");
+        cat("vet,veterinarian", "vet", "[amenity=veterinary]");
+        cat("car wash", "car wash", "[amenity=car_wash]");
+        cat("mechanic,car repair", "car repair", "[shop=car_repair]");
+        cat("cinema,movies,movie theatre,theater", "cinema", "[amenity=cinema]");
+    }
+
+    /** The list "directory" shows: one link per kind of place. */
+    private static final String[] MENU = {"coffee", "food", "groceries", "gas", "pharmacy", "atm", "bars",
+            "clinic", "hospital", "hardware", "liquor", "post office", "library", "gym", "laundry", "washrooms"};
+
+    /** Is this a directory question? Then the query to run (category or name), else null. */
+    static String match(String q) {
+        String s = q.trim().toLowerCase(Locale.US).replaceAll("\\s+", " ");
+        if (s.equals("directory") || s.equals("near") || s.equals("near me") || s.equals("nearby")) return "";
+        String t = s.replaceFirst("^(near|nearby|closest|nearest) ", "").replaceFirst(" (near me|nearby|near here|open now|around)$", "");
+        if (CATS.containsKey(t)) return t;
+        if (!t.equals(s) && !t.isEmpty()) return t;                      // "near tim hortons", "pizza near me"
+        return null;
+    }
+
+    static Ask.Answer answer(Context c, String what) throws Exception {
+        if (what.isEmpty()) {
+            Ask.Answer a = new Ask.Answer("DIRECTORY", "What's near");
+            a.lines.add("~open now, closest first · from OpenStreetMap");
+            for (String m : MENU) a.lines.add(">{" + m + "|near " + m + "}");
+            return a;
+        }
+        prefs(c).edit().putString("query", "near " + what).apply();
+        double[] here = here(c);
+        boolean located = here[2] > 0;
+        String[] cat = CATS.get(what);
+        List<Place> found = new ArrayList<Place>();
+        for (int radius : new int[]{1500, 5000, 20000}) {
+            found = fetch(cat, what, here[0], here[1], radius);
+            if (found.size() >= 4) break;
+        }
+        Calendar now = Calendar.getInstance();
+        for (Place p : found) {
+            p.dist = meters(here[0], here[1], p.lat, p.lon);
+            p.hours = Hours.parse(p.tags.optString("opening_hours", ""));
+            p.state = p.hours == null ? null : p.hours.state(now);
+        }
+        Collections.sort(found, new Comparator<Place>() {
+            public int compare(Place a, Place b) {
+                int oa = a.state == null ? 1 : a.state.open ? 0 : 2, ob = b.state == null ? 1 : b.state.open ? 0 : 2;
+                return oa != ob ? oa - ob : Double.compare(a.dist, b.dist);
+            }
+        });
+        if (found.size() > 10) found = new ArrayList<Place>(found.subList(0, 10));
+        remember(c, found, here);
+
+        String head = cat != null ? cat[0] : what;
+        Ask.Answer a = new Ask.Answer("DIRECTORY", head.substring(0, 1).toUpperCase(Locale.US) + head.substring(1) + " nearby");
+        int open = 0;
+        for (Place p : found) if (p.state != null && p.state.open) open++;
+        a.lines.add("~" + (found.isEmpty() ? "nothing within 20 km" : found.size() + " found · " + open + " open now")
+                + (located ? "" : " · near " + Config.PLACE));
+        for (Place p : found) {
+            a.lines.add(">{" + p.name() + "|place:" + p.id + "}");
+            a.lines.add("~   " + distance(p.dist) + " " + compass(here[0], here[1], p.lat, p.lon) + "  ·  " + status(p.state));
+        }
+        if (!located) a.lines.add(">{use where I am instead|locate}");
+        return a;
+    }
+
+    /** One place in full (from the list just shown). */
+    static Ask.Answer place(Context c, String id) throws Exception {
+        SharedPreferences p = prefs(c);
+        JSONObject all = new JSONObject(p.getString("last", "{}"));
+        JSONObject o = all.optJSONObject(id);
+        if (o == null) return null;
+        Place pl = Place.from(o);
+        double lat = p.getFloat("lat", (float) Config.LATITUDE), lon = p.getFloat("lon", (float) Config.LONGITUDE);
+        pl.hours = Hours.parse(pl.tags.optString("opening_hours", ""));
+        pl.state = pl.hours == null ? null : pl.hours.state(Calendar.getInstance());
+        Ask.Answer a = new Ask.Answer("DIRECTORY", pl.name());
+        a.lines.add("~" + kind(pl.tags) + distance(meters(lat, lon, pl.lat, pl.lon)) + " " + compass(lat, lon, pl.lat, pl.lon));
+        a.lines.add("=NOW|" + status(pl.state));
+        String addr = address(pl.tags);
+        if (!addr.isEmpty()) a.lines.add("=ADDRESS|" + addr);
+        String phone = pl.tags.optString("phone", pl.tags.optString("contact:phone", "")).split(";")[0].trim();
+        if (!phone.isEmpty()) a.lines.add("=PHONE|{" + phone + "|call:" + phone.replaceAll("[^0-9+]", "") + "}");
+        String oh = pl.tags.optString("opening_hours", "");
+        if (!oh.isEmpty()) {
+            a.lines.add("#HOURS");
+            for (String rule : oh.split(";")) if (!rule.trim().isEmpty()) a.lines.add("~" + pretty(rule.trim()));
+        }
+        String web = pl.tags.optString("website", pl.tags.optString("contact:website", ""));
+        if (!web.isEmpty()) a.lines.add("=WEB|" + web.replaceFirst("^https?://(www\\.)?", "").replaceFirst("/$", ""));
+        a.lines.add(">{directions ↗|map:" + pl.lat + "," + pl.lon + "," + pl.name().replace('|', ' ').replace('}', ' ') + "}");
+        return a;
+    }
+
+    // ------------------------------------------------------------------ places
+    static final class Place {
+        String id;
+        double lat, lon, dist;
+        JSONObject tags;
+        Hours hours;
+        Hours.State state;
+
+        String name() {
+            String n = tags.optString("name", "");
+            if (n.isEmpty()) n = tags.optString("brand", "");
+            if (n.isEmpty()) n = kind(tags).replace(" · ", "");
+            return n.replace('|', ' ').replace('}', ' ').replace('{', ' ');
+        }
+
+        JSONObject json() throws Exception {
+            return new JSONObject().put("lat", lat).put("lon", lon).put("tags", tags);
+        }
+
+        static Place from(JSONObject o) {
+            Place p = new Place();
+            p.lat = o.optDouble("lat");
+            p.lon = o.optDouble("lon");
+            p.tags = o.optJSONObject("tags");
+            if (p.tags == null) p.tags = new JSONObject();
+            return p;
+        }
+    }
+
+    private static List<Place> fetch(String[] cat, String what, double lat, double lon, int radius) throws Exception {
+        StringBuilder q = new StringBuilder("[out:json][timeout:20];(");
+        String around = "(around:" + radius + "," + lat + "," + lon + ")";
+        if (cat != null) {
+            for (int i = 1; i < cat.length; i++) q.append("nwr").append(cat[i]).append(around).append(';');
+        } else {                                                         // a name: "tim hortons"
+            String rx = what.replaceAll("[^\\p{L}\\p{N} ']", "").replace("'", ".?");
+            q.append("nwr[\"name\"~\"").append(rx).append("\",i]").append(around).append(';');
+            q.append("nwr[\"brand\"~\"").append(rx).append("\",i]").append(around).append(';');
+        }
+        q.append(");out center tags 60;");
+        String body = post(q.toString());
+        JSONArray els = new JSONObject(body).optJSONArray("elements");
+        List<Place> out = new ArrayList<Place>();
+        java.util.Set<String> seen = new java.util.HashSet<String>();
+        if (els == null) return out;
+        for (int i = 0; i < els.length(); i++) {
+            JSONObject e = els.getJSONObject(i);
+            Place p = new Place();
+            p.id = e.optString("type", "n").substring(0, 1) + e.optLong("id");
+            JSONObject centre = e.optJSONObject("center");
+            p.lat = centre != null ? centre.optDouble("lat") : e.optDouble("lat");
+            p.lon = centre != null ? centre.optDouble("lon") : e.optDouble("lon");
+            if (Double.isNaN(p.lat) || Double.isNaN(p.lon)) continue;
+            p.tags = e.optJSONObject("tags");
+            if (p.tags == null) p.tags = new JSONObject();
+            boolean unnamed = p.tags.optString("name", p.tags.optString("brand", "")).isEmpty();
+            if (unnamed && cat != null && !"parking bus stops washrooms parks".contains(cat[0])) continue;
+            String dup = p.name().toLowerCase(Locale.US) + Math.round(p.lat * 500) + Math.round(p.lon * 500);
+            if (!seen.add(dup)) continue;                                // the same shop as a point and a building
+            out.add(p);
+        }
+        return out;
+    }
+
+    private static final String[] SERVERS = {"https://overpass-api.de/api/interpreter",
+            "https://overpass.kumi.systems/api/interpreter"};
+
+    private static String post(String query) throws Exception {
+        Exception last = null;
+        for (String server : SERVERS) {
+            HttpURLConnection h = null;
+            try {
+                h = (HttpURLConnection) new URL(server).openConnection();
+                h.setConnectTimeout(10000);
+                h.setReadTimeout(25000);
+                h.setDoOutput(true);
+                h.setRequestProperty("User-Agent", "GrowUpLauncher/1.0 (minimal phone launcher)");
+                h.setRequestProperty("Content-Type", "application/x-www-form-urlencoded");
+                OutputStream o = h.getOutputStream();
+                o.write(("data=" + URLEncoder.encode(query, "UTF-8")).getBytes("UTF-8"));
+                o.close();
+                if (h.getResponseCode() != 200) throw new Exception("overpass " + h.getResponseCode());
+                InputStream in = h.getInputStream();
+                ByteArrayOutputStream b = new ByteArrayOutputStream();
+                byte[] buf = new byte[8192];
+                for (int n; (n = in.read(buf)) > 0; ) b.write(buf, 0, n);
+                in.close();
+                return b.toString("UTF-8");
+            } catch (Exception e) {
+                last = e;
+            } finally {
+                if (h != null) h.disconnect();
+            }
+        }
+        throw last;
+    }
+
+    // ------------------------------------------------------------------ where you are
+    static SharedPreferences prefs(Context c) {
+        return c.getSharedPreferences("directory", Context.MODE_PRIVATE);
+    }
+
+    static boolean canLocate(Context c) {
+        return c.checkSelfPermission("android.permission.ACCESS_COARSE_LOCATION") == PackageManager.PERMISSION_GRANTED
+                || c.checkSelfPermission("android.permission.ACCESS_FINE_LOCATION") == PackageManager.PERMISSION_GRANTED;
+    }
+
+    /** {lat, lon, 1 if it's really where you are (else the weather's town)}. */
+    static double[] here(Context c) {
+        if (canLocate(c)) {
+            try {
+                LocationManager lm = (LocationManager) c.getSystemService(Context.LOCATION_SERVICE);
+                Location best = null;
+                for (String pr : lm.getProviders(true)) {
+                    @SuppressWarnings("MissingPermission") Location l = lm.getLastKnownLocation(pr);
+                    if (l != null && (best == null || l.getTime() > best.getTime())) best = l;
+                }
+                if (best != null) return new double[]{best.getLatitude(), best.getLongitude(), 1};
+            } catch (SecurityException ignored) {
+            } catch (Exception ignored) {}
+        }
+        return new double[]{Config.LATITUDE, Config.LONGITUDE, 0};
+    }
+
+    /** Ask the phone for a fresh fix (the last-known one can be old); calls back on the main thread. */
+    @SuppressWarnings("MissingPermission")
+    static void freshen(Context c) {
+        if (!canLocate(c)) return;
+        try {
+            LocationManager lm = (LocationManager) c.getSystemService(Context.LOCATION_SERVICE);
+            for (String pr : new String[]{LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER}) {
+                if (!lm.isProviderEnabled(pr)) continue;
+                lm.requestSingleUpdate(pr, new android.location.LocationListener() {
+                    public void onLocationChanged(Location l) {}
+                    public void onStatusChanged(String p, int s, android.os.Bundle b) {}
+                    public void onProviderEnabled(String p) {}
+                    public void onProviderDisabled(String p) {}
+                }, android.os.Looper.getMainLooper());
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private static void remember(Context c, List<Place> found, double[] here) {
+        try {
+            JSONObject all = new JSONObject();
+            for (Place p : found) all.put(p.id, p.json());
+            prefs(c).edit().putString("last", all.toString())
+                    .putFloat("lat", (float) here[0]).putFloat("lon", (float) here[1]).apply();
+        } catch (Exception ignored) {}
+    }
+
+    // ------------------------------------------------------------------ words
+    static double meters(double la1, double lo1, double la2, double lo2) {
+        double r = 6371000, p1 = Math.toRadians(la1), p2 = Math.toRadians(la2);
+        double dp = Math.toRadians(la2 - la1), dl = Math.toRadians(lo2 - lo1);
+        double a = Math.sin(dp / 2) * Math.sin(dp / 2) + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) * Math.sin(dl / 2);
+        return 2 * r * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    static String compass(double la1, double lo1, double la2, double lo2) {
+        double y = Math.sin(Math.toRadians(lo2 - lo1)) * Math.cos(Math.toRadians(la2));
+        double x = Math.cos(Math.toRadians(la1)) * Math.sin(Math.toRadians(la2))
+                - Math.sin(Math.toRadians(la1)) * Math.cos(Math.toRadians(la2)) * Math.cos(Math.toRadians(lo2 - lo1));
+        double b = (Math.toDegrees(Math.atan2(y, x)) + 360) % 360;
+        return new String[]{"N", "NE", "E", "SE", "S", "SW", "W", "NW"}[(int) Math.round(b / 45) % 8];
+    }
+
+    static String distance(double m) {
+        if (m < 950) return Math.max(10, Math.round(m / 10) * 10) + " m";
+        return (m < 9500 ? String.format(Locale.US, "%.1f", m / 1000) : String.valueOf(Math.round(m / 1000))) + " km";
+    }
+
+    static String status(Hours.State s) {
+        if (s == null) return "hours ?";
+        if (s.always) return "open 24 h";
+        if (s.open) return "open · closes " + s.when;
+        return s.when.isEmpty() ? "closed" : "closed · opens " + s.when;
+    }
+
+    private static String kind(JSONObject t) {
+        String[] keys = {"amenity", "shop", "leisure", "tourism", "highway"};
+        for (String k : keys) {
+            String v = t.optString(k, "");
+            if (!v.isEmpty() && !v.equals("yes")) return v.replace('_', ' ') + " · ";
+        }
+        return "";
+    }
+
+    private static String address(JSONObject t) {
+        String num = t.optString("addr:housenumber", ""), st = t.optString("addr:street", "");
+        String unit = t.optString("addr:unit", "");
+        String s = (unit.isEmpty() ? "" : unit + "-") + (num.isEmpty() ? "" : num + " ") + st;
+        if (s.trim().isEmpty()) s = t.optString("addr:full", "");
+        return s.trim();
+    }
+
+    /** "Mo-Fr 07:00-18:00" -> "mon–fri  7 am – 6 pm" */
+    static String pretty(String rule) {
+        String s = rule;
+        String[][] days = {{"Mo", "mon"}, {"Tu", "tue"}, {"We", "wed"}, {"Th", "thu"}, {"Fr", "fri"}, {"Sa", "sat"}, {"Su", "sun"}, {"PH", "holidays"}};
+        for (String[] dd : days) s = s.replaceAll("\\b" + dd[0] + "\\b", dd[1]);
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d{1,2}):(\\d{2})").matcher(s);
+        StringBuffer b = new StringBuffer();
+        while (m.find()) m.appendReplacement(b, Hours.clock(Integer.parseInt(m.group(1)) * 60 + Integer.parseInt(m.group(2))));
+        m.appendTail(b);
+        return b.toString().replace("-", " – ").replace(",", ", ").replace("off", "closed").replaceAll("\\s+", " ");
+    }
+}

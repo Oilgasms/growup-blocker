@@ -38,7 +38,12 @@ public class ReaderActivity extends Activity {
         s.setCacheMode(online() ? WebSettings.LOAD_DEFAULT : WebSettings.LOAD_CACHE_ELSE_NETWORK);
         web.setWebViewClient(new WebViewClient());               // keep links inside this screen
         try { CookieManager.getInstance().setAcceptThirdPartyCookies(web, true); } catch (Exception ignored) {}
-        setContentView(web);
+        android.widget.LinearLayout col = new android.widget.LinearLayout(this);
+        col.setOrientation(android.widget.LinearLayout.VERTICAL);
+        col.setBackgroundColor(0xFFFFFFFF);
+        col.addView(web, new android.widget.LinearLayout.LayoutParams(-1, 0, 1f));
+        col.addView(listenBar());
+        setContentView(col);
 
         SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
         String url = p.getString("url_" + key, "").trim();
@@ -54,6 +59,276 @@ public class ReaderActivity extends Activity {
         }
         web.loadUrl(full);
         this.web = web;
+        this.pageUrl = full;
+    }
+
+    // ------------------------------------------------------------------ read it to me
+    private String pageUrl;
+    private android.speech.tts.TextToSpeech tts;
+    private boolean ttsReady, playing;
+    private final java.util.List<String> paras = new java.util.ArrayList<String>();
+    private int at;
+    private float rate = 1f;
+    private android.widget.TextView status, play, speed;
+    private final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
+
+    /** A receipt-style strip at the bottom: what's being read, then  ◂  ▶ listen  ▸  1×. */
+    private android.view.View listenBar() {
+        float d = getResources().getDisplayMetrics().density;
+        android.widget.LinearLayout bar = new android.widget.LinearLayout(this);
+        bar.setOrientation(android.widget.LinearLayout.VERTICAL);
+        bar.setPadding((int) (10 * d), 0, (int) (10 * d), (int) (6 * d));
+        android.view.View rule = new android.view.View(this) {
+            final android.graphics.Paint pt = new android.graphics.Paint();
+            { pt.setColor(0xFF7A7A7A); pt.setStrokeWidth(Math.max(1f, getResources().getDisplayMetrics().density));
+              pt.setPathEffect(new android.graphics.DashPathEffect(new float[]{4 * getResources().getDisplayMetrics().density, 4 * getResources().getDisplayMetrics().density}, 0)); }
+            @Override protected void onDraw(android.graphics.Canvas c) { c.drawLine(0, getHeight() / 2f, getWidth(), getHeight() / 2f, pt); }
+        };
+        bar.addView(rule, new android.widget.LinearLayout.LayoutParams(-1, (int) (8 * d)));
+        status = label(9, 0xFF7A7A7A);
+        status.setLetterSpacing(0.12f);
+        status.setSingleLine(true);
+        status.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        status.setText("READ IT TO ME");
+        bar.addView(status);
+        android.widget.LinearLayout row = new android.widget.LinearLayout(this);
+        row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        android.widget.TextView back = key("◂"), next = key("▸");
+        play = key("▶ listen");
+        speed = key("1×");
+        back.setOnClickListener(new android.view.View.OnClickListener() { public void onClick(android.view.View v) { step(-1); } });
+        next.setOnClickListener(new android.view.View.OnClickListener() { public void onClick(android.view.View v) { step(1); } });
+        play.setOnClickListener(new android.view.View.OnClickListener() { public void onClick(android.view.View v) { toggle(); } });
+        speed.setOnClickListener(new android.view.View.OnClickListener() {
+            public void onClick(android.view.View v) {
+                rate = rate == 1f ? 1.25f : rate == 1.25f ? 1.5f : rate == 1.5f ? 0.85f : 1f;
+                speed.setText((rate == 1.25f ? "1.25" : rate == 1.5f ? "1.5" : rate == 0.85f ? "0.85" : "1") + "×");
+                if (tts != null) tts.setSpeechRate(rate);
+                if (playing) speak();
+            }
+        });
+        row.addView(back, new android.widget.LinearLayout.LayoutParams(0, (int) (40 * d), 1f));
+        row.addView(play, new android.widget.LinearLayout.LayoutParams(0, (int) (40 * d), 2.4f));
+        row.addView(next, new android.widget.LinearLayout.LayoutParams(0, (int) (40 * d), 1f));
+        row.addView(speed, new android.widget.LinearLayout.LayoutParams(0, (int) (40 * d), 1f));
+        bar.addView(row);
+        return bar;
+    }
+
+    private android.widget.TextView label(float sp, int color) {
+        android.widget.TextView t = new android.widget.TextView(this);
+        t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, sp);
+        t.setTextColor(color);
+        t.setTypeface(Fonts.mono(this));
+        return t;
+    }
+
+    private android.widget.TextView key(String s) {
+        android.widget.TextView t = label(12, 0xFF111111);
+        t.setText(s);
+        t.setGravity(android.view.Gravity.CENTER);
+        t.setFocusable(true);
+        t.setClickable(true);
+        android.graphics.drawable.StateListDrawable bg = new android.graphics.drawable.StateListDrawable();
+        bg.addState(new int[]{android.R.attr.state_focused}, new android.graphics.drawable.ColorDrawable(0xFF111111));
+        bg.addState(new int[]{android.R.attr.state_pressed}, new android.graphics.drawable.ColorDrawable(0xFF111111));
+        bg.addState(new int[]{}, new android.graphics.drawable.ColorDrawable(0));
+        t.setBackground(bg);
+        t.setTextColor(new android.content.res.ColorStateList(
+                new int[][]{{android.R.attr.state_focused}, {android.R.attr.state_pressed}, {}},
+                new int[]{0xFFFFFFFF, 0xFFFFFFFF, 0xFF111111}));
+        return t;
+    }
+
+    private void toggle() {
+        if (playing) {
+            playing = false;
+            if (tts != null) tts.stop();
+            play.setText("▶ listen");
+            return;
+        }
+        playing = true;
+        play.setText("❚❚ pause");
+        if (paras.isEmpty()) { gather(); return; }
+        if (!ttsReady) { voice(); return; }
+        speak();
+    }
+
+    private void step(int by) {
+        if (paras.isEmpty()) return;
+        at = Math.max(0, Math.min(paras.size() - 1, at + by));
+        show();
+        if (playing) speak(); else if (tts != null) tts.stop();
+    }
+
+    private void show() {
+        if (paras.isEmpty()) return;
+        String p = paras.get(at);
+        status.setText("¶ " + (at + 1) + " / " + paras.size() + "  ·  " + p);
+    }
+
+    /** The page's words: our own page in the WebView, else (an Apps Script page, walled off in a frame) fetched. */
+    private void gather() {
+        status.setText("GETTING THE PAGE'S WORDS…");
+        if (web == null) { status.setText("NOTHING TO READ"); stopped(); return; }
+        web.evaluateJavascript("(function(){return document.body ? document.body.innerText : ''})()",
+                new android.webkit.ValueCallback<String>() {
+                    public void onReceiveValue(String js) {
+                        String text = "";
+                        try { text = new org.json.JSONArray("[" + js + "]").getString(0); } catch (Exception ignored) {}
+                        if (text.trim().length() > 300) { words(text); return; }
+                        final String url = pageUrl;
+                        new Thread(new Runnable() {
+                            public void run() {
+                                final String t = url == null ? "" : fetchText(url);
+                                ui.post(new Runnable() { public void run() { words(t); } });
+                            }
+                        }).start();
+                    }
+                });
+    }
+
+    private void words(String text) {
+        paras.clear();
+        for (String p : text.split("\\n\\s*\\n|\\n")) {
+            p = p.replaceAll("\\s+", " ").trim();
+            if (p.length() < 2 || p.matches("^[\\p{Punct}\\s·•|]+$")) continue;
+            while (p.length() > 3500) {                                  // too long for one breath of the voice
+                int cut = p.lastIndexOf(". ", 3400);
+                if (cut < 500) cut = 3400;
+                paras.add(p.substring(0, cut + 1));
+                p = p.substring(cut + 1).trim();
+            }
+            paras.add(p);
+        }
+        if (paras.isEmpty()) {
+            status.setText("COULDN'T GET THE WORDS FROM THIS PAGE");
+            stopped();
+            return;
+        }
+        at = 0;
+        show();
+        if (!ttsReady) voice(); else if (playing) speak();
+    }
+
+    private void voice() {
+        if (tts != null) return;
+        status.setText("WAKING THE VOICE…");
+        tts = new android.speech.tts.TextToSpeech(this, new android.speech.tts.TextToSpeech.OnInitListener() {
+            public void onInit(int ok) {
+                if (ok != android.speech.tts.TextToSpeech.SUCCESS) {
+                    status.setText("NO VOICE ON THIS PHONE · INSTALL A TEXT-TO-SPEECH APP");
+                    tts = null;
+                    stopped();
+                    return;
+                }
+                int lang = tts.setLanguage(Locale.getDefault());
+                if (lang < 0) lang = tts.setLanguage(Locale.US);
+                if (lang < 0) {
+                    status.setText("THE VOICE HAS NO ENGLISH · ADD IT IN ITS SETTINGS");
+                    stopped();
+                    return;
+                }
+                tts.setSpeechRate(rate);
+                tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
+                    public void onStart(String id) {}
+                    public void onError(String id) {}
+                    public void onDone(final String id) {
+                        ui.post(new Runnable() {
+                            public void run() {
+                                if (!playing || !id.equals("p" + at)) return;
+                                if (at + 1 >= paras.size()) { status.setText("THE END"); at = 0; stopped(); return; }
+                                at++;
+                                speak();
+                            }
+                        });
+                    }
+                });
+                ttsReady = true;
+                show();
+                if (playing) speak();
+            }
+        });
+    }
+
+    private void speak() {
+        if (tts == null || paras.isEmpty()) return;
+        show();
+        Bundle params = new Bundle();
+        tts.speak(paras.get(at), android.speech.tts.TextToSpeech.QUEUE_FLUSH, params, "p" + at);
+    }
+
+    private void stopped() {
+        playing = false;
+        if (play != null) play.setText("▶ listen");
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (tts != null) { tts.stop(); tts.shutdown(); }
+        super.onDestroy();
+    }
+
+    /**
+     * An Apps Script page arrives wrapped: the real page is inside, as a string ("userHtml").
+     * Fetch it, unwrap it, and boil the HTML down to plain paragraphs.
+     */
+    static String fetchText(String url) {
+        try {
+            java.net.HttpURLConnection h = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+            h.setInstanceFollowRedirects(true);
+            h.setConnectTimeout(15000);
+            h.setReadTimeout(30000);
+            h.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) GrowUpLauncher");
+            java.io.InputStream in = h.getInputStream();
+            java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[16384];
+            for (int n; (n = in.read(buf)) > 0; ) b.write(buf, 0, n);
+            in.close();
+            return textOf(unwrap(b.toString("UTF-8")));
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    static String unwrap(String html) {
+        int j = html.indexOf("\\x22userHtml\\x22:\\x22");          // the JSON may itself sit in a JS string
+        if (j >= 0) html = jsString(html, j);
+        int i = html.indexOf("\"userHtml\":\"");
+        if (i < 0) return html;
+        return jsString(html, i + 12);
+    }
+
+    /** One layer of JS / JSON string escapes undone, from i up to the closing quote. */
+    static String jsString(String s, int i) {
+        StringBuilder o = new StringBuilder();
+        for (; i < s.length(); i++) {
+            char ch = s.charAt(i);
+            if (ch == '"') break;
+            if (ch != '\\' || i + 1 >= s.length()) { o.append(ch); continue; }
+            char e = s.charAt(++i);
+            try {
+                switch (e) {
+                    case 'n': o.append('\n'); break;
+                    case 't': o.append(' '); break;
+                    case 'r': break;
+                    case 'u': o.append((char) Integer.parseInt(s.substring(i + 1, i + 5), 16)); i += 4; break;
+                    case 'x': o.append((char) Integer.parseInt(s.substring(i + 1, i + 3), 16)); i += 2; break;
+                    default: o.append(e);
+                }
+            } catch (Exception bad) { o.append(e); }
+        }
+        return o.toString();
+    }
+
+    static String textOf(String html) {
+        String s = html.replaceAll("(?is)<(script|style|head|noscript|svg)[^>]*>.*?</\\1>", " ");
+        s = s.replaceAll("(?i)<br\\s*/?>", "\n");
+        s = s.replaceAll("(?i)</(p|div|h[1-6]|li|section|article|blockquote|tr|header|footer)>", "\n\n");
+        s = s.replaceAll("(?i)<(h[1-6]|li)[^>]*>", "\n\n");
+        s = s.replaceAll("(?s)<[^>]+>", " ");
+        s = android.text.Html.fromHtml(s.replace("\n", "<br>")).toString();
+        return s.replaceAll("[ \\t\\u00A0]+", " ").replaceAll(" *\n *", "\n");
     }
 
     private WebView web;

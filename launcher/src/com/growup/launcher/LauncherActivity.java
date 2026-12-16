@@ -1267,7 +1267,7 @@ public class LauncherActivity extends Activity {
         card.setFocusable(true);
         card.setTag("ask:answer");
 
-        boolean big = a.kind.equals("MATH") || a.kind.equals("CONVERT");
+        boolean big = a.kind.equals("MATH") || a.kind.equals("CONVERT") || a.kind.equals("TAPE");
         java.io.File pic = new java.io.File(getFilesDir(), "ask.png");
         boolean hasPic = !a.lines.isEmpty() && a.lines.get(0).equals("@") && pic.exists();
         LinearLayout head = card;
@@ -1526,6 +1526,26 @@ public class LauncherActivity extends Activity {
         if (q.trim().isEmpty()) return;
         if (q.trim().toLowerCase(Locale.US).matches("mix ?tape")) { showMixtape(); return; }
         if (q.trim().toLowerCase(Locale.US).matches("(charging )?clock|nightstand")) { Nightstand.open(this); return; }
+        if (q.startsWith("call:")) {                                  // a phone number from the directory
+            try { startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + q.substring(5)))); } catch (Exception ignored) {}
+            return;
+        }
+        if (q.startsWith("map:")) {                                   // directions: whatever maps app there is
+            String[] f = q.substring(4).split(",", 3);
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("geo:" + f[0] + "," + f[1] + "?q=" + f[0] + "," + f[1]
+                        + (f.length > 2 ? "(" + Uri.encode(f[2]) + ")" : ""))));
+            } catch (Exception e) {
+                Toast.makeText(this, "No maps app to show it", Toast.LENGTH_SHORT).show();
+            }
+            return;
+        }
+        if (q.equals("locate")) {                                     // let the directory use where you are
+            if (Build.VERSION.SDK_INT >= 23) requestPermissions(new String[]{"android.permission.ACCESS_FINE_LOCATION",
+                    "android.permission.ACCESS_COARSE_LOCATION"}, LOCATE_ASK);
+            return;
+        }
+        if (Directory.match(q) != null) Directory.freshen(this);
         Ask.Answer quick = Ask.local(this, q, false);
         Ask.Answer wait = new Ask.Answer("ASK", q.trim());
         wait.lines.add(quick != null ? "…" : "looking it up…");
@@ -1817,7 +1837,7 @@ public class LauncherActivity extends Activity {
     }
 
     // ---- the camera roll: recent photos and videos as a strip of film, printed in dots
-    private static final int ROLL_ASK = 41;
+    private static final int ROLL_ASK = 41, LOCATE_ASK = 42;
 
     private void renderRoll() {
         if (rollBox == null) return;
@@ -1892,6 +1912,22 @@ public class LauncherActivity extends Activity {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.leftMargin = lp.rightMargin = -(int) (4 * d);
         rollBox.addView(hs, lp);
+        final List<Roll.Frame> movies = new ArrayList<Roll.Frame>();
+        final List<Roll.Item> movieItems = new ArrayList<Roll.Item>();
+        for (int i = 0; i < strip.getChildCount() && movies.size() < Roll.MOVING; i++) {
+            if (items.get(i).video) { movies.add((Roll.Frame) strip.getChildAt(i)); movieItems.add(items.get(i)); }
+        }
+        if (!movies.isEmpty()) {                                       // videos: little flip-books, a frame a second
+            new Thread(new Runnable() {
+                public void run() {
+                    for (int i = 0; i < movies.size(); i++) {
+                        final Bitmap[] f = Roll.frames(LauncherActivity.this, movieItems.get(i));
+                        final Roll.Frame fr = movies.get(i);
+                        if (f != null) handler.post(new Runnable() { public void run() { fr.animate(f); } });
+                    }
+                }
+            }).start();
+        }
         TextView foot = make(8.5f, FADE);
         foot.setLetterSpacing(0.2f);
         foot.setText(items.size() + " FRAMES  ·  ◂ ▸ TO WIND");
@@ -1903,6 +1939,11 @@ public class LauncherActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
         super.onRequestPermissionsResult(code, perms, res);
+        if (code == LOCATE_ASK && Directory.canLocate(this)) {            // run the last directory search again, from here
+            Directory.freshen(this);
+            String last = Directory.prefs(this).getString("query", "");
+            if (!last.isEmpty()) runAsk(last);
+        }
         if (code == ROLL_ASK) { rollSig = ""; renderRoll(); }
     }
 

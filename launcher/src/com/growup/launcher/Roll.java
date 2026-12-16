@@ -251,6 +251,57 @@ final class Roll {
         for (int i = 0; i < g.length; i++) g[i] = Math.max(0, Math.min(255, g[i] + amount * (g[i] - b[i])));
     }
 
+    /** How many videos in the strip move, and how many frames each (memory on a small phone). */
+    static final int MOVING = 6, FRAMES = 6;
+
+    private static final Map<String, Bitmap[]> anims = new LinkedHashMap<String, Bitmap[]>(8, 0.75f, true) {
+        protected boolean removeEldestEntry(Map.Entry<String, Bitmap[]> e) { return size() > MOVING; }
+    };
+
+    /**
+     * A video as a little flip-book: up to six frames spread through it, each printed like the roll
+     * (dots, or Thermo-Autochrome). Off the main thread; cached.
+     */
+    static Bitmap[] frames(Context c, Item it) {
+        if (!it.video) return null;
+        boolean colour = Sections.on(c, "rollcolour");
+        String key = it.id + (colour ? "c" : "");
+        synchronized (anims) {
+            Bitmap[] got = anims.get(key);
+            if (got != null) return got;
+        }
+        android.media.MediaMetadataRetriever r = new android.media.MediaMetadataRetriever();
+        List<Bitmap> out = new ArrayList<Bitmap>();
+        try {
+            r.setDataSource(c, it.uri);
+            long dur = it.dur;
+            if (dur <= 0) {
+                String ds = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION);
+                dur = ds == null ? 0 : Long.parseLong(ds);
+            }
+            int n = (int) Math.max(2, Math.min(FRAMES, dur / 1000));
+            for (int k = 0; k < n; k++) {
+                long us = (long) ((dur * 1000L) * (k + 0.5) / n);
+                Bitmap f = Build.VERSION.SDK_INT >= 27
+                        ? r.getScaledFrameAtTime(us, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 384, 384)
+                        : r.getFrameAtTime(us, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+                if (f == null) continue;
+                float ratio = f.getWidth() / (float) Math.max(1, f.getHeight());
+                int cells = Math.max(70, Math.min(260, Math.round(140 * ratio)));
+                Bitmap b = colour ? autochrome(f, cells, 3) : NowPlaying.print(f, null, cells, 3, 0.6f, 0.9f);
+                f.recycle();
+                if (b != null) out.add(b.copy(Bitmap.Config.RGB_565, false));
+            }
+        } catch (Exception ignored) {
+        } finally {
+            try { r.release(); } catch (Exception ignored) {}
+        }
+        if (out.size() < 2) return null;
+        Bitmap[] got = out.toArray(new Bitmap[0]);
+        synchronized (anims) { anims.put(key, got); }
+        return got;
+    }
+
     static String stamp(Item it) {
         if (it.when <= 0) return "";
         return new SimpleDateFormat("d MMM", Locale.US).format(new Date(it.when)).toUpperCase(Locale.US);
@@ -269,6 +320,40 @@ final class Roll {
     static final class Frame extends View {
         private final float d;
         private final Bitmap print;
+        private Bitmap[] anim;
+        private int shown;
+        private final Runnable flip = new Runnable() {
+            public void run() {
+                if (anim == null) return;
+                android.graphics.Rect vis = new android.graphics.Rect();
+                if (isShown() && getGlobalVisibleRect(vis)) {               // only while it's on screen (e-ink)
+                    shown = (shown + 1) % anim.length;
+                    invalidate();
+                }
+                postDelayed(this, 1000);
+            }
+        };
+
+        /** A video's frames, played one a second while the frame is on screen. */
+        void animate(Bitmap[] frames) {
+            if (frames == null || frames.length < 2) return;
+            anim = frames;
+            shown = 0;
+            removeCallbacks(flip);
+            postDelayed(flip, 1000);
+        }
+
+        @Override
+        protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            if (anim != null) { removeCallbacks(flip); postDelayed(flip, 1000); }
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            removeCallbacks(flip);
+            super.onDetachedFromWindow();
+        }
         private final String num, date, len;
         private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG), fill = new Paint(Paint.ANTI_ALIAS_FLAG),
                 text = new Paint(Paint.ANTI_ALIAS_FLAG), bold = new Paint(Paint.ANTI_ALIAS_FLAG), pic = new Paint(Paint.FILTER_BITMAP_FLAG);
@@ -326,6 +411,7 @@ final class Roll {
             }
             // the picture
             RectF r = new RectF(x0, top, x0 + pw, top + picH);
+            Bitmap print = anim != null ? anim[shown % anim.length] : this.print;   // a video: its frame for this second
             if (print != null) {                                             // a panorama or a sliver: crop, never squash
                 int bw = print.getWidth(), bh = print.getHeight();
                 float want = pw / picH;

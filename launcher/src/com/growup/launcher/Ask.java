@@ -66,7 +66,11 @@ final class Ask {
     // ------------------------------------------------------------------ instant (no network)
     /** What the box can say while you type: math, units, or currency from cached rates. Null if nothing. */
     static String preview(Context c, String q) {
+        Tape.Entry t = Tape.next(c, q);
+        boolean onTape = !Tape.entries(c).isEmpty();
+        if (t != null && !t.what.matches("^\\s*[0-9(.].*")) return "tape → " + fmt(t.after);  // "*1.15": on the total
         Answer a = local(c, q, false);
+        if (a != null && t != null && onTape) return a.title + "   · tape " + fmt(t.after);
         return a == null ? null : a.title;
     }
 
@@ -83,6 +87,18 @@ final class Ask {
     static Answer answer(Context c, String q) {
         q = q.trim();
         if (q.isEmpty()) return null;
+        Answer tape = Tape.enter(c, q);                              // math runs onto the adding-machine tape
+        if (tape != null) return tape;
+        try {
+            if (q.startsWith("place:")) {                            // one place from the directory
+                Answer pl = Directory.place(c, q.substring(6));
+                if (pl != null) return pl;
+            }
+            String near = Directory.match(q);
+            if (near != null) return Directory.answer(c, near);
+        } catch (Exception e) {
+            return none(q, "offline? couldn't look up what's near");
+        }
         Answer a = local(c, q, true);
         if (a != null) { a.lines.add(0, q); return a; }
         String lower = q.toLowerCase(Locale.US);
