@@ -157,4 +157,20 @@ final class NowPlaying {
             }
         }
     }
+
+    /** The cover at the largest size that fits its box, keeping its shape (padding and border included). */
+    static final class FitArt extends android.widget.ImageView {
+        FitArt(Context c) { super(c); }
+
+        @Override
+        protected void onMeasure(int ws, int hs) {
+            int w = MeasureSpec.getSize(ws), h = MeasureSpec.getSize(hs);
+            int padW = getPaddingLeft() + getPaddingRight(), padH = getPaddingTop() + getPaddingBottom();
+            android.graphics.drawable.Drawable dr = getDrawable();
+            float ratio = dr == null || dr.getIntrinsicWidth() <= 0 ? 1f : dr.getIntrinsicHeight() / (float) dr.getIntrinsicWidth();
+            int iw = Math.max(0, w - padW), ih = Math.round(iw * ratio);
+            if (h > 0 && ih > h - padH) { ih = Math.max(0, h - padH); iw = Math.round(ih / ratio); }
+            setMeasuredDimension(iw + padW, ih + padH);
+        }
+    }
 }

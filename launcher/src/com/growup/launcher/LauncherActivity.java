@@ -659,38 +659,40 @@ public class LauncherActivity extends Activity {
     private void buildPlayPage(final MediaController mc, final boolean playing, final String pkg) {
         final boolean podcast = Media.isPodcast(mc);
         playPage.removeAllViews();
-        playPage.addView(hint("↑ home"));
-        playPage.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
 
         TextView kick = make(9, FADE);
         kick.setLetterSpacing(0.3f);
         kick.setGravity(Gravity.CENTER);
-        kick.setText(((playing ? "NOW PLAYING" : "PAUSED") + "  ·  " + Media.label(pkg)).toUpperCase(Locale.US));
-        playPage.addView(kick);
+        kick.setText(((playing ? "NOW PLAYING" : "PAUSED") + "  ·  " + Media.label(pkg) + " ↗").toUpperCase(Locale.US));
+        kick.setPadding(0, (int) (2 * d), 0, (int) (2 * d));
+        kick.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View x) { launchPackage(pkg); }
+        });
+        playPage.addView(dpad(kick, FADE, "media:open"));
         DoubleRule rule = new DoubleRule(this, d);
         LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (5 * d));
-        rp.setMargins(0, (int) (6 * d), 0, (int) (10 * d));
+        rp.setMargins(0, (int) (4 * d), 0, (int) (8 * d));
         playPage.addView(rule, rp);
 
-        // the cover, printed: about 96 dots across, each a round thermal dot
-        android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
-        int side = Math.min(dm.widthPixels - (int) (60 * d), (int) (dm.heightPixels * 0.40f));
+        // the cover, printed in round thermal dots: as big as the page allows, everything else fits around it
         String key = Media.title(mc) + "|" + Media.subtitle(mc);
         android.graphics.Bitmap cover = NowPlaying.cover(mc);
-        android.graphics.Bitmap printed = cover != null ? NowPlaying.print(cover, key, 96, 4) : NowPlaying.blank(64, 6);
-        android.widget.ImageView art = new android.widget.ImageView(this);
+        android.graphics.Bitmap printed = cover != null ? NowPlaying.print(cover, key, 120, 4) : NowPlaying.blank(64, 6);
+        NowPlaying.FitArt art = new NowPlaying.FitArt(this);
         art.setImageBitmap(printed);
-        art.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+        art.setScaleType(android.widget.ImageView.ScaleType.FIT_XY);
         art.setBackground(border(1f));
         int b = (int) (3 * d);
         art.setPadding(b, b, b, b);
-        int artH = printed == null ? side : Math.round(side * printed.getHeight() / (float) printed.getWidth());
-        LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(side + 2 * b, Math.min(artH, (int) (side * 1.1f)) + 2 * b);
-        ap.gravity = Gravity.CENTER_HORIZONTAL;
         art.setOnClickListener(new View.OnClickListener() {
             public void onClick(View x) { launchPackage(pkg); }
         });
-        playPage.addView(art, ap);
+        android.widget.FrameLayout artBox = new android.widget.FrameLayout(this);
+        artBox.addView(art, new android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
+        LinearLayout.LayoutParams abp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
+        abp.leftMargin = abp.rightMargin = -(int) (14 * d);              // nearly to the screen's edges
+        playPage.addView(artBox, abp);
 
         TextView title = make(17, INK);
         title.setTypeface(Fonts.display(this));
@@ -698,7 +700,7 @@ public class LauncherActivity extends Activity {
         title.setMaxLines(2);
         title.setEllipsize(TextUtils.TruncateAt.END);
         title.setText(Media.title(mc));
-        title.setPadding(0, (int) (12 * d), 0, (int) (1 * d));
+        title.setPadding(0, (int) (8 * d), 0, (int) (1 * d));
         playPage.addView(title);
         MediaMetadataSafe md = new MediaMetadataSafe(mc);
         String who = Media.subtitle(mc), album = md.album();
@@ -713,7 +715,7 @@ public class LauncherActivity extends Activity {
         LinearLayout prog = new LinearLayout(this);
         prog.setOrientation(LinearLayout.HORIZONTAL);
         prog.setGravity(Gravity.CENTER_VERTICAL);
-        prog.setPadding(0, (int) (12 * d), 0, (int) (10 * d));
+        prog.setPadding(0, (int) (8 * d), 0, (int) (8 * d));
         playTime = make(9.5f, INK);
         playLeft = make(9.5f, FADE);
         playBar = new NowPlaying.DotBar(this, d);
@@ -737,27 +739,10 @@ public class LauncherActivity extends Activity {
         ctl.addView(control(podcast ? "30s »" : "next »", false, "media:skip", new Runnable() {
             public void run() { if (podcast) tc.fastForward(); else tc.skipToNext(); }
         }));
-        for (int i = 0; i < ctl.getChildCount(); i++) ctl.getChildAt(i).getLayoutParams().height = (int) (46 * d);
+        for (int i = 0; i < ctl.getChildCount(); i++) ctl.getChildAt(i).getLayoutParams().height = (int) (44 * d);
         playPage.addView(ctl, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        // the bottom of the receipt
-        View cut = new DashDivider(this, d, FADE);
-        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (6 * d));
-        cp.setMargins(0, (int) (14 * d), 0, (int) (4 * d));
-        playPage.addView(cut, cp);
-        TextView open = make(9, FADE);
-        open.setLetterSpacing(0.2f);
-        open.setGravity(Gravity.CENTER);
-        open.setText(("open " + Media.label(pkg) + " ↗   ·   " + new SimpleDateFormat("d MMM  HH:mm", Locale.US).format(new Date()))
-                .toUpperCase(Locale.US));
-        open.setPadding(0, (int) (4 * d), 0, (int) (4 * d));
-        open.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View x) { launchPackage(pkg); }
-        });
-        playPage.addView(dpad(open, FADE, "media:open"));
-
-        playPage.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
-        playPage.addView(hint("today ↓"));
+        playPage.addView(new View(this), new LinearLayout.LayoutParams(1, (int) (4 * d)));
     }
 
     /** The album name, if the app gives one. */
