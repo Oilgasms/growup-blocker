@@ -102,6 +102,11 @@ public class LauncherActivity extends Activity {
     private LinearLayout shortcutBox, homeAppsBox, mediaBox, weatherBody, appsBox, inboxBody;
     private InboxList inboxList;
     private SnapScroll homeScroll;
+    private LinearLayout playPage;
+    private View deskPage;
+    private TextView homeHint, playTime, playLeft;
+    private NowPlaying.DotBar playBar;
+    private MediaController watched;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private android.view.GestureDetector gestures;
 
@@ -218,6 +223,8 @@ public class LauncherActivity extends Activity {
         super.onPause();
         try { unregisterReceiver(tick); } catch (RuntimeException ignored) {}
         try { unregisterReceiver(notif); } catch (RuntimeException ignored) {}
+        handler.removeCallbacks(playTick);
+        watch(null);
         try {
             ((android.hardware.camera2.CameraManager) getSystemService(CAMERA_SERVICE))
                     .unregisterTorchCallback(torchWatch);
@@ -342,7 +349,7 @@ public class LauncherActivity extends Activity {
             public void onClick(View x) {
                 if (!ScreenTime.allowed(LauncherActivity.this))
                     go(new Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS));
-                else if (homeScroll != null) homeScroll.snapTo(2);
+                else if (homeScroll != null) homeScroll.snapTo(deskPage);
             }
         });
         dpad(screenView, FADE, "screen");
@@ -356,8 +363,14 @@ public class LauncherActivity extends Activity {
         home.addView(col, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         home.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
-        home.addView(hint("today ↓"));
+        home.addView(homeHint = hint("today ↓"));
         pad(home);
+
+        // Scroll down from home while something plays: NOW PLAYING - the cover printed in dots, and the buttons.
+        playPage = column();
+        playPage.setGravity(Gravity.CENTER_HORIZONTAL);
+        pad(playPage);
+        playPage.setVisibility(View.GONE);
 
         // Scroll down once: TODAY - workout, bible reading, news brief, and how the week's gone.
         LinearLayout today = column();
@@ -402,8 +415,9 @@ public class LauncherActivity extends Activity {
         f1Box.setOrientation(LinearLayout.VERTICAL);
         desk.addView(f1Box);
         pad(desk);
+        deskPage = desk;
 
-        homeScroll = new SnapScroll(this, home, today, desk);
+        homeScroll = new SnapScroll(this, home, playPage, today, desk);
         return homeScroll;
     }
 
@@ -489,7 +503,7 @@ public class LauncherActivity extends Activity {
         }
 
         if (Sections.on(this, "media")) refreshMedia();
-        else mediaBox.removeAllViews();
+        else { mediaBox.removeAllViews(); showPlayPage(false); }
 
         shortcutBox.removeAllViews();
         for (int i = 0; i < Config.SHORTCUTS.length; i++) {
@@ -579,55 +593,201 @@ public class LauncherActivity extends Activity {
     // ---------------------------------------------------------------- now playing
     private final Runnable refreshSoon = new Runnable() { public void run() { refreshMedia(); } };
 
+    /** Media apps tell us about new tracks and pause / play straight away, not just via their notification. */
+    private final MediaController.Callback mediaWatch = new MediaController.Callback() {
+        @Override public void onMetadataChanged(android.media.MediaMetadata m) { soon(); }
+        @Override public void onPlaybackStateChanged(android.media.session.PlaybackState st) { soon(); }
+        @Override public void onSessionDestroyed() { soon(); }
+        private void soon() {
+            handler.removeCallbacks(refreshSoon);
+            handler.postDelayed(refreshSoon, 250);
+        }
+    };
+
+    private void watch(MediaController mc) {
+        if (watched != null && mc != null && watched.getSessionToken().equals(mc.getSessionToken())) return;
+        if (watched != null) try { watched.unregisterCallback(mediaWatch); } catch (Exception ignored) {}
+        watched = mc;
+        if (mc != null) try { mc.registerCallback(mediaWatch, handler); } catch (Exception ignored) {}
+    }
+
+    private void showPlayPage(boolean show) {
+        if (homeScroll == null || playPage == null) return;
+        homeScroll.setShown(playPage, show);
+        homeHint.setText((show ? "now playing ↓" : "today ↓").toUpperCase(Locale.US));
+        handler.removeCallbacks(playTick);
+        if (show) handler.postDelayed(playTick, 1000);
+    }
+
     /**
-     * NOW PLAYING (only while something plays, or was just paused): title, artist / show,
-     * then  « replay   [ pause ]   skip »  - no unlock needed.
+     * Home: one line - what's playing - that takes you down to the NOW PLAYING sheet (only while something
+     * plays, or was just paused). The sheet: the cover printed in dots like a receipt camera, title and
+     * artist, a dotted progress bar, and  « prev  [ pause ]  next »  - no unlock needed.
      */
     private void refreshMedia() {
         Object focusTag = focusedTag();
         mediaBox.removeAllViews();
         final MediaController mc = Media.current(this);
-        if (mc == null) { restoreFocus(focusTag); return; }
-        final boolean playing = Media.isPlaying(mc), podcast = Media.isPodcast(mc);
+        watch(mc);
+        if (mc == null) { showPlayPage(false); restoreFocus(focusTag); return; }
+        final boolean playing = Media.isPlaying(mc);
         final String pkg = mc.getPackageName();
 
-        mediaBox.addView(sectionLabel(playing ? "NOW PLAYING" : "PAUSED"));
-
-        LinearLayout info = new LinearLayout(this);
-        info.setOrientation(LinearLayout.VERTICAL);
-        TextView title = make(12 * HOME_K, INK);
-        title.setSingleLine(true);
-        title.setEllipsize(TextUtils.TruncateAt.END);
-        title.setText(Media.title(mc));
-        TextView sub = make(9.5f * HOME_K, FADE);
-        sub.setSingleLine(true);
-        sub.setEllipsize(TextUtils.TruncateAt.END);
+        // the line on home
+        TextView line = make(10.5f * HOME_K, INK);
+        line.setSingleLine(true);
+        line.setEllipsize(TextUtils.TruncateAt.END);
+        line.setGravity(Gravity.CENTER);
         String st = Media.subtitle(mc);
-        sub.setText((st.isEmpty() ? "" : st + "  ·  ") + Media.label(pkg));
-        sub.setPadding(0, (int) (1 * d), 0, 0);
-        info.addView(title);
-        info.addView(sub);
-        info.setOnClickListener(new View.OnClickListener() {
+        SpannableStringBuilder sb = new SpannableStringBuilder(playing ? "▶  " : "❚❚  ");
+        int b0 = sb.length();
+        sb.append(Media.title(mc));
+        sb.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), b0, sb.length(), 0);
+        if (!st.isEmpty()) sb.append("  ·  ").append(st);
+        line.setText(sb);
+        line.setPadding(0, (int) (10 * HOME_K * d), 0, (int) (4 * d));
+        line.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View x) { if (homeScroll != null) homeScroll.snapTo(playPage); }
+        });
+        mediaBox.addView(dpad(line, INK, "media:line"));
+
+        buildPlayPage(mc, playing, pkg);
+        showPlayPage(true);
+        restoreFocus(focusTag);
+    }
+
+    private void buildPlayPage(final MediaController mc, final boolean playing, final String pkg) {
+        final boolean podcast = Media.isPodcast(mc);
+        playPage.removeAllViews();
+        playPage.addView(hint("↑ home"));
+        playPage.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
+
+        TextView kick = make(9, FADE);
+        kick.setLetterSpacing(0.3f);
+        kick.setGravity(Gravity.CENTER);
+        kick.setText(((playing ? "NOW PLAYING" : "PAUSED") + "  ·  " + Media.label(pkg)).toUpperCase(Locale.US));
+        playPage.addView(kick);
+        DoubleRule rule = new DoubleRule(this, d);
+        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (5 * d));
+        rp.setMargins(0, (int) (6 * d), 0, (int) (10 * d));
+        playPage.addView(rule, rp);
+
+        // the cover, printed: about 96 dots across, each a round thermal dot
+        android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+        int side = Math.min(dm.widthPixels - (int) (60 * d), (int) (dm.heightPixels * 0.40f));
+        String key = Media.title(mc) + "|" + Media.subtitle(mc);
+        android.graphics.Bitmap cover = NowPlaying.cover(mc);
+        android.graphics.Bitmap printed = cover != null ? NowPlaying.print(cover, key, 96, 4) : NowPlaying.blank(64, 6);
+        android.widget.ImageView art = new android.widget.ImageView(this);
+        art.setImageBitmap(printed);
+        art.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+        art.setBackground(border(1f));
+        int b = (int) (3 * d);
+        art.setPadding(b, b, b, b);
+        int artH = printed == null ? side : Math.round(side * printed.getHeight() / (float) printed.getWidth());
+        LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(side + 2 * b, Math.min(artH, (int) (side * 1.1f)) + 2 * b);
+        ap.gravity = Gravity.CENTER_HORIZONTAL;
+        art.setOnClickListener(new View.OnClickListener() {
             public void onClick(View x) { launchPackage(pkg); }
         });
-        mediaBox.addView(dpad(info, INK, "media:info"));
+        playPage.addView(art, ap);
+
+        TextView title = make(17, INK);
+        title.setTypeface(Fonts.display(this));
+        title.setGravity(Gravity.CENTER);
+        title.setMaxLines(2);
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        title.setText(Media.title(mc));
+        title.setPadding(0, (int) (12 * d), 0, (int) (1 * d));
+        playPage.addView(title);
+        MediaMetadataSafe md = new MediaMetadataSafe(mc);
+        String who = Media.subtitle(mc), album = md.album();
+        TextView sub = make(10.5f, FADE);
+        sub.setGravity(Gravity.CENTER);
+        sub.setSingleLine(true);
+        sub.setEllipsize(TextUtils.TruncateAt.END);
+        sub.setText(who + (!album.isEmpty() && !album.equals(who) && !album.equals(Media.title(mc)) ? "  ·  " + album : ""));
+        playPage.addView(sub);
+
+        // 1:23 ●●●●●●○○○○○○ 3:45
+        LinearLayout prog = new LinearLayout(this);
+        prog.setOrientation(LinearLayout.HORIZONTAL);
+        prog.setGravity(Gravity.CENTER_VERTICAL);
+        prog.setPadding(0, (int) (12 * d), 0, (int) (10 * d));
+        playTime = make(9.5f, INK);
+        playLeft = make(9.5f, FADE);
+        playBar = new NowPlaying.DotBar(this, d);
+        prog.addView(playTime);
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(0, (int) (10 * d), 1f);
+        bp.setMargins((int) (8 * d), 0, (int) (8 * d), 0);
+        prog.addView(playBar, bp);
+        prog.addView(playLeft);
+        playPage.addView(prog, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        updateProgress(mc);
 
         final MediaController.TransportControls tc = mc.getTransportControls();
         LinearLayout ctl = new LinearLayout(this);
         ctl.setOrientation(LinearLayout.HORIZONTAL);
-        ctl.setPadding(0, (int) (7 * HOME_K * d), 0, 0);
-        ctl.addView(control("« replay", false, "media:replay", new Runnable() {
-            public void run() { if (podcast) tc.rewind(); else tc.seekTo(0); }
+        ctl.addView(control(podcast ? "« 10s" : "« prev", false, "media:replay", new Runnable() {
+            public void run() { if (podcast) tc.rewind(); else tc.skipToPrevious(); }
         }));
         ctl.addView(control(playing ? "pause" : "play", true, "media:main", new Runnable() {
             public void run() { if (playing) tc.pause(); else tc.play(); }
         }));
-        ctl.addView(control("skip »", false, "media:skip", new Runnable() {
+        ctl.addView(control(podcast ? "30s »" : "next »", false, "media:skip", new Runnable() {
             public void run() { if (podcast) tc.fastForward(); else tc.skipToNext(); }
         }));
-        mediaBox.addView(ctl);
-        restoreFocus(focusTag);
+        for (int i = 0; i < ctl.getChildCount(); i++) ctl.getChildAt(i).getLayoutParams().height = (int) (46 * d);
+        playPage.addView(ctl, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // the bottom of the receipt
+        View cut = new DashDivider(this, d, FADE);
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (6 * d));
+        cp.setMargins(0, (int) (14 * d), 0, (int) (4 * d));
+        playPage.addView(cut, cp);
+        TextView open = make(9, FADE);
+        open.setLetterSpacing(0.2f);
+        open.setGravity(Gravity.CENTER);
+        open.setText(("open " + Media.label(pkg) + " ↗   ·   " + new SimpleDateFormat("d MMM  HH:mm", Locale.US).format(new Date()))
+                .toUpperCase(Locale.US));
+        open.setPadding(0, (int) (4 * d), 0, (int) (4 * d));
+        open.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View x) { launchPackage(pkg); }
+        });
+        playPage.addView(dpad(open, FADE, "media:open"));
+
+        playPage.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
+        playPage.addView(hint("today ↓"));
     }
+
+    /** The album name, if the app gives one. */
+    private static final class MediaMetadataSafe {
+        private final android.media.MediaMetadata md;
+        MediaMetadataSafe(MediaController mc) { md = mc.getMetadata(); }
+        String album() {
+            if (md == null) return "";
+            String a = md.getString(android.media.MediaMetadata.METADATA_KEY_ALBUM);
+            return a == null ? "" : a;
+        }
+    }
+
+    private void updateProgress(MediaController mc) {
+        if (playTime == null) return;
+        long pos = NowPlaying.position(mc), dur = NowPlaying.duration(mc);
+        if (dur > 0) pos = Math.min(pos, dur);
+        playTime.setText(NowPlaying.clock(pos));
+        playLeft.setText(dur > 0 ? NowPlaying.clock(dur) : "--:--");
+        playBar.set(dur > 0 ? pos / (float) dur : 0);
+    }
+
+    /** While the sheet is on screen and playing: the time and the dots move along (every few seconds: e-ink). */
+    private final Runnable playTick = new Runnable() {
+        public void run() {
+            if (homeScroll == null || playPage == null || playPage.getVisibility() == View.GONE) return;
+            if (watched != null && homeScroll.isOn(playPage) && Media.isPlaying(watched)) updateProgress(watched);
+            handler.postDelayed(this, 3000);
+        }
+    };
 
     /** A big receipt-style box button: outlined, filled (inverted) when pressed or D-pad selected. */
     private TextView control(String s, boolean main, String tag, final Runnable action) {
@@ -2381,17 +2541,19 @@ public class LauncherActivity extends Activity {
     }
 
     /**
-     * Two full-screen pages stacked vertically (home, then TODAY) that snap: a flick or a drag past
-     * halfway moves to the other page, anything less springs back.
+     * Full-screen pages stacked vertically (home, now playing, TODAY, DESK) that snap: a flick or a drag past
+     * halfway moves to the next page, anything less springs back. A page set to GONE (now playing, when
+     * nothing plays) is skipped; the last page can run longer than a screen and scrolls freely.
      */
     private static class SnapScroll extends ScrollView {
         private final View[] pages;
         private boolean flung;
-        private int page;
+        private View at;                                  // the page we're on
 
         SnapScroll(Context c, View... pages) {
             super(c);
             this.pages = pages;
+            this.at = pages[0];
             setVerticalScrollBarEnabled(false);
             setOverScrollMode(OVER_SCROLL_NEVER);
             setBackgroundColor(PAPER);
@@ -2403,25 +2565,43 @@ public class LauncherActivity extends Activity {
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         }
 
-        private int last() { return pages.length - 1; }
+        private java.util.List<View> shown() {
+            java.util.List<View> l = new java.util.ArrayList<View>();
+            for (View v : pages) if (v.getVisibility() != View.GONE) l.add(v);
+            return l;
+        }
+
+        private int last() { return shown().size() - 1; }
+
+        private int page() { return Math.max(0, shown().indexOf(at)); }
 
         @Override
         protected void onSizeChanged(final int w, final int h, int ow, int oh) {
             super.onSizeChanged(w, h, ow, oh);
             if (h <= 0 || h == oh) return;
-            post(new Runnable() {
-                public void run() {
-                    for (int i = 0; i < pages.length; i++) {
-                        if (i < last()) pages[i].getLayoutParams().height = h;
-                        else {
-                            pages[i].getLayoutParams().height = ViewGroup.LayoutParams.WRAP_CONTENT;
-                            pages[i].setMinimumHeight(h);     // the last page can run longer than a screen
-                        }
-                        pages[i].requestLayout();
-                    }
-                    post(new Runnable() { public void run() { scrollTo(0, page * h); } });
+            post(new Runnable() { public void run() { layoutPages(h); } });
+        }
+
+        private void layoutPages(final int h) {
+            java.util.List<View> l = shown();
+            for (int i = 0; i < l.size(); i++) {
+                View v = l.get(i);
+                if (i < l.size() - 1) { v.getLayoutParams().height = h; v.setMinimumHeight(0); }
+                else {
+                    v.getLayoutParams().height = ViewGroup.LayoutParams.WRAP_CONTENT;
+                    v.setMinimumHeight(h);                 // the last page can run longer than a screen
                 }
-            });
+                v.requestLayout();
+            }
+            post(new Runnable() { public void run() { scrollTo(0, page() * h); } });
+        }
+
+        /** Show or hide a page (now playing), keeping the page we're on - or going home if that one goes. */
+        void setShown(View v, boolean show) {
+            if ((v.getVisibility() != View.GONE) == show) return;
+            if (!show && at == v) at = pages[0];
+            v.setVisibility(show ? View.VISIBLE : View.GONE);
+            if (getHeight() > 0) layoutPages(getHeight());
         }
 
         @Override
@@ -2458,7 +2638,7 @@ public class LauncherActivity extends Activity {
 
         @Override
         protected int computeScrollDeltaToGetChildRectOnScreen(Rect r) {
-            if (page != last()) return 0;
+            if (page() != last()) return 0;
             int delta = super.computeScrollDeltaToGetChildRectOnScreen(r);
             int end = last() * getHeight();
             if (getScrollY() + delta < end) delta = end - getScrollY();
@@ -2468,22 +2648,32 @@ public class LauncherActivity extends Activity {
         @Override
         public void requestChildFocus(View child, View focused) {
             super.requestChildFocus(child, focused);
+            java.util.List<View> l = shown();
             int p = 0;
-            for (int i = 0; i < pages.length; i++) if (inside(focused, pages[i])) p = i;
+            for (int i = 0; i < l.size(); i++) if (inside(focused, l.get(i))) p = i;
             int y = getScrollY(), h = getHeight();
             boolean off = p < last() ? y != p * h : y < p * h;
-            if (p != page || off) snapTo(p);
+            if (p != page() || off) snapTo(p);
         }
 
         /** On the last (long) page the arrows scroll through stretches with nothing to select. */
         boolean dpadScroll(View cur, View next, boolean down) {
             int h = getHeight(), y = getScrollY(), end = last() * h;
-            if (h <= 0 || page != last() || y < end - 2) return false;
+            if (h <= 0 || page() != last() || y < end - 2) return false;
             return scrollInstead(this, cur, next, down, end);
         }
 
+        boolean isOn(View v) { return at == v; }
+
+        void snapTo(View v) {
+            int i = shown().indexOf(v);
+            if (i >= 0) snapTo(i);
+        }
+
         void snapTo(int p) {
-            page = p;
+            java.util.List<View> l = shown();
+            p = Math.max(0, Math.min(l.size() - 1, p));
+            at = l.get(p);
             smoothScrollTo(0, p * getHeight());
         }
     }

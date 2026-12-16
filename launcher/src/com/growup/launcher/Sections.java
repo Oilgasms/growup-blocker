@@ -11,7 +11,7 @@ final class Sections {
             {"#HOME", ""},
             {"glance", "Weather line under the clock"},
             {"phone", "Time on the phone today"},
-            {"media", "Now playing controls (Spotify / AntennaPod)"},
+            {"media", "Now playing sheet (Spotify / AntennaPod)"},
             {"torch", "Flashlight on long-press of the clock"},
             {"raccoon", "8-bit raccoon that follows the d-pad"},
             {"#TODAY PAGE", ""},
