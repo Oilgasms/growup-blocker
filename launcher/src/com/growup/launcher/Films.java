@@ -33,6 +33,8 @@ final class Films {
     private Films() {}
 
     static final String PREF_FRIENDS = "lb_friends";
+    static final String PREF_ME = "lb_me";
+    private static final int MAX_FRIENDS = 40;
     private static final int KEEP = 30;
 
     static final class Entry {
@@ -47,10 +49,24 @@ final class Films {
         return c.getSharedPreferences("films", Context.MODE_PRIVATE);
     }
 
-    /** The usernames from setup: "sam, jo" or pasted profile links. */
+    /** Your own username from setup, or "". */
+    static String me(Context c) {
+        List<String> u = users(c.getSharedPreferences(ReaderActivity.PREFS, Context.MODE_PRIVATE).getString(PREF_ME, ""));
+        return u.isEmpty() ? "" : u.get(0);
+    }
+
+    /** Everyone you follow on Letterboxd (read from your profile), plus any names typed in setup. */
     static List<String> friends(Context c) {
-        String raw = c.getSharedPreferences(ReaderActivity.PREFS, Context.MODE_PRIVATE).getString(PREF_FRIENDS, "");
-        return users(raw);
+        List<String> out = users(c.getSharedPreferences(ReaderActivity.PREFS, Context.MODE_PRIVATE).getString(PREF_FRIENDS, ""));
+        if (!me(c).isEmpty()) {
+            for (String u : users(prefs(c).getString("following", ""))) if (!out.contains(u)) out.add(u);
+        }
+        return out;
+    }
+
+    /** True when there's someone to read: your username, or typed names. */
+    static boolean setUp(Context c) {
+        return !me(c).isEmpty() || !friends(c).isEmpty();
     }
 
     static List<String> users(String raw) {
@@ -71,7 +87,19 @@ final class Films {
         new Thread(new Runnable() {
             public void run() {
                 try {
+                    String me = me(c);
+                    SharedPreferences p = prefs(c);
+                    boolean daily = System.currentTimeMillis() - p.getLong("following_at", 0) > 86400_000L
+                            || !me.equals(p.getString("following_of", ""));
+                    if (!me.isEmpty() && daily) {             // who you follow, once a day
+                        try {
+                            List<String> f = following(me);
+                            if (!f.isEmpty()) p.edit().putString("following", join(f)).putString("following_of", me)
+                                    .putLong("following_at", System.currentTimeMillis()).apply();
+                        } catch (Exception ignored) {}
+                    }
                     List<String> us = friends(c);
+                    if (us.size() > MAX_FRIENDS) us = us.subList(0, MAX_FRIENDS);
                     List<Entry> all = new ArrayList<>();
                     for (String u : us) {
                         try { all.addAll(parse(u, get("https://letterboxd.com/" + u + "/rss/"))); }
@@ -101,6 +129,46 @@ final class Films {
             }
         });
         return new ArrayList<>(all.subList(0, Math.min(n, all.size())));
+    }
+
+    // ---------------------------------------------------------------- who you follow
+    private static final java.util.Set<String> NOT_PEOPLE = new java.util.HashSet<>(java.util.Arrays.asList(
+            "film", "films", "lists", "list", "members", "journal", "about", "pro", "patron", "search", "settings",
+            "activity", "sign-in", "create-account", "welcome", "legal", "contact", "apps", "showdown", "year-in-review",
+            "tag", "tags", "director", "actor", "studio", "crew", "reviews", "diary", "watchlist", "likes", "following",
+            "followers", "blocked", "page", "s", "api", "mobile", "gift-guide", "upcoming", "popular", "hq", "news"));
+
+    /** The usernames on letterboxd.com/ME/following/, page by page. */
+    static List<String> following(String me) throws Exception {
+        List<String> out = new ArrayList<>();
+        for (int page = 1; page <= 8 && out.size() < 200; page++) {
+            String html = get("https://letterboxd.com/" + me + "/following/" + (page > 1 ? "page/" + page + "/" : ""));
+            int before = out.size();
+            for (String u : people(html, me)) if (!out.contains(u)) out.add(u);
+            if (out.size() == before || !html.contains("/following/page/" + (page + 1) + "/")) break;
+        }
+        return out;
+    }
+
+    /** The members listed in a following page's table (the name links), leaving out you and site pages. */
+    static List<String> people(String html, String me) {
+        List<String> out = new ArrayList<>();
+        int a = html.indexOf("table-person");
+        String body = a < 0 ? html : html.substring(a);
+        Matcher m = Pattern.compile("<a[^>]*href=\"/([A-Za-z0-9_]+)/\"[^>]*>").matcher(body);
+        while (m.find()) {
+            String tagText = m.group(0), u = m.group(1).toLowerCase(Locale.US);
+            if (!tagText.contains("name") && !tagText.contains("avatar")) continue;     // only the person links
+            if (u.equals(me) || NOT_PEOPLE.contains(u) || out.contains(u)) continue;
+            out.add(u);
+        }
+        return out;
+    }
+
+    private static String join(List<String> l) {
+        StringBuilder b = new StringBuilder();
+        for (String s : l) b.append(b.length() == 0 ? "" : ",").append(s);
+        return b.toString();
     }
 
     // ---------------------------------------------------------------- the feed

@@ -236,7 +236,7 @@ public class LauncherActivity extends Activity {
                 public void run() { handler.post(new Runnable() { public void run() { renderF1(); } }); }
             });
         }
-        if (Sections.on(this, "films") && !Films.friends(this).isEmpty() && Films.isStale(this)) {
+        if (Sections.on(this, "films") && Films.setUp(this) && Films.isStale(this)) {
             Films.refresh(this, new Runnable() {
                 public void run() { handler.post(new Runnable() { public void run() { renderFilms(); } }); }
             });
@@ -2445,12 +2445,13 @@ public class LauncherActivity extends Activity {
         if (!Sections.on(this, "films")) return;
         final SharedPreferences p = Films.prefs(this);
         final boolean open = p.getBoolean("open", false);
-        final boolean none = Films.friends(this).isEmpty();
+        final boolean none = !Films.setUp(this);
         final List<Films.Entry> feed = Films.load(this);
 
         String sum;
-        if (none) sum = "add friends in setup";
-        else if (feed.isEmpty()) sum = p.getLong("at", 0) == 0 ? "once you're online" : "nothing logged yet";
+        if (none) sum = "add your username in setup";
+        else if (feed.isEmpty()) sum = p.getLong("at", 0) == 0 ? "once you're online"
+                : Films.friends(this).isEmpty() ? "can't see who you follow" : "nothing logged yet";
         else {
             Films.Entry e = feed.get(0);
             String st = Films.stars(e.stars);

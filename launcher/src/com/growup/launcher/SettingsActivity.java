@@ -28,7 +28,7 @@ import android.widget.Toast;
  */
 public class SettingsActivity extends Activity {
 
-    private EditText bible, workout, news, skip, foxNames, friends;
+    private EditText bible, workout, news, skip, foxNames, lbMe, friends;
     private float d;
 
     @Override
@@ -72,11 +72,15 @@ public class SettingsActivity extends Activity {
         col.addView(note("Names as they show in Messages / Messenger / WhatsApp, comma-separated. "
                 + "While a text from them is waiting, the raccoon is a fox (on the wallpaper too)."));
 
-        col.addView(label("Friends on Letterboxd"));
+        col.addView(label("Your Letterboxd username"));
+        lbMe = field(p.getString(Films.PREF_ME, ""));
+        col.addView(lbMe);
+        col.addView(note("FILMS on the desk page shows what the people you follow watched, with their stars "
+                + "and reviews. Who you follow is read from your public profile once a day."));
+        col.addView(label("Also show (Letterboxd usernames)"));
         friends = field(p.getString(Films.PREF_FRIENDS, ""));
         col.addView(friends);
-        col.addView(note("Their Letterboxd usernames, comma-separated (or paste their profile links). "
-                + "FILMS on the desk page shows what they watched, their stars and reviews."));
+        col.addView(note("Optional, comma-separated: anyone else to include."));
 
         Button save = button("Save");
         save.setOnClickListener(new View.OnClickListener() {
@@ -87,6 +91,7 @@ public class SettingsActivity extends Activity {
                         .putString("url_news", news.getText().toString().trim())
                         .putString(NotifService.PREF_EMAIL_SKIP, skip.getText().toString().trim())
                         .putString(Raccoon.PREF_FOX, foxNames.getText().toString().trim())
+                        .putString(Films.PREF_ME, lbMe.getText().toString().trim())
                         .putString(Films.PREF_FRIENDS, friends.getText().toString().trim())
                         .apply();
                 Toast.makeText(SettingsActivity.this, "Saved", Toast.LENGTH_SHORT).show();
