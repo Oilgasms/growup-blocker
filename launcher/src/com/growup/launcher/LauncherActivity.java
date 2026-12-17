@@ -2922,14 +2922,14 @@ public class LauncherActivity extends Activity {
             final int idx = i;
             Todos.Item it = items.get(i);
             TextView t = make(13, it.done ? FADE : INK);
-            t.setText((it.done ? "■  " : "□  ") + it.text);
+            t.setText(it.text);
+            t.setLineSpacing(0, 1.1f);
             if (it.done) t.setPaintFlags(t.getPaintFlags() | Paint.STRIKE_THRU_TEXT_FLAG);
-            int v = (int) (5 * d);
-            t.setPadding(0, v, 0, v);
-            t.setOnClickListener(new View.OnClickListener() {
+            LinearLayout r = todoLine(it.done ? "■" : "□", it.done ? FADE : INK, t);
+            r.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View x) { Todos.toggle(LauncherActivity.this, idx); refreshHome(); }
             });
-            t.setOnLongClickListener(new View.OnLongClickListener() {
+            r.setOnLongClickListener(new View.OnLongClickListener() {
                 public boolean onLongClick(View x) {
                     Todos.remove(LauncherActivity.this, idx);
                     Toast.makeText(LauncherActivity.this, "Deleted", Toast.LENGTH_SHORT).show();
@@ -2937,17 +2937,30 @@ public class LauncherActivity extends Activity {
                     return true;
                 }
             });
-            todoBox.addView(dpad(t, INK, "todo:" + i));
+            todoBox.addView(dpad(r, INK, "todo:" + i));
         }
         TextView add = make(13, RED);
         add.setTypeface(Fonts.monoBold(this));
-        add.setText("+  add");
-        int v = (int) (5 * d);
-        add.setPadding(0, v, 0, v);
-        add.setOnClickListener(new View.OnClickListener() {
+        add.setText("add");
+        LinearLayout r = todoLine("+", RED, add);
+        r.setOnClickListener(new View.OnClickListener() {
             public void onClick(View x) { askTodo(); }
         });
-        todoBox.addView(dpad(add, RED, "todo:add"));
+        todoBox.addView(dpad(r, RED, "todo:add"));
+    }
+
+    /** A to-do line: the box in its own column, so a long to-do wraps under its words, not under the box. */
+    private LinearLayout todoLine(String box, int colour, TextView text) {
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        int v = (int) (7 * d);                                         // the same rhythm as the rest of the desk
+        r.setPadding(0, v, 0, v);
+        TextView b = make(13, colour);
+        b.setText(box);
+        if (colour == RED) b.setTypeface(Fonts.monoBold(this));
+        r.addView(b, new LinearLayout.LayoutParams((int) (24 * d), ViewGroup.LayoutParams.WRAP_CONTENT));
+        r.addView(text, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        return r;
     }
 
     private void askTodo() {
