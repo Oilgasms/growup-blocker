@@ -91,6 +91,7 @@ public class LauncherActivity extends Activity {
     private ViewFlipper flipper;
     private TextView footer;
     private TextView clockView, dateView, alarmView, screenView, torchView;
+    private View funHead;
     private LinearLayout screenBox, todoBox, usedBox, askBox, alarmBox, spotifyBox;
     private TextView glanceView, daylightView, focusView;
     private View timerView, focusRowView, quickView;
@@ -523,11 +524,15 @@ public class LauncherActivity extends Activity {
         spotifyBox = new LinearLayout(this);                  // "play …" on Spotify
         spotifyBox.setOrientation(LinearLayout.VERTICAL);
         desk.addView(spotifyBox);
-        desk.addView(focusRowView = focusRow());
-        desk.addView(quickView = quickRow());
+        focusRowView = focusRow();                            // focus and screen time are off the desk now
+        quickView = new LinearLayout(this);                   // PHONE: wifi · sound · bt · data · ink
+        ((LinearLayout) quickView).setOrientation(LinearLayout.VERTICAL);
+        ((LinearLayout) quickView).addView(groupHead("PHONE", null));
+        ((LinearLayout) quickView).addView(quickRow());
+        desk.addView(quickView);
         screenBox = new LinearLayout(this);
         screenBox.setOrientation(LinearLayout.VERTICAL);
-        desk.addView(screenBox);
+        desk.addView(funHead = groupHead("ENTERTAINMENT", "hold to update"));
         hockeyBox = new LinearLayout(this);                   // hockey last: scores, standings, leaders
         hockeyBox.setOrientation(LinearLayout.VERTICAL);
         desk.addView(hockeyBox);
@@ -915,9 +920,9 @@ public class LauncherActivity extends Activity {
         timerView.setVisibility(Sections.on(this, "timers") ? View.VISIBLE : View.GONE);
         renderAlarm();
         renderSpotify();
-        focusRowView.setVisibility(Sections.on(this, "focus") ? View.VISIBLE : View.GONE);
         quickView.setVisibility(Sections.on(this, "quick") ? View.VISIBLE : View.GONE);
-        refreshScreenTime();
+        funHead.setVisibility(Sections.on(this, "nhl") || Sections.on(this, "standings") || Sections.on(this, "leaders")
+                || Sections.on(this, "f1") || Sections.on(this, "films") ? View.VISIBLE : View.GONE);
         restoreFocus(focusTag);
         renderInbox();
     }
@@ -2295,7 +2300,7 @@ public class LauncherActivity extends Activity {
             if (rollSig.equals("ask")) return;
             rollSig = "ask";
             rollBox.removeAllViews();
-            rollBox.addView(sectionLabel("ROLL"));
+            rollBox.addView(groupHead("ROLL", null));
             TextView t = make(11.5f, INK);
             t.setText("▸ let the roll see your photos");
             t.setPadding(0, (int) (6 * d), 0, (int) (6 * d));
@@ -2329,7 +2334,7 @@ public class LauncherActivity extends Activity {
         boolean fresh = !rollSig.isEmpty() && !rollSig.equals("ask");    // a new photo since the roll was last printed
         rollSig = sig;
         rollBox.removeAllViews();
-        rollBox.addView(sectionLabel(items.isEmpty() ? "ROLL" : "ROLL · " + Roll.stamp(items.get(items.size() - 1)) + " – " + Roll.stamp(items.get(0))));
+        rollBox.addView(groupHead("ROLL", items.isEmpty() ? null : Roll.stamp(items.get(items.size() - 1)) + " – " + Roll.stamp(items.get(0))));
         if (items.isEmpty()) {
             TextView t = make(11.5f, FADE);
             t.setText("no photos yet");
@@ -2944,8 +2949,10 @@ public class LauncherActivity extends Activity {
         if (todoBox == null) return;
         todoBox.removeAllViews();
         if (!Sections.on(this, "todo")) return;
-        todoBox.addView(sectionLabel("TO DO"));
         List<Todos.Item> items = Todos.load(this);
+        int left = 0;
+        for (Todos.Item it : items) if (!it.done) left++;
+        todoBox.addView(groupHead("NOTES", left == 0 ? null : left + " to do"));
         for (int i = 0; i < items.size(); i++) {
             final int idx = i;
             Todos.Item it = items.get(i);
@@ -3073,7 +3080,6 @@ public class LauncherActivity extends Activity {
     private View quickRow() {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.addView(sectionLabel("QUICK"));
         LinearLayout r = new LinearLayout(this);
         r.setOrientation(LinearLayout.HORIZONTAL);
         final String[][] items = {
@@ -3874,7 +3880,7 @@ public class LauncherActivity extends Activity {
         Object focusTag = focusedTag();
         spotifyBox.removeAllViews();
         if (!Sections.on(this, "spotify") || !Spotify.installed(this)) return;
-        spotifyBox.addView(sectionLabel("PLAY"));
+        spotifyBox.addView(groupHead("MUSIC", "Spotify"));
         TextView box = make(12.5f, INK);
         box.setText("▸ play on Spotify…");
         int v = (int) (8 * d);
@@ -4492,6 +4498,34 @@ public class LauncherActivity extends Activity {
     }
 
     /** A bold red hairline, like the rule under the masthead. */
+    /** DESK group heading: big bold word, a note on the right, a solid rule under, room above. */
+    private View groupHead(String title, String hint) {
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(0, (int) (26 * d), 0, (int) (8 * d));
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        r.setGravity(Gravity.BOTTOM);
+        TextView t = make(19, INK);
+        t.setTypeface(Fonts.display(this));
+        t.setText(title);
+        r.addView(t);
+        r.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+        if (hint != null) {
+            TextView h = make(9, FADE);
+            h.setText(hint);
+            h.setPadding(0, 0, 0, (int) (3 * d));
+            r.addView(h);
+        }
+        col.addView(r);
+        View line = new View(this);
+        line.setBackgroundColor(INK);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(2, (int) (2 * d)));
+        lp.topMargin = (int) (6 * d);
+        col.addView(line, lp);
+        return col;
+    }
+
     private View redRule() {
         View v = new DoubleRule(this, d);                     // receipt-style ═══ under the masthead
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
