@@ -2623,13 +2623,16 @@ public class LauncherActivity extends Activity {
         TextView foot = make(9, FADE);
         foot.setLetterSpacing(0.2f);
         foot.setGravity(Gravity.CENTER);
-        foot.setText("▴▾ READ  ·  BACK TO CLOSE");
+        foot.setText("▴▾ READ  ·  ◂ OR OK: BACK");
         col.addView(foot);
         sv.setFocusable(true);                                 // so the d-pad scrolls the words
         final String rowTag = "film:" + e.user + ":" + e.at;
         dlg.setOnKeyListener(new android.content.DialogInterface.OnKeyListener() {
             public boolean onKey(android.content.DialogInterface di, int code, KeyEvent k) {
-                if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE) {    // back: to the list, nowhere else
+                boolean onWords = dlg.getCurrentFocus() == null || dlg.getCurrentFocus() == sv;
+                if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE || code == KeyEvent.KEYCODE_DPAD_LEFT
+                        || (onWords && (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER))) {
+                    // back, ◂ or OK: to the list, nowhere else (closes on release, so the key doesn't reach the page)
                     if (k.getAction() == KeyEvent.ACTION_UP && !k.isCanceled()) di.dismiss();
                     return true;
                 }
