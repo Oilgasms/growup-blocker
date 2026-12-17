@@ -3881,6 +3881,7 @@ public class LauncherActivity extends Activity {
         spotifyBox.removeAllViews();
         if (!Sections.on(this, "spotify") || !Spotify.installed(this)) return;
         spotifyBox.addView(groupHead("MUSIC", "Spotify"));
+        if (SpotifyApi.connected(this)) { renderSpotifyApi(); restoreFocus(focusTag); return; }
         TextView box = make(12.5f, INK);
         box.setText("▸ play on Spotify…");
         int v = (int) (8 * d);
@@ -3901,7 +3902,82 @@ public class LauncherActivity extends Activity {
             });
             spotifyBox.addView(dpad(row, INK, "spotify:r:" + r[0] + ":" + r[1]));
         }
+        TextView link = make(10.5f, FADE);
+        link.setText("▸ connect Spotify: real results, plays exactly what you pick");
+        link.setPadding(0, (int) (8 * d), 0, (int) (4 * d));
+        link.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View x) { startActivity(new Intent(LauncherActivity.this, SpotifyActivity.class).putExtra("setup", true)); }
+        });
+        spotifyBox.addView(dpad(link, FADE, "spotify:connect"));
         restoreFocus(focusTag);
+    }
+
+    /** MUSIC, signed in to Spotify: search, your last plays, your playlists; a tap plays it on this phone. */
+    private void renderSpotifyApi() {
+        TextView box = make(12.5f, INK);
+        box.setText("▸ search Spotify…");
+        int v = (int) (8 * d);
+        box.setPadding((int) (10 * d), v, (int) (10 * d), v);
+        box.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View x) { startActivity(new Intent(LauncherActivity.this, SpotifyActivity.class)); }
+        });
+        spotifyBox.addView(new FrameBox(this, dpad(box, INK, "spotify:box"), d));
+        List<SpotifyApi.Item> again = SpotifyApi.again(this);
+        if (!again.isEmpty()) spotifyBox.addView(sectionLabel("AGAIN"));
+        for (int i = 0; i < Math.min(3, again.size()); i++) {
+            final SpotifyApi.Item it = again.get(i);
+            TextView l = make(11.5f, INK);
+            l.setText("▶ " + it.name);
+            TextView k = make(10, FADE);
+            k.setText(it.kind);
+            LinearLayout row = leaderRow(l, k, 6);
+            row.setOnClickListener(new View.OnClickListener() { public void onClick(View x) { playSpotifyItem(it); } });
+            row.setOnLongClickListener(new View.OnLongClickListener() {
+                public boolean onLongClick(View x) { SpotifyApi.forget(LauncherActivity.this, it); renderSpotify(); return true; }
+            });
+            spotifyBox.addView(dpad(row, INK, "spotify:a:" + it.uri));
+        }
+        List<SpotifyApi.Item> pls = SpotifyApi.savedPlaylists(this);
+        if (!pls.isEmpty()) spotifyBox.addView(sectionLabel("YOUR PLAYLISTS"));
+        for (int i = 0; i < Math.min(4, pls.size()); i++) {
+            final SpotifyApi.Item it = pls.get(i);
+            TextView l = make(11.5f, INK);
+            l.setText("▶ " + it.name);
+            TextView k = make(10, FADE);
+            k.setText(it.sub);
+            LinearLayout row = leaderRow(l, k, 6);
+            row.setOnClickListener(new View.OnClickListener() { public void onClick(View x) { playSpotifyItem(it); } });
+            spotifyBox.addView(dpad(row, INK, "spotify:p:" + it.uri));
+        }
+        if (SpotifyApi.playlistsStale(this)) {
+            final Context app = getApplicationContext();
+            new Thread(new Runnable() {
+                public void run() {
+                    try {
+                        SpotifyApi.playlists(app);
+                        handler.post(new Runnable() { public void run() { renderSpotify(); } });
+                    } catch (Exception ignored) {}
+                }
+            }).start();
+        }
+    }
+
+    private void playSpotifyItem(final SpotifyApi.Item it) {
+        Toast.makeText(this, "▶ " + it.name, Toast.LENGTH_SHORT).show();
+        final Context app = getApplicationContext();
+        new Thread(new Runnable() {
+            public void run() {
+                final StringBuilder why = new StringBuilder();
+                final SpotifyApi.Played p = SpotifyApi.play(app, it, why);
+                handler.post(new Runnable() {
+                    public void run() {
+                        if (p != SpotifyApi.Played.PLAYING && why.length() > 0 && why.indexOf("opened Spotify") != 0)
+                            Toast.makeText(app, why, Toast.LENGTH_LONG).show();
+                        renderSpotify();
+                    }
+                });
+            }
+        }).start();
     }
 
     /** If Spotify is running, ask it quietly and check 3 s later that something changed; if it didn't

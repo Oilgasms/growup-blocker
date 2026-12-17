@@ -81,6 +81,19 @@
             android:theme="@android:style/Theme.NoTitleBar" />
 
         <activity
+            android:name=".SpotifyActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize|stateHidden">
+            <!-- Spotify's sign-in page sends the browser back here: growup://spotify?code=… -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="growup" android:host="spotify" />
+            </intent-filter>
+        </activity>
+        <activity
             android:name=".ClockActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize|stateHidden"

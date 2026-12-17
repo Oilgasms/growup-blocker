@@ -21,7 +21,7 @@ final class Sections {
             {"mixtape", "Sunday mixtape: the week's top 10 songs"},
             {"#DESK PAGE", ""},
             {"todo", "To do list"},
-            {"spotify", "Play on Spotify: type it, it plays (and your last plays)"},
+            {"spotify", "Music: search Spotify, your last plays and playlists"},
             {"quick", "Phone: wifi · sound · bt · data · ink"},
             {"nhl", "Oilers games: last · today · next"},
             {"standings", "NHL standings (wild card)"},
