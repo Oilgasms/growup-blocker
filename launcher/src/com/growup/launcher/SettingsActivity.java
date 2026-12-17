@@ -28,7 +28,7 @@ import android.widget.Toast;
  */
 public class SettingsActivity extends Activity {
 
-    private EditText bible, workout, news, skip, foxNames;
+    private EditText bible, workout, news, skip, foxNames, friends;
     private float d;
 
     @Override
@@ -72,6 +72,12 @@ public class SettingsActivity extends Activity {
         col.addView(note("Names as they show in Messages / Messenger / WhatsApp, comma-separated. "
                 + "While a text from them is waiting, the raccoon is a fox (on the wallpaper too)."));
 
+        col.addView(label("Friends on Letterboxd"));
+        friends = field(p.getString(Films.PREF_FRIENDS, ""));
+        col.addView(friends);
+        col.addView(note("Their Letterboxd usernames, comma-separated (or paste their profile links). "
+                + "FILMS on the desk page shows what they watched, their stars and reviews."));
+
         Button save = button("Save");
         save.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
@@ -81,6 +87,7 @@ public class SettingsActivity extends Activity {
                         .putString("url_news", news.getText().toString().trim())
                         .putString(NotifService.PREF_EMAIL_SKIP, skip.getText().toString().trim())
                         .putString(Raccoon.PREF_FOX, foxNames.getText().toString().trim())
+                        .putString(Films.PREF_FRIENDS, friends.getText().toString().trim())
                         .apply();
                 Toast.makeText(SettingsActivity.this, "Saved", Toast.LENGTH_SHORT).show();
             }

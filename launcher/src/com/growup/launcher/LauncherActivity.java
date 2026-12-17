@@ -94,7 +94,7 @@ public class LauncherActivity extends Activity {
     private LinearLayout screenBox, todoBox, usedBox, askBox;
     private TextView glanceView, daylightView, focusView;
     private View timerView, focusRowView, quickView;
-    private LinearLayout hockeyBox, f1Box, rollBox;
+    private LinearLayout hockeyBox, f1Box, filmsBox, rollBox;
     private volatile String rollSig = "";
     private LinearLayout mixtapeBox;
     private Raccoon raccoon;
@@ -234,6 +234,11 @@ public class LauncherActivity extends Activity {
         if (Sections.on(this, "f1") && F1.isStale(this)) {
             F1.refresh(this, new Runnable() {
                 public void run() { handler.post(new Runnable() { public void run() { renderF1(); } }); }
+            });
+        }
+        if (Sections.on(this, "films") && !Films.friends(this).isEmpty() && Films.isStale(this)) {
+            Films.refresh(this, new Runnable() {
+                public void run() { handler.post(new Runnable() { public void run() { renderFilms(); } }); }
             });
         }
         if (Sections.on(this, "blurbs") && Brief.isStale(this)) {
@@ -478,6 +483,9 @@ public class LauncherActivity extends Activity {
         f1Box = new LinearLayout(this);                       // then F1: next race, last podium, drivers
         f1Box.setOrientation(LinearLayout.VERTICAL);
         desk.addView(f1Box);
+        filmsBox = new LinearLayout(this);                    // then FILMS: what friends watched on Letterboxd
+        filmsBox.setOrientation(LinearLayout.VERTICAL);
+        desk.addView(filmsBox);
         rollBox = new LinearLayout(this);                     // and at the very bottom: the camera roll, on film
         rollBox.setOrientation(LinearLayout.VERTICAL);
         desk.addView(rollBox);
@@ -839,6 +847,7 @@ public class LauncherActivity extends Activity {
         }
         renderHockey();
         renderF1();
+        renderFilms();
         renderRoll();
         renderMixtapeRow();
         refreshTodos();
@@ -2425,6 +2434,210 @@ public class LauncherActivity extends Activity {
             }
         }
         restoreFocus(focusTag);
+    }
+
+    // ---------------------------------------------------------------- FILMS (friends on Letterboxd)
+    /** DESK page, under F1: "FILMS ▸ ——— Sam ★★★★ Anora", folding open to what friends watched lately. */
+    private void renderFilms() {
+        if (filmsBox == null) return;
+        Object focusTag = focusedTag();
+        filmsBox.removeAllViews();
+        if (!Sections.on(this, "films")) return;
+        final SharedPreferences p = Films.prefs(this);
+        final boolean open = p.getBoolean("open", false);
+        final boolean none = Films.friends(this).isEmpty();
+        final List<Films.Entry> feed = Films.load(this);
+
+        String sum;
+        if (none) sum = "add friends in setup";
+        else if (feed.isEmpty()) sum = p.getLong("at", 0) == 0 ? "once you're online" : "nothing logged yet";
+        else {
+            Films.Entry e = feed.get(0);
+            String st = Films.stars(e.stars);
+            sum = first(e.who) + " " + (st.isEmpty() ? "·" : st) + " " + e.film;
+            if (sum.length() > 30) sum = sum.substring(0, 29) + "…";
+        }
+
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setPadding(0, (int) (12 * d), 0, (int) (8 * d));
+        TextView t = make(9, FADE);
+        t.setLetterSpacing(0.3f);
+        t.setText(open ? "FILMS ▾" : "FILMS ▸");
+        head.addView(t);
+        View bar = new DashDivider(this, d, INK);
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(0, (int) (6 * d), 1f);
+        bp.setMargins((int) (10 * d), (int) (2 * d), (int) (10 * d), 0);
+        head.addView(bar, bp);
+        TextView s = make(10.5f, BLUE);
+        s.setSingleLine(true);
+        s.setText(sum);
+        head.addView(s);
+        head.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View x) {
+                if (none) { startActivity(new Intent(LauncherActivity.this, SettingsActivity.class)); return; }
+                p.edit().putBoolean("open", !open).apply();
+                renderFilms();
+            }
+        });
+        head.setOnLongClickListener(new View.OnLongClickListener() {
+            public boolean onLongClick(View x) {
+                Toast.makeText(LauncherActivity.this, "Updating films…", Toast.LENGTH_SHORT).show();
+                Films.refresh(LauncherActivity.this, new Runnable() {
+                    public void run() { handler.post(new Runnable() { public void run() { renderFilms(); } }); }
+                });
+                return true;
+            }
+        });
+        filmsBox.addView(dpad(head, INK, "films:fold"));
+        if (!open || none) { restoreFocus(focusTag); return; }
+
+        for (int i = 0; i < Math.min(10, feed.size()); i++) {
+            final Films.Entry e = feed.get(i);
+            if (i > 0) filmsBox.addView(new DashDivider(this, d, FADE),
+                    new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (5 * d)));
+            LinearLayout r = new LinearLayout(this);
+            r.setOrientation(LinearLayout.VERTICAL);
+            r.setPadding(0, (int) (6 * d), 0, (int) (6 * d));
+
+            TextView who = make(9, FADE);                      // KARSTEN ········ ★★★★ ♥ · tue
+            who.setLetterSpacing(0.2f);
+            who.setText(first(e.who).toUpperCase(Locale.US));
+            TextView right = make(10.5f, INK);
+            right.setGravity(Gravity.END);
+            String st = Films.stars(e.stars) + (e.like ? " ♥" : "") + (e.rewatch ? " ↻" : "");
+            SpannableString rs = new SpannableString(st.trim() + (st.trim().isEmpty() ? "" : " · ") + Films.when(e.watched));
+            rs.setSpan(new ForegroundColorSpan(FADE), st.trim().length(), rs.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            right.setText(rs);
+            r.addView(leaderRow(who, right, 0));
+
+            TextView film = make(12.5f, INK);                  // The Odyssey  2026
+            film.setTypeface(Fonts.monoBold(this));
+            SpannableString fs = new SpannableString(e.film + (e.year > 0 ? "  " + e.year : ""));
+            fs.setSpan(new ForegroundColorSpan(FADE), e.film.length(), fs.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            fs.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.NORMAL), e.film.length(), fs.length(),
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            film.setText(fs);
+            r.addView(film);
+
+            if (!e.review.isEmpty()) {                         // the first two lines of the review
+                TextView rv = make(10.5f, FADE);
+                rv.setMaxLines(2);
+                rv.setEllipsize(TextUtils.TruncateAt.END);
+                rv.setLineSpacing(0, 1.1f);
+                rv.setText(e.spoilers ? "▸ spoilers · press to read" : "“" + e.review.replace("\n\n", " ") + "”");
+                rv.setPadding(0, (int) (2 * d), 0, 0);
+                r.addView(rv);
+            }
+            r.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View x) { showFilm(e); }
+            });
+            filmsBox.addView(dpad(r, INK, "film:" + e.user + ":" + e.at));
+        }
+        restoreFocus(focusTag);
+    }
+
+    /** "Karsten Smith" → "Karsten". */
+    private static String first(String name) {
+        String n = name.trim();
+        int sp = n.indexOf(' ');
+        return sp > 0 ? n.substring(0, sp) : n;
+    }
+
+    /** The whole review, printed: poster in dots, title, stars, and the words. */
+    private void showFilm(final Films.Entry e) {
+        final android.app.Dialog dlg = new android.app.Dialog(this, android.R.style.Theme_Light_NoTitleBar_Fullscreen);
+        final LinearLayout col = column();
+        final ScrollView sv = new ScrollView(this);
+        sv.setVerticalScrollBarEnabled(false);
+        sv.addView(col);
+        dlg.setContentView(pad(sv));
+
+        TextView kick = make(9, FADE);
+        kick.setLetterSpacing(0.3f);
+        kick.setGravity(Gravity.CENTER);
+        kick.setText(("LETTERBOXD  ·  " + e.who + (e.watched.isEmpty() ? "" : "  ·  " + Films.when(e.watched)))
+                .toUpperCase(Locale.US));
+        col.addView(kick);
+
+        final android.widget.ImageView art = new android.widget.ImageView(this);
+        art.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+        LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams((int) (110 * d), (int) (165 * d));
+        ap.gravity = Gravity.CENTER_HORIZONTAL;
+        ap.setMargins(0, (int) (12 * d), 0, (int) (6 * d));
+        art.setVisibility(View.GONE);
+        col.addView(art, ap);
+
+        TextView title = make(24, INK);
+        title.setTypeface(Fonts.display(this));
+        title.setGravity(Gravity.CENTER);
+        title.setText(e.film);
+        col.addView(title);
+        TextView sub = make(16, INK);
+        sub.setGravity(Gravity.CENTER);
+        String st = Films.stars(e.stars);
+        sub.setText((e.year > 0 ? e.year + "   " : "") + st + (e.like ? "  ♥" : ""));
+        col.addView(sub);
+        if (e.rewatch) {
+            TextView rw = make(9, FADE);
+            rw.setLetterSpacing(0.3f);
+            rw.setGravity(Gravity.CENTER);
+            rw.setText("↻ REWATCH");
+            col.addView(rw);
+        }
+        col.addView(redRule());
+
+        final TextView words = make(12.5f, INK);
+        words.setLineSpacing(0, 1.25f);
+        words.setPadding(0, (int) (10 * d), 0, (int) (6 * d));
+        if (e.review.isEmpty()) {
+            words.setTextColor(FADE);
+            words.setText(st.isEmpty() ? "watched, no words" : "no review, just the stars");
+            col.addView(words);
+        } else if (e.spoilers) {                               // hidden until you ask
+            TextView warn = make(11.5f, INK);
+            warn.setText("▸ this review has spoilers · press to read");
+            warn.setPadding(0, (int) (12 * d), 0, (int) (12 * d));
+            warn.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View x) {
+                    x.setVisibility(View.GONE);
+                    words.setText(e.review);
+                    words.setVisibility(View.VISIBLE);
+                    sv.requestFocus();
+                }
+            });
+            col.addView(dpad(warn, INK, "film:spoil"));
+            words.setVisibility(View.GONE);
+            col.addView(words);
+        } else {
+            words.setText(e.review);
+            col.addView(words);
+        }
+
+        View cut = new DashDivider(this, d, FADE);
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (6 * d));
+        cp.setMargins(0, (int) (10 * d), 0, (int) (4 * d));
+        col.addView(cut, cp);
+        TextView foot = make(9, FADE);
+        foot.setLetterSpacing(0.2f);
+        foot.setGravity(Gravity.CENTER);
+        foot.setText("▴▾ READ  ·  BACK TO CLOSE");
+        col.addView(foot);
+        sv.setFocusable(true);                                 // so the d-pad scrolls the words
+        dlg.show();
+        sv.requestFocus();
+
+        new Thread(new Runnable() {                            // the poster, printed in dots
+            public void run() {
+                Bitmap src = Films.poster(LauncherActivity.this, e);
+                final Bitmap dots = src == null ? null : NowPlaying.print(src, null, 60, 3, 0.85f, 0.4f);
+                if (dots == null) return;
+                handler.post(new Runnable() {
+                    public void run() { art.setImageBitmap(dots); art.setVisibility(View.VISIBLE); }
+                });
+            }
+        }).start();
     }
 
     /** One line for the folded header: today's game if there is one, else the last result and when's next. */

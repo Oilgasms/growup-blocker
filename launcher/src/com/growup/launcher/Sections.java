@@ -28,6 +28,7 @@ final class Sections {
             {"standings", "NHL standings (wild card)"},
             {"leaders", "NHL top 10 points"},
             {"f1", "F1: next race · last podium · drivers"},
+            {"films", "Films: what friends watched on Letterboxd"},
             {"roll", "Camera roll on film (very bottom)"},
             {"rollcolour", "Colour: roll, raccoon + fox, maps (Thermo-Autochrome)"},
             {"nearmap", "Directory: printed mini map of the place"},
