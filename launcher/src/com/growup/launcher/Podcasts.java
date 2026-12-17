@@ -128,6 +128,69 @@ final class Podcasts {
         }
     }
 
+    // ---------------------------------------------------------------- for the full podcast screen
+    interface Ready { void ready(); void failed(String why); }
+    interface Items { void got(List<MediaBrowser.MediaItem> items); }
+
+    /** Connect and stay connected (until close). Calls back once, on the main thread. */
+    void connect(final Ready r) {
+        ComponentName cn = service();
+        if (cn == null) { r.failed("AntennaPod isn't installed"); return; }
+        final boolean[] said = {false};
+        h.postDelayed(new Runnable() {
+            public void run() { if (!said[0]) { said[0] = true; r.failed("AntennaPod didn't answer"); } }
+        }, 8000);
+        mb = new MediaBrowser(c, cn, new MediaBrowser.ConnectionCallback() {
+            @Override public void onConnected() {
+                try { ctl = new MediaController(c, mb.getSessionToken()); } catch (Exception ignored) {}
+                if (!said[0]) { said[0] = true; r.ready(); }
+            }
+            @Override public void onConnectionFailed() {
+                if (!said[0]) { said[0] = true; r.failed("AntennaPod didn't let the launcher in"); }
+            }
+            @Override public void onConnectionSuspended() {}
+        }, null);
+        try { mb.connect(); } catch (Exception e) { if (!said[0]) { said[0] = true; r.failed("AntennaPod didn't answer"); } }
+    }
+
+    MediaController controller() { return ctl; }
+
+    /** Everything in a folder: "queue", "episodes", "downloads", "subscriptions", "continue_listening", or a podcast. */
+    void list(final String id, final Items g) {
+        if (mb == null || !mb.isConnected()) { g.got(new ArrayList<MediaBrowser.MediaItem>()); return; }
+        try {
+            mb.subscribe(id, new MediaBrowser.SubscriptionCallback() {
+                @Override public void onChildrenLoaded(String parent, List<MediaBrowser.MediaItem> kids) {
+                    try { mb.unsubscribe(id); } catch (Exception ignored) {}
+                    g.got(new ArrayList<>(kids));
+                }
+                @Override public void onError(String parent) { g.got(new ArrayList<MediaBrowser.MediaItem>()); }
+            });
+        } catch (Exception e) {
+            g.got(new ArrayList<MediaBrowser.MediaItem>());
+        }
+    }
+
+    /** Play AntennaPod's best match for what was typed (its own search, across every episode). */
+    void playSearch(String q) {
+        try { if (ctl != null) ctl.getTransportControls().playFromSearch(q, null); } catch (Exception ignored) {}
+    }
+
+    /** AntennaPod's own buttons: "rewind", "fast_forward", "next_chapter", "skip_episode",
+     *  "set_sleep_timer", "disable_sleep_timer", "extend_sleep_timer" (value: ms). */
+    void command(String action, long value) {
+        try {
+            android.os.Bundle b = new android.os.Bundle();
+            if (value != 0) b.putLong("value", value);
+            if (ctl != null) ctl.getTransportControls().sendCustomAction(action, b);
+        } catch (Exception ignored) {}
+    }
+
+    void disconnect() {
+        h.removeCallbacksAndMessages(null);
+        try { if (mb != null) mb.disconnect(); } catch (Exception ignored) {}
+    }
+
     void close() {
         h.postDelayed(new Runnable() {                  // after the play command has gone through
             public void run() { try { if (mb != null) mb.disconnect(); } catch (Exception ignored) {} }

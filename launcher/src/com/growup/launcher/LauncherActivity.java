@@ -91,7 +91,7 @@ public class LauncherActivity extends Activity {
     private ViewFlipper flipper;
     private TextView footer;
     private TextView clockView, dateView, alarmView, screenView, torchView;
-    private LinearLayout screenBox, todoBox, usedBox, askBox, alarmBox;
+    private LinearLayout screenBox, todoBox, usedBox, askBox, alarmBox, spotifyBox;
     private TextView glanceView, daylightView, focusView;
     private View timerView, focusRowView, quickView;
     private LinearLayout hockeyBox, f1Box, filmsBox, rollBox;
@@ -521,6 +521,9 @@ public class LauncherActivity extends Activity {
         alarmBox = new LinearLayout(this);                    // the next alarm, and quick ones to set
         alarmBox.setOrientation(LinearLayout.VERTICAL);
         desk.addView(alarmBox);
+        spotifyBox = new LinearLayout(this);                  // "play …" on Spotify
+        spotifyBox.setOrientation(LinearLayout.VERTICAL);
+        desk.addView(spotifyBox);
         desk.addView(focusRowView = focusRow());
         desk.addView(quickView = quickRow());
         screenBox = new LinearLayout(this);
@@ -912,6 +915,7 @@ public class LauncherActivity extends Activity {
         refreshTodos();
         timerView.setVisibility(Sections.on(this, "timers") ? View.VISIBLE : View.GONE);
         renderAlarm();
+        renderSpotify();
         focusRowView.setVisibility(Sections.on(this, "focus") ? View.VISIBLE : View.GONE);
         quickView.setVisibility(Sections.on(this, "quick") ? View.VISIBLE : View.GONE);
         refreshScreenTime();
@@ -1058,6 +1062,15 @@ public class LauncherActivity extends Activity {
         restoreFocus(focusTag);
     }
 
+    /** NOW PLAYING's ↗: AntennaPod opens the launcher's own player; the rest open their app. */
+    private void openPlayingApp(String pkg) {
+        if (Podcasts.PKG.equals(pkg) && Sections.on(this, "ownapps")) {
+            go(new Intent(this, PodcastActivity.class).putExtra("player", true));
+            return;
+        }
+        launchPackage(pkg);
+    }
+
     private void buildPlayPage(final MediaController mc, final boolean playing, final String pkg) {
         final boolean podcast = Media.isPodcast(mc);
         playPage.removeAllViews();
@@ -1068,7 +1081,7 @@ public class LauncherActivity extends Activity {
         kick.setText(((playing ? "NOW PLAYING" : "PAUSED") + "  ·  " + Media.label(pkg) + " ↗").toUpperCase(Locale.US));
         kick.setPadding(0, (int) (2 * d), 0, (int) (2 * d));
         kick.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View x) { launchPackage(pkg); }
+            public void onClick(View x) { openPlayingApp(pkg); }
         });
         playPage.addView(dpad(kick, FADE, "media:open"));
         DoubleRule rule = new DoubleRule(this, d);
@@ -1091,7 +1104,7 @@ public class LauncherActivity extends Activity {
         int b = (int) (3 * d);
         art.setPadding(b, b, b, b);
         art.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View x) { launchPackage(pkg); }
+            public void onClick(View x) { openPlayingApp(pkg); }
         });
         final android.widget.FrameLayout artBox = new android.widget.FrameLayout(this);
         final android.widget.FrameLayout.LayoutParams artLp = new android.widget.FrameLayout.LayoutParams(
@@ -3803,7 +3816,7 @@ public class LauncherActivity extends Activity {
         java.util.List<String> clocks = java.util.Arrays.asList("com.google.android.deskclock", "com.android.deskclock",
                 "com.sec.android.app.clockpackage", "com.oneplus.deskclock", "com.simplemobiletools.clock");
         if (clocks.contains(pkg)) { go(new Intent(this, ClockActivity.class)); return; }   // the launcher's own clock
-        if (pkg.equals("de.danoeh.antennapod")) { showPodcasts(); return; }
+        if (pkg.equals("de.danoeh.antennapod")) { go(new Intent(this, PodcastActivity.class)); return; }   // the full podcast app
         launchPackage(pkg);
     }
 
@@ -3853,6 +3866,140 @@ public class LauncherActivity extends Activity {
         t.setGravity(Gravity.CENTER);
         t.setText(s);
         return t;
+    }
+
+    // ---------------------------------------------------------------- SPOTIFY
+    /** DESK: "▸ play on Spotify…" (opens the box to type in) and your last plays, one press each. */
+    private void renderSpotify() {
+        if (spotifyBox == null) return;
+        Object focusTag = focusedTag();
+        spotifyBox.removeAllViews();
+        if (!Sections.on(this, "spotify") || !Spotify.installed(this)) return;
+        spotifyBox.addView(sectionLabel("PLAY"));
+        TextView box = make(12.5f, INK);
+        box.setText("▸ play on Spotify…");
+        int v = (int) (8 * d);
+        box.setPadding((int) (10 * d), v, (int) (10 * d), v);
+        box.setOnClickListener(new View.OnClickListener() { public void onClick(View x) { showSpotify(); } });
+        spotifyBox.addView(new FrameBox(this, dpad(box, INK, "spotify:box"), d));
+        List<String[]> again = Spotify.recent(this);
+        for (int i = 0; i < Math.min(4, again.size()); i++) {
+            final String[] r = again.get(i);
+            TextView l = make(11.5f, INK);
+            l.setText("▶ " + r[0]);
+            TextView k = make(10, FADE);
+            k.setText(Spotify.kindLabel(r[1]));
+            LinearLayout row = leaderRow(l, k, 6);
+            row.setOnClickListener(new View.OnClickListener() { public void onClick(View x) { playSpotify(r[0], r[1]); } });
+            row.setOnLongClickListener(new View.OnLongClickListener() {
+                public boolean onLongClick(View x) { Spotify.forget(LauncherActivity.this, r[0], r[1]); renderSpotify(); return true; }
+            });
+            spotifyBox.addView(dpad(row, INK, "spotify:r:" + r[0] + ":" + r[1]));
+        }
+        restoreFocus(focusTag);
+    }
+
+    private void playSpotify(String q, String kind) {
+        boolean quiet;
+        try {
+            quiet = Spotify.play(this, q, kind);
+        } catch (Exception e) {
+            Toast.makeText(this, "Spotify didn't take it", Toast.LENGTH_LONG).show();
+            return;
+        }
+        Toast.makeText(this, "Spotify: " + q, Toast.LENGTH_SHORT).show();
+        if (!quiet) handler.postDelayed(new Runnable() {             // Spotify had to open to start: come back
+            public void run() {
+                try {
+                    startActivity(new Intent(LauncherActivity.this, LauncherActivity.class)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+                } catch (Exception ignored) {}
+            }
+        }, 4000);
+        handler.postDelayed(new Runnable() { public void run() { renderSpotify(); } }, 300);
+    }
+
+    /** Type what to play, say what it is (or not), PLAY. */
+    private void showSpotify() {
+        final LinearLayout col = column();
+        final android.app.Dialog dlg = openSheet(col);
+        col.addView(sheetTitle("Play"));
+        col.addView(redRule());
+        final android.widget.EditText q = new android.widget.EditText(this);
+        q.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        q.setTypeface(Fonts.mono(this));
+        q.setTextColor(INK);
+        q.setHintTextColor(FADE);
+        q.setHint("a song, artist, album or playlist");
+        q.setSingleLine(true);
+        q.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
+        q.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_GO);
+        android.graphics.drawable.GradientDrawable fr = new android.graphics.drawable.GradientDrawable();
+        fr.setColor(0xFFFFFFFF);
+        fr.setStroke((int) (2 * d), INK);
+        q.setBackground(fr);
+        int p = (int) (10 * d);
+        q.setPadding(p, p, p, p);
+        LinearLayout.LayoutParams qp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        qp.topMargin = (int) (12 * d);
+        col.addView(q, qp);
+        final String[] kind = {"any"};
+        final LinearLayout kinds = new LinearLayout(this);
+        kinds.setPadding(0, (int) (10 * d), 0, 0);
+        final List<TextView> chips = new ArrayList<>();
+        for (final String k : Spotify.KINDS) {
+            final TextView c = make(11.5f, INK);
+            c.setTypeface(Fonts.monoBold(this));
+            c.setGravity(Gravity.CENTER);
+            c.setSingleLine(true);
+            c.setPadding(0, (int) (8 * d), 0, (int) (8 * d));
+            chips.add(c);
+            c.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View x) {
+                    kind[0] = k;
+                    for (int i = 0; i < chips.size(); i++)
+                        chips.get(i).setText(Spotify.KINDS[i].equals(kind[0]) ? "[" + Spotify.KINDS[i] + "]" : Spotify.KINDS[i]);
+                }
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            kinds.addView(new FrameBox(this, dpad(c, INK, "spk:" + k), d), lp);
+        }
+        for (int i = 0; i < chips.size(); i++) chips.get(i).setText(i == 0 ? "[any]" : Spotify.KINDS[i]);
+        col.addView(kinds);
+        final TextView go = make(15, 0xFFFFFFFF);
+        go.setTypeface(Fonts.monoBold(this));
+        go.setGravity(Gravity.CENTER);
+        go.setText("▶  PLAY");
+        go.setBackgroundColor(INK);
+        go.setPadding(0, (int) (12 * d), 0, (int) (12 * d));
+        final Runnable play = new Runnable() {
+            public void run() {
+                String s = q.getText().toString().trim();
+                if (s.isEmpty()) { q.requestFocus(); return; }
+                dlg.dismiss();
+                playSpotify(s, kind[0]);
+            }
+        };
+        go.setOnClickListener(new View.OnClickListener() { public void onClick(View x) { play.run(); } });
+        go.setFocusable(true);
+        go.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            public void onFocusChange(View x, boolean f) {
+                go.setBackgroundColor(f ? 0xFFFFFFFF : INK);
+                go.setTextColor(f ? INK : 0xFFFFFFFF);
+            }
+        });
+        LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        gp.topMargin = (int) (14 * d);
+        col.addView(new FrameBox(this, go, d), gp);
+        q.setOnEditorActionListener(new TextView.OnEditorActionListener() {
+            public boolean onEditorAction(TextView v, int a, KeyEvent e) { play.run(); return true; }
+        });
+        TextView note = make(10, FADE);
+        note.setText("Spotify plays its best match. If Spotify isn't running yet it opens for a moment to start, then you're brought back.");
+        note.setPadding(0, (int) (14 * d), 0, 0);
+        col.addView(note);
+        showSheet(dlg, col);
+        q.requestFocus();
     }
 
     // ---------------------------------------------------------------- PODCASTS

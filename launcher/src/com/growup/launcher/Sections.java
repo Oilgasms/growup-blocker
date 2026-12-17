@@ -23,6 +23,7 @@ final class Sections {
             {"todo", "To do list"},
             {"timers", "Timers"},
             {"alarm", "Alarm: the next one, and quick ones to set"},
+            {"spotify", "Play on Spotify: type it, it plays (and your last plays)"},
             {"focus", "Focus (Do Not Disturb)"},
             {"quick", "Quick: wifi · sound · bt · data"},
             {"screen", "Screen time breakdown"},

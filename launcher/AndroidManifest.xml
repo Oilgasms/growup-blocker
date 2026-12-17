@@ -74,6 +74,13 @@
             android:theme="@android:style/Theme.NoTitleBar" />
 
         <activity
+            android:name=".PodcastActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize|stateHidden"
+            android:configChanges="orientation|screenSize|keyboardHidden|uiMode"
+            android:theme="@android:style/Theme.NoTitleBar" />
+
+        <activity
             android:name=".ClockActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize|stateHidden"

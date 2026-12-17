@@ -323,7 +323,7 @@ final class Films {
         return new String(bytes(url), "UTF-8");
     }
 
-    private static byte[] bytes(String url) throws Exception {
+    static byte[] bytes(String url) throws Exception {
         HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
         h.setConnectTimeout(10000);
         h.setReadTimeout(15000);
