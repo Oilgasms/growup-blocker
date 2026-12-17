@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.net.ConnectivityManager;
 import android.net.NetworkInfo;
+import android.net.Uri;
 import android.os.Bundle;
 import android.webkit.CookieManager;
 import android.webkit.WebSettings;
@@ -37,11 +38,32 @@ public class ReaderActivity extends Activity {
         s.setDomStorageEnabled(true);
         s.setTextZoom(82);                                     // smaller text to suit the small screen
         s.setCacheMode(online() ? WebSettings.LOAD_DEFAULT : WebSettings.LOAD_CACHE_ELSE_NETWORK);
-        web.setWebViewClient(new WebViewClient());               // keep links inside this screen
+        web.setWebViewClient(new WebViewClient() {               // keep links inside this screen,
+            @Override                                            // and hand the page the launcher's fonts
+            public android.webkit.WebResourceResponse shouldInterceptRequest(WebView v, android.webkit.WebResourceRequest r) {
+                Uri u = r.getUrl();
+                if ("growup.reader".equals(u.getHost()) && u.getPath() != null && u.getPath().startsWith("/fonts/")) {
+                    try {
+                        String name = u.getLastPathSegment();
+                        if (name != null && name.matches("[A-Za-z-]+\\.ttf")) {
+                            android.webkit.WebResourceResponse res = new android.webkit.WebResourceResponse("font/ttf", null,
+                                    getAssets().open("fonts/" + name));
+                            java.util.Map<String, String> hd = new java.util.HashMap<String, String>();
+                            hd.put("Access-Control-Allow-Origin", "*");
+                            hd.put("Cache-Control", "max-age=31536000");
+                            res.setResponseHeaders(hd);
+                            return res;
+                        }
+                    } catch (Exception ignored) {}
+                }
+                return null;
+            }
+        });
         try { CookieManager.getInstance().setAcceptThirdPartyCookies(web, true); } catch (Exception ignored) {}
         android.widget.LinearLayout col = new android.widget.LinearLayout(this);
         col.setOrientation(android.widget.LinearLayout.VERTICAL);
         col.setBackgroundColor(0xFFFFFFFF);
+        col.addView(topBar(key));
         col.addView(web, new android.widget.LinearLayout.LayoutParams(-1, 0, 1f));
         col.addView(listenBar());
         setContentView(col);
@@ -60,14 +82,88 @@ public class ReaderActivity extends Activity {
         }
         this.web = web;
         this.pageUrl = full;
-        String saved = url.contains("script.google.com") ? saved(this, key) : null;
+        if (!url.contains("script.google.com")) { web.loadUrl(full); return; }
+        String saved = saved(this, key);
         if (saved != null) {                                      // fetched ahead of time: shows at once
-            web.loadDataWithBaseURL(BASE + key + "/", saved, "text/html", "utf-8", null);
+            show(key, saved);
             prefetch(getApplicationContext(), key, true);         // and fresh again for next time
-        } else {
-            web.loadUrl(full);
-            if (url.contains("script.google.com")) prefetch(getApplicationContext(), key, true);
+            return;
         }
+        web.loadDataWithBaseURL(BASE, PRINTING, "text/html", "utf-8", null);
+        final String k = key, live = full;                        // not saved yet: fetch it now, without
+        final Context app = getApplicationContext();              // Google's slow wrapper
+        new Thread(new Runnable() {
+            public void run() {
+                final String page = fetchPage(app, k);
+                ui.post(new Runnable() {
+                    public void run() {
+                        if (isFinishing() || ReaderActivity.this.web == null) return;
+                        if (page != null) show(k, page);
+                        else ReaderActivity.this.web.loadUrl(live);   // couldn't: the page as Google serves it
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private void show(String key, String page) {
+        web.loadDataWithBaseURL(BASE + key + "/", skin(page), "text/html", "utf-8", null);
+    }
+
+    /** "← TODAY" and what this is, in the launcher's own type, above the page. */
+    private android.view.View topBar(String key) {
+        float d = getResources().getDisplayMetrics().density;
+        android.widget.LinearLayout r = new android.widget.LinearLayout(this);
+        r.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        r.setPadding((int) (10 * d), (int) (8 * d), (int) (16 * d), (int) (4 * d));
+        android.widget.TextView back = key("← TODAY");
+        back.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 9.5f);
+        back.setLetterSpacing(0.2f);
+        back.setPadding((int) (6 * d), (int) (6 * d), (int) (6 * d), (int) (6 * d));
+        back.setOnClickListener(new android.view.View.OnClickListener() { public void onClick(android.view.View v) { finish(); } });
+        r.addView(back);
+        r.addView(new android.view.View(this), new android.widget.LinearLayout.LayoutParams(0, 1, 1f));
+        android.widget.TextView what = label(9.5f, 0xFF7A7A7A);
+        what.setLetterSpacing(0.2f);
+        what.setText("workout".equals(key) ? "WORKOUT" : "news".equals(key) ? "NEWS" : "bible".equals(key) ? "READING" : "");
+        r.addView(what);
+        return r;
+    }
+
+    private static final String PRINTING = "<!DOCTYPE html><html><head><meta name='viewport' content='width=device-width'>"
+            + "<style>body{margin:0;padding:28px 22px;font:13px monospace;color:#7a7a7a;background:#fff}</style></head>"
+            + "<body>printing…</body></html>";
+
+    /**
+     * Dress a page in the launcher's look: Space Mono for words, League Spartan for headings, white paper,
+     * black ink, dashed rules, square buttons, pictures in greyscale. Overrides the page's own styles.
+     */
+    static String skin(String html) {
+        String css = "<style id='growup-skin'>"
+                + "@font-face{font-family:'GU Mono';src:url('" + BASE + "fonts/SpaceMono-Regular.ttf');font-weight:400}"
+                + "@font-face{font-family:'GU Mono';src:url('" + BASE + "fonts/SpaceMono-Bold.ttf');font-weight:700}"
+                + "@font-face{font-family:'GU Display';src:url('" + BASE + "fonts/LeagueSpartan.ttf');font-weight:100 900}"
+                + ":root{--bg:#fff!important;--fg:#111!important;--ink:#111!important}"
+                + "html,body{background:#fff!important;color:#111!important}"
+                + "*{font-family:'GU Mono',ui-monospace,monospace!important;border-radius:0!important;box-shadow:none!important;"
+                + "text-shadow:none!important}"
+                + "body{-webkit-font-smoothing:antialiased;line-height:1.6}"
+                + "h1,h2,h3,h1 *,h2 *,h3 *{font-family:'GU Display',Arial,sans-serif!important;font-weight:800!important;"
+                + "text-transform:uppercase;letter-spacing:-.01em;line-height:1!important;color:#111!important}"
+                + "h1{border-bottom:4px solid #c81e2e;padding-bottom:8px}"
+                + "a{color:#111!important;text-decoration-thickness:1px;text-underline-offset:3px}"
+                + "hr{border:0!important;border-top:2px dashed #111!important;background:none!important;height:0!important}"
+                + "button,select,input,.btn,a[style*='background']{background:transparent!important;color:#111!important;"
+                + "border:1.5px solid #111!important;font-weight:700!important}"
+                + "button:active,button:focus,a:focus{background:#111!important;color:#fff!important;outline:none}"
+                + "img{filter:grayscale(1) contrast(1.15)}"
+                + ":root{--hl:#e4e4e4!important;--acc:#111!important}.now{background:#e4e4e4!important}"
+                + "input{accent-color:#111}body{font-size:15px!important}"
+                + "</style>";
+        int at = html.toLowerCase(Locale.US).indexOf("</head>");
+        if (at >= 0) return html.substring(0, at) + css + html.substring(at);
+        int b = html.toLowerCase(Locale.US).indexOf("<body");
+        return b >= 0 ? html.substring(0, b) + css + html.substring(b) : css + html;
     }
 
     // ------------------------------------------------------------------ fetched ahead of time
@@ -111,41 +207,46 @@ public class ReaderActivity extends Activity {
     }
 
     static void prefetch(final Context c, final String key, boolean force) {
-        final SharedPreferences links = c.getSharedPreferences(PREFS, MODE_PRIVATE);
-        final String url = links.getString("url_" + key, "").trim();
+        String url = c.getSharedPreferences(PREFS, MODE_PRIVATE).getString("url_" + key, "").trim();
         if (!url.contains("script.google.com")) return;
-        final SharedPreferences p = c.getSharedPreferences("reader_cache", MODE_PRIVATE);
-        final String day = today();
+        SharedPreferences p = c.getSharedPreferences("reader_cache", MODE_PRIVATE);
+        String day = today();
         if (!force && (day.equals(p.getString("day_" + key, ""))
                 || System.currentTimeMillis() - p.getLong("try_" + key, 0) < 20 * 60 * 1000L)) return;
         p.edit().putLong("try_" + key, System.currentTimeMillis()).apply();
-        new Thread(new Runnable() {
-            public void run() {
-                try {
-                    String full = url + (url.contains("?") ? "&" : "?") + "d=" + day;
-                    java.net.HttpURLConnection h = (java.net.HttpURLConnection) new java.net.URL(full).openConnection();
-                    h.setInstanceFollowRedirects(true);
-                    h.setConnectTimeout(15000);
-                    h.setReadTimeout(60000);
-                    if (h.getResponseCode() != 200) return;
-                    java.io.InputStream in = h.getInputStream();
-                    java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream();
-                    byte[] buf = new byte[16384];
-                    for (int n; (n = in.read(buf)) > 0; ) b.write(buf, 0, n);
-                    in.close();
-                    String raw = b.toString("UTF-8");
-                    if (!raw.contains("userHtml")) return;                 // a sign-in page or an error: keep the last
-                    String page = unwrap(raw);
-                    if (page.length() < 200 || !page.contains("<")) return;
-                    java.io.FileOutputStream o = new java.io.FileOutputStream(file(c, key));
-                    o.write(page.getBytes("UTF-8"));
-                    o.close();
-                    p.edit().putString("day_" + key, day).apply();
-                } catch (Exception ignored) {
-                    // offline: it opens the slow way, as before
-                }
-            }
-        }).start();
+        new Thread(new Runnable() { public void run() { fetchPage(c, key); } }).start();
+    }
+
+    /** Fetch today's page, take it out of Google's wrapper and save it. Null if that didn't work. Slow. */
+    static String fetchPage(Context c, String key) {
+        String url = c.getSharedPreferences(PREFS, MODE_PRIVATE).getString("url_" + key, "").trim();
+        if (!url.contains("script.google.com")) return null;
+        SharedPreferences p = c.getSharedPreferences("reader_cache", MODE_PRIVATE);
+        String day = today();
+        try {
+            String full = url + (url.contains("?") ? "&" : "?") + "d=" + day;
+            java.net.HttpURLConnection h = (java.net.HttpURLConnection) new java.net.URL(full).openConnection();
+            h.setInstanceFollowRedirects(true);
+            h.setConnectTimeout(15000);
+            h.setReadTimeout(60000);
+            if (h.getResponseCode() != 200) return null;
+            java.io.InputStream in = h.getInputStream();
+            java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[16384];
+            for (int n; (n = in.read(buf)) > 0; ) b.write(buf, 0, n);
+            in.close();
+            String raw = b.toString("UTF-8");
+            if (!raw.contains("userHtml")) return null;                    // a sign-in page or an error: keep the last
+            String page = unwrap(raw);
+            if (page.length() < 200 || !page.contains("<")) return null;
+            java.io.FileOutputStream o = new java.io.FileOutputStream(file(c, key));
+            o.write(page.getBytes("UTF-8"));
+            o.close();
+            p.edit().putString("day_" + key, day).apply();
+            return page;
+        } catch (Exception ignored) {
+            return null;                                                   // offline
+        }
     }
 
     // ------------------------------------------------------------------ read it to me
