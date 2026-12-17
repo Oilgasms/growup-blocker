@@ -830,6 +830,14 @@ public class LauncherActivity extends Activity {
         inboxBody = column();
         inboxList = new InboxList(this, new InboxList.OnOpen() {
             public void open(String key) {
+                NotifService.Convo c = NotifService.convo(key);                  // a text: straight into Messages
+                if (c != null && Sections.on(LauncherActivity.this, "ownapps") && Sms.isTextApp(LauncherActivity.this, c.pkg)) {
+                    Intent sms = new Intent(LauncherActivity.this, SmsActivity.class);
+                    String num = Sms.allowed(LauncherActivity.this) ? Sms.numberFor(LauncherActivity.this, c.title) : null;
+                    if (num != null) sms.putExtra("address", num);
+                    go(sms);
+                    return;
+                }
                 go(new Intent(LauncherActivity.this, InboxActivity.class).putExtra("key", key));
             }
         });
@@ -3783,9 +3791,7 @@ public class LauncherActivity extends Activity {
     /** An app picked from the home screen or APPS: open the launcher's own version when it has one. */
     private void openApp(String pkg) {
         if (!Sections.on(this, "ownapps")) { launchPackage(pkg); return; }
-        java.util.List<String> texts = java.util.Arrays.asList("com.google.android.apps.messaging",
-                "com.samsung.android.messaging", "com.android.mms");
-        if (texts.contains(pkg)) { go(new Intent(this, SmsActivity.class)); return; }   // texts: the launcher's Messages
+        if (Sms.isTextApp(this, pkg)) { go(new Intent(this, SmsActivity.class)); return; }   // texts: the launcher's Messages
         java.util.List<String> chats = java.util.Arrays.asList("com.facebook.orca",
                 "com.whatsapp", "com.whatsapp.w4b", "com.fsck.k9", "app.k9mail", "org.thoughtcrime.securesms");
         if (chats.contains(pkg)) { showPage(INBOX); return; }        // messages + email: the inbox

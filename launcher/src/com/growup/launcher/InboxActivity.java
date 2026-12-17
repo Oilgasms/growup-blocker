@@ -323,6 +323,13 @@ public class InboxActivity extends Activity {
     }
 
     private void openInApp(NotifService.Convo c) {
+        if (Sections.on(this, "ownapps") && Sms.isTextApp(this, c.pkg)) {     // texts open in the launcher's Messages
+            Intent sms = new Intent(this, SmsActivity.class);
+            String num = Sms.allowed(this) ? Sms.numberFor(this, c.title) : null;
+            if (num != null) sms.putExtra("address", num);
+            startActivity(sms);
+            return;
+        }
         if (c.open != null && fire(c.open, null)) return;
         Intent i = getPackageManager().getLaunchIntentForPackage(c.pkg);
         if (i != null) startActivity(i);

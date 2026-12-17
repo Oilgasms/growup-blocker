@@ -158,6 +158,27 @@ final class Sms {
         return n;
     }
 
+    /** Is this the phone's texting app (the default one, or a well-known one)? */
+    static boolean isTextApp(Context c, String pkg) {
+        if (pkg == null) return false;
+        String def = null;
+        try { def = Telephony.Sms.getDefaultSmsPackage(c); } catch (Exception ignored) {}
+        if (pkg.equals(def)) return true;
+        return java.util.Arrays.asList("com.google.android.apps.messaging", "com.samsung.android.messaging",
+                "com.android.mms", "com.android.messaging", "org.fossify.messages", "com.simplemobiletools.smsmessenger",
+                "com.moez.QKSMS", "dev.octoshrimpy.quik", "com.textra", "com.verizon.messaging.vzmsgs",
+                "com.oneplus.mms", "com.motorola.messaging", "com.sonyericsson.conversations").contains(pkg);
+    }
+
+    /** A notification's sender (a name or a number) as a number to text, or null. */
+    static String numberFor(Context c, String who) {
+        if (who == null) return null;
+        String w = who.trim();
+        if (w.replaceAll("[^0-9]", "").length() >= 3 && w.matches("[0-9+()\\-. ]+")) return w;
+        for (String[] hit : search(c, w, 3)) if (hit[0] != null && hit[0].equalsIgnoreCase(w)) return hit[1];
+        return null;
+    }
+
     /** The contact's photo for a number (the big one if there is one), or null. */
     static android.graphics.Bitmap photo(Context c, String address) {
         if (address == null) return null;
