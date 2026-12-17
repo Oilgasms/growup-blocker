@@ -14,6 +14,7 @@ final class Sections {
             {"media", "Now playing sheet (Spotify / AntennaPod)"},
             {"torch", "Flashlight on long-press of the clock"},
             {"raccoon", "8-bit raccoon that follows the d-pad"},
+            {"anim", "Animations: pictures print in, cards come out line by line"},
             {"#TODAY PAGE", ""},
             {"streaks", "DONE stamp on workout / bible / news"},
             {"blurbs", "What's in each: passages · sets · headlines"},

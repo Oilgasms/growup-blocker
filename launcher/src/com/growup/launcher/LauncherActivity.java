@@ -95,6 +95,7 @@ public class LauncherActivity extends Activity {
     private TextView glanceView, daylightView, focusView;
     private View timerView, focusRowView, quickView;
     private LinearLayout hockeyBox, f1Box, filmsBox, rollBox;
+    private String lastPrintedSong = "";
     private volatile String rollSig = "";
     private LinearLayout mixtapeBox;
     private Raccoon raccoon;
@@ -775,6 +776,8 @@ public class LauncherActivity extends Activity {
                     public void run() {
                         nearShown = got;
                         renderNear();
+                        View printed = nearBody.findViewWithTag("near:card");
+                        if (printed instanceof ViewGroup) Anim.lines((ViewGroup) printed, 0);
                         if (flipper != null && flipper.getDisplayedChild() == NEAR) {
                             View c = nearBody.findViewWithTag("near:card");
                             View first = c instanceof ViewGroup ? FocusFinder.getInstance().findNextFocus((ViewGroup) c, null, View.FOCUS_DOWN) : null;
@@ -1067,6 +1070,10 @@ public class LauncherActivity extends Activity {
         android.graphics.Bitmap printed = cover != null ? NowPlaying.print(cover, key, 120, 4) : NowPlaying.blank(64, 6);
         NowPlaying.FitArt art = new NowPlaying.FitArt(this);
         art.setImageBitmap(printed);
+        if (cover != null && !key.equals(lastPrintedSong)) {
+            lastPrintedSong = key;
+            Anim.printIn(art);
+        }
         art.setScaleType(android.widget.ImageView.ScaleType.FIT_XY);
         art.setBackground(border(1f));
         int b = (int) (3 * d);
@@ -1968,6 +1975,7 @@ public class LauncherActivity extends Activity {
                         Ask.save(LauncherActivity.this, a);
                         renderAsk();
                         View card = askBox == null ? null : askBox.findViewWithTag("ask:answer");
+                        if (card instanceof ViewGroup) Anim.lines((ViewGroup) card, 0);
                         if (card != null && flipper != null && flipper.getDisplayedChild() == APPS) card.requestFocus();
                     }
                 });
@@ -2042,6 +2050,7 @@ public class LauncherActivity extends Activity {
             public void onClick(View x) {
                 p.edit().putBoolean("open", !open).apply();
                 renderHockey();
+                if (!open) Anim.lines(hockeyBox, 1);
             }
         });
         head.setOnLongClickListener(new View.OnLongClickListener() {
@@ -2200,6 +2209,7 @@ public class LauncherActivity extends Activity {
             public void onCancel(android.content.DialogInterface di) { restorePlace(); }
         });
         dlg.show();
+        Anim.feedIn(col);
         if (list.getChildCount() > 1) list.getChildAt(1).requestFocus();
 
         new Thread(new Runnable() {                              // covers, printed in dots, as they're ready
@@ -2217,7 +2227,10 @@ public class LauncherActivity extends Activity {
                                 if (!(v.getTag() instanceof String) || !((String) v.getTag()).startsWith("mix:")) continue;
                                 if (row++ == k) {
                                     View art = v.findViewWithTag("cover");
-                                    if (art instanceof android.widget.ImageView) ((android.widget.ImageView) art).setImageBitmap(dots);
+                                    if (art instanceof android.widget.ImageView) {
+                                        ((android.widget.ImageView) art).setImageBitmap(dots);
+                                        Anim.printIn(art);
+                                    }
                                 }
                             }
                         }
@@ -2289,6 +2302,7 @@ public class LauncherActivity extends Activity {
     private void showRoll(List<Roll.Item> items, List<Bitmap> pics, String sig) {
         if (rollBox == null || !Sections.on(this, "roll")) return;
         Object focusTag = focusedTag();
+        boolean fresh = !rollSig.isEmpty() && !rollSig.equals("ask");    // a new photo since the roll was last printed
         rollSig = sig;
         rollBox.removeAllViews();
         rollBox.addView(sectionLabel(items.isEmpty() ? "ROLL" : "ROLL · " + Roll.stamp(items.get(items.size() - 1)) + " – " + Roll.stamp(items.get(0))));
@@ -2307,6 +2321,7 @@ public class LauncherActivity extends Activity {
             final Roll.Item it = items.get(i);
             Roll.Frame f = new Roll.Frame(this, d, pics.get(i), i + 1, it);
             f.setTag("roll:" + it.id);
+            if (i == 0 && fresh) Anim.printIn(f);                     // the newest photo prints onto the roll
             f.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View x) {
                     try {
@@ -2404,6 +2419,7 @@ public class LauncherActivity extends Activity {
             public void onClick(View x) {
                 p.edit().putBoolean("open", !open).apply();
                 renderF1();
+                if (!open) Anim.lines(f1Box, 1);
             }
         });
         head.setOnLongClickListener(new View.OnLongClickListener() {
@@ -2529,6 +2545,7 @@ public class LauncherActivity extends Activity {
                 if (none) { startActivity(new Intent(LauncherActivity.this, SettingsActivity.class)); return; }
                 p.edit().putBoolean("open", !open).apply();
                 renderFilms();
+                if (!open) Anim.lines(filmsBox, 1);
             }
         });
         head.setOnLongClickListener(new View.OnLongClickListener() {
@@ -2707,6 +2724,7 @@ public class LauncherActivity extends Activity {
             public void onDismiss(android.content.DialogInterface di) { restorePlace(); }
         });
         dlg.show();
+        Anim.feedIn(col);
         sv.requestFocus();
 
         new Thread(new Runnable() {                            // the poster, printed in dots
@@ -2715,7 +2733,7 @@ public class LauncherActivity extends Activity {
                 final Bitmap dots = src == null ? null : NowPlaying.print(src, null, 120, 4);   // as fine as the album art
                 if (dots == null) return;
                 handler.post(new Runnable() {
-                    public void run() { art.setImageBitmap(dots); art.setVisibility(View.VISIBLE); }
+                    public void run() { art.setImageBitmap(dots); art.setVisibility(View.VISIBLE); Anim.printIn(art); }
                 });
             }
         }).start();
@@ -3681,7 +3699,11 @@ public class LauncherActivity extends Activity {
 
     private Animation slide(int fromX, int toX) {
         TranslateAnimation a = new TranslateAnimation(fromX, toX, 0, 0);
-        a.setDuration(180);
+        boolean on = Sections.on(this, "anim");
+        a.setDuration(on ? 180 : 0);
+        a.setInterpolator(new android.view.animation.Interpolator() {      // three clean steps, so e-ink doesn't smear
+            public float getInterpolation(float t) { return (float) Math.ceil(t * 3) / 3; }
+        });
         return a;
     }
 
