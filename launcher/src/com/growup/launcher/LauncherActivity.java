@@ -2626,6 +2626,26 @@ public class LauncherActivity extends Activity {
         foot.setText("▴▾ READ  ·  BACK TO CLOSE");
         col.addView(foot);
         sv.setFocusable(true);                                 // so the d-pad scrolls the words
+        final String rowTag = "film:" + e.user + ":" + e.at;
+        dlg.setOnKeyListener(new android.content.DialogInterface.OnKeyListener() {
+            public boolean onKey(android.content.DialogInterface di, int code, KeyEvent k) {
+                if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE) {    // back: to the list, nowhere else
+                    if (k.getAction() == KeyEvent.ACTION_UP && !k.isCanceled()) di.dismiss();
+                    return true;
+                }
+                return false;
+            }
+        });
+        dlg.setOnDismissListener(new android.content.DialogInterface.OnDismissListener() {
+            public void onDismiss(android.content.DialogInterface di) {
+                filmsBox.post(new Runnable() {                 // the film you opened, still picked
+                    public void run() {
+                        View v = filmsBox.findViewWithTag(rowTag);
+                        if (v != null) v.requestFocus();
+                    }
+                });
+            }
+        });
         dlg.show();
         sv.requestFocus();
 
