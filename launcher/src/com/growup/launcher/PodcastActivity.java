@@ -101,17 +101,61 @@ public class PodcastActivity extends Activity {
         stack.push(new String[]{"home", "", "Podcasts"});
         if (getIntent().getBooleanExtra("player", false)) stack.push(new String[]{"player", "", "Playing"});
         message("asking AntennaPod…");
+        connect();
+    }
+
+    private boolean connecting, wentToApp;
+
+    private void connect() {
+        connecting = true;
+        if (pods != null) pods.disconnect();
         pods = new Podcasts(this);
         pods.connect(new Podcasts.Ready() {
             public void ready() {
+                connecting = false;
                 ready = true;
-                marks(new Runnable() { public void run() { render(); } });
+                if (pods.browsing()) marks(new Runnable() { public void run() { render(); } });
+                else render();
             }
-            public void failed(String why) { message(why + "  ·  open AntennaPod ↗ above"); }
+            public void failed(String why) {
+                connecting = false;
+                message(why + ".\n\nSome phones won't let one app start another in the background. "
+                        + "Open AntennaPod once (it can stay in the background), then come back here and it'll try again.");
+                TextView go = text(12.5f, INK, true);
+                go.setText("▸ open AntennaPod, then come back");
+                go.setPadding(0, (int) (14 * d), 0, (int) (6 * d));
+                go.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { openAntennaPod(); } });
+                body.addView(dpad(go, "wake"));
+                TextView again = text(12.5f, INK, false);
+                again.setText("▸ try again");
+                again.setPadding(0, (int) (6 * d), 0, (int) (6 * d));
+                again.setOnClickListener(new View.OnClickListener() {
+                    public void onClick(View v) { message("asking AntennaPod…"); connect(); }
+                });
+                body.addView(dpad(again, "retry"));
+                go.requestFocus();
+            }
         });
     }
 
-    @Override protected void onResume() { super.onResume(); h.removeCallbacks(tick); h.postDelayed(tick, 1000); if (ready) render(); }
+    private void openAntennaPod() {
+        Intent i = getPackageManager().getLaunchIntentForPackage(Podcasts.PKG);
+        if (i == null) return;
+        wentToApp = true;
+        startActivity(i);
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        h.removeCallbacks(tick);
+        h.postDelayed(tick, 1000);
+        if (wentToApp && !connecting && (!ready || !pods.browsing())) {     // back from AntennaPod: ask again
+            wentToApp = false;
+            ready = false;
+            message("asking AntennaPod…");
+            connect();
+        } else if (ready) render();
+    }
     @Override protected void onPause() { super.onPause(); h.removeCallbacks(tick); }
     @Override protected void onDestroy() { super.onDestroy(); h.removeCallbacksAndMessages(null); if (pods != null) pods.disconnect(); }
 
@@ -196,6 +240,17 @@ public class PodcastActivity extends Activity {
         top.addView(rule(true));
         final MediaController mc = pods.controller();
         if (mc != null && mc.getMetadata() != null) body.addView(nowCard(mc));
+        if (!pods.browsing()) {              // only the playing episode came through, not the library
+            TextView t = text(11, FADE, false);
+            t.setText("AntennaPod is only sharing what's playing, not your library. Open it once, then come back.");
+            t.setPadding(0, (int) (12 * d), 0, (int) (6 * d));
+            body.addView(t);
+            TextView go = text(12.5f, INK, true);
+            go.setText("▸ open AntennaPod, then come back");
+            go.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { openAntennaPod(); } });
+            body.addView(dpad(go, "wake"));
+            return;
+        }
         final LinearLayout q = new LinearLayout(this);
         q.setOrientation(LinearLayout.VERTICAL);
         body.addView(q);
@@ -567,6 +622,7 @@ public class PodcastActivity extends Activity {
         LinearLayout sl = new LinearLayout(this);
         String[][] sleep = {{"start", "set_sleep_timer"}, {"+10 min", "extend_sleep_timer"}, {"off", "disable_sleep_timer"}};
         for (final String[] s : sleep) {
+            if (pods.oldService() && s[0].startsWith("+")) continue;      // the released AntennaPod can't extend
             TextView c = chip(s[0], 11);
             c.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View v) {
@@ -636,7 +692,7 @@ public class PodcastActivity extends Activity {
                 if (it.isBrowsable()) { go("list", it.getMediaId(), title); return; }
                 MediaController mc = pods.controller();
                 if (mc == null) return;
-                try { mc.getTransportControls().playFromMediaId(it.getMediaId(), null); } catch (Exception ignored) {}
+                try { mc.getTransportControls().playFromMediaId(it.getMediaId(), new Bundle()); } catch (Exception ignored) {}
                 h.postDelayed(new Runnable() { public void run() { go("player", "", "Playing"); } }, 700);
             }
         });
@@ -747,8 +803,7 @@ public class PodcastActivity extends Activity {
         app.setPadding(0, (int) (2 * d), 0, (int) (8 * d));
         app.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
-                Intent i = getPackageManager().getLaunchIntentForPackage(Podcasts.PKG);
-                if (i != null) startActivity(i);
+                openAntennaPod();
             }
         });
         r.addView(dpad(app, "app"));

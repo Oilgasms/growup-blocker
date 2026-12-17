@@ -121,7 +121,7 @@ final class Podcasts {
     boolean play(MediaBrowser.MediaItem item) {
         try {
             if (ctl == null) return false;
-            ctl.getTransportControls().playFromMediaId(item.getMediaId(), null);
+            ctl.getTransportControls().playFromMediaId(item.getMediaId(), new android.os.Bundle());
             return true;
         } catch (Exception e) {
             return false;
@@ -132,32 +132,111 @@ final class Podcasts {
     interface Ready { void ready(); void failed(String why); }
     interface Items { void got(List<MediaBrowser.MediaItem> items); }
 
-    /** Connect and stay connected (until close). Calls back once, on the main thread. */
+    /** Which AntennaPod: the released one (3.x, PlaybackService) names its lists by their English
+     *  labels and has its own button names; the newer one (Media3) uses ids like "queue". */
+    private boolean oldService;
+    private boolean browsing;
+    private final java.util.Map<String, String> ids = new java.util.HashMap<>();
+    private int attempt;
+
+    /** Connect and stay connected (until close). Calls back once, on the main thread. If AntennaPod won't
+     *  open its library, it tries again after waking it, then settles for what's playing (ready, not browsing). */
     void connect(final Ready r) {
-        ComponentName cn = service();
+        final ComponentName cn = service();
         if (cn == null) { r.failed("AntennaPod isn't installed"); return; }
-        final boolean[] said = {false};
+        oldService = !cn.getClassName().contains("Media3");
+        attempt = 0;
+        tryConnect(cn, r, new boolean[]{false});
+    }
+
+    private void tryConnect(final ComponentName cn, final Ready r, final boolean[] said) {
+        final int n = ++attempt;
+        final MediaBrowser[] mine = new MediaBrowser[1];
         h.postDelayed(new Runnable() {
-            public void run() { if (!said[0]) { said[0] = true; r.failed("AntennaPod didn't answer"); } }
-        }, 8000);
+            public void run() {
+                if (said[0] || n != attempt) return;
+                try { mine[0].disconnect(); } catch (Exception ignored) {}
+                if (n == 1) {                                  // asleep: wake its service, then ask again
+                    try { c.startService(new Intent().setComponent(cn)); } catch (Exception ignored) {}
+                    h.postDelayed(new Runnable() { public void run() { tryConnect(cn, r, said); } }, 800);
+                } else {
+                    settle(r, said, "AntennaPod didn't answer");
+                }
+            }
+        }, n == 1 ? 10000 : 15000);
         mb = new MediaBrowser(c, cn, new MediaBrowser.ConnectionCallback() {
             @Override public void onConnected() {
+                if (said[0] || n != attempt) return;
                 try { ctl = new MediaController(c, mb.getSessionToken()); } catch (Exception ignored) {}
-                if (!said[0]) { said[0] = true; r.ready(); }
+                readRoot(new Runnable() {
+                    public void run() {
+                        if (said[0]) return;
+                        said[0] = true;
+                        browsing = true;
+                        h.removeCallbacksAndMessages(null);
+                        r.ready();
+                    }
+                });
             }
             @Override public void onConnectionFailed() {
-                if (!said[0]) { said[0] = true; r.failed("AntennaPod didn't let the launcher in"); }
+                if (said[0] || n != attempt) return;
+                h.removeCallbacksAndMessages(null);
+                settle(r, said, "AntennaPod didn't let the launcher in");
             }
             @Override public void onConnectionSuspended() {}
         }, null);
-        try { mb.connect(); } catch (Exception e) { if (!said[0]) { said[0] = true; r.failed("AntennaPod didn't answer"); } }
+        mine[0] = mb;
+        try { mb.connect(); } catch (Exception e) { h.removeCallbacksAndMessages(null); settle(r, said, "AntennaPod didn't answer"); }
     }
+
+    /** Can't browse: use AntennaPod's playing session if it has one, so the player still works. */
+    private void settle(Ready r, boolean[] said, String why) {
+        if (said[0]) return;
+        said[0] = true;
+        browsing = false;
+        try {
+            android.media.session.MediaSessionManager m =
+                    (android.media.session.MediaSessionManager) c.getSystemService(Context.MEDIA_SESSION_SERVICE);
+            for (MediaController mc : m.getActiveSessions(new ComponentName(c, NotifService.class)))
+                if (PKG.equals(mc.getPackageName())) { ctl = mc; r.ready(); return; }
+        } catch (Exception ignored) {}
+        r.failed(why);
+    }
+
+    /** Learn the names of AntennaPod's lists from its top level. */
+    private void readRoot(final Runnable then) {
+        final String root = mb.getRoot();
+        try {
+            mb.subscribe(root, new MediaBrowser.SubscriptionCallback() {
+                @Override public void onChildrenLoaded(String parent, List<MediaBrowser.MediaItem> kids) {
+                    try { mb.unsubscribe(root); } catch (Exception ignored) {}
+                    for (MediaBrowser.MediaItem k : kids) {
+                        String id = String.valueOf(k.getMediaId());
+                        String key = (id + " " + k.getDescription().getTitle()).toLowerCase(Locale.US);
+                        if (key.contains("queue")) ids.put("queue", id);
+                        else if (key.contains("download")) ids.put("downloads", id);
+                        else if (key.contains("subscri")) ids.put("subscriptions", id);
+                        else if (key.contains("continue") || key.contains("current")) ids.put("continue_listening", id);
+                        else if (key.contains("episode")) ids.put("episodes", id);
+                    }
+                    then.run();
+                }
+                @Override public void onError(String parent) { then.run(); }
+            });
+        } catch (Exception e) {
+            then.run();
+        }
+    }
+
+    /** False when only the playing episode is reachable (AntennaPod wouldn't open its library). */
+    boolean browsing() { return browsing; }
 
     MediaController controller() { return ctl; }
 
     /** Everything in a folder: "queue", "episodes", "downloads", "subscriptions", "continue_listening", or a podcast. */
-    void list(final String id, final Items g) {
-        if (mb == null || !mb.isConnected()) { g.got(new ArrayList<MediaBrowser.MediaItem>()); return; }
+    void list(String key, final Items g) {
+        final String id = ids.containsKey(key) ? ids.get(key) : key;
+        if (!browsing || mb == null || !mb.isConnected()) { g.got(new ArrayList<MediaBrowser.MediaItem>()); return; }
         try {
             mb.subscribe(id, new MediaBrowser.SubscriptionCallback() {
                 @Override public void onChildrenLoaded(String parent, List<MediaBrowser.MediaItem> kids) {
@@ -173,15 +252,30 @@ final class Podcasts {
 
     /** Play AntennaPod's best match for what was typed (its own search, across every episode). */
     void playSearch(String q) {
-        try { if (ctl != null) ctl.getTransportControls().playFromSearch(q, null); } catch (Exception ignored) {}
+        try { if (ctl != null) ctl.getTransportControls().playFromSearch(q, new android.os.Bundle()); } catch (Exception ignored) {}
     }
 
     /** AntennaPod's own buttons: "rewind", "fast_forward", "next_chapter", "skip_episode",
      *  "set_sleep_timer", "disable_sleep_timer", "extend_sleep_timer" (value: ms). */
+    boolean oldService() { return oldService; }
+
     void command(String action, long value) {
         try {
             android.os.Bundle b = new android.os.Bundle();
             if (value != 0) b.putLong("value", value);
+            if (oldService) {                           // the released AntennaPod's names for the same buttons
+                String o = null;
+                switch (action) {
+                    case "rewind": o = "rewind"; break;
+                    case "fast_forward": o = "fastForward"; break;
+                    case "next_chapter": o = "next_chapter"; break;
+                    case "playback_speed": o = "changePlaybackSpeed"; break;
+                    case "set_sleep_timer": case "disable_sleep_timer": o = "toggleSleepTimer"; break;
+                    case "skip_episode": if (ctl != null) ctl.getTransportControls().skipToNext(); return;
+                }
+                if (o == null) return;
+                action = "action.de.danoeh.antennapod.core.service." + o;
+            }
             if (ctl != null) ctl.getTransportControls().sendCustomAction(action, b);
         } catch (Exception ignored) {}
     }

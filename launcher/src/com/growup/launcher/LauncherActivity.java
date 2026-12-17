@@ -3899,23 +3899,32 @@ public class LauncherActivity extends Activity {
         restoreFocus(focusTag);
     }
 
-    private void playSpotify(String q, String kind) {
-        boolean quiet;
+    /** If Spotify is running, ask it quietly and check 3 s later that something changed; if it didn't
+     *  (or Spotify isn't running), open Spotify on the search results instead. */
+    private void playSpotify(final String q, final String kind) {
         try {
-            quiet = Spotify.play(this, q, kind);
+            final android.media.session.MediaController mc = Spotify.running(this);
+            final String before = mc == null ? null : Spotify.nowKey(mc);
+            if (mc != null && Spotify.playQuiet(this, q, kind)) {
+                Toast.makeText(this, "Spotify: " + q, Toast.LENGTH_SHORT).show();
+                handler.postDelayed(new Runnable() {
+                    public void run() {
+                        android.media.session.MediaController now = Spotify.running(LauncherActivity.this);
+                        boolean playing = now != null && now.getPlaybackState() != null
+                                && now.getPlaybackState().getState() == android.media.session.PlaybackState.STATE_PLAYING;
+                        if (now == null || !playing || Spotify.nowKey(now).equals(before)) {
+                            try { Spotify.openSearch(LauncherActivity.this, q, kind); } catch (Exception ignored) {}
+                        }
+                        renderSpotify();
+                    }
+                }, 3000);
+                return;
+            }
+            Spotify.openSearch(this, q, kind);
         } catch (Exception e) {
             Toast.makeText(this, "Spotify didn't take it", Toast.LENGTH_LONG).show();
             return;
         }
-        Toast.makeText(this, "Spotify: " + q, Toast.LENGTH_SHORT).show();
-        if (!quiet) handler.postDelayed(new Runnable() {             // Spotify had to open to start: come back
-            public void run() {
-                try {
-                    startActivity(new Intent(LauncherActivity.this, LauncherActivity.class)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
-                } catch (Exception ignored) {}
-            }
-        }, 4000);
         handler.postDelayed(new Runnable() { public void run() { renderSpotify(); } }, 300);
     }
 

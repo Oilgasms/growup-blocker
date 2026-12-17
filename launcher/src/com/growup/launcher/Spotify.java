@@ -68,22 +68,50 @@ final class Spotify {
         return null;
     }
 
-    /** Play it. True if it went to Spotify in the background; false if Spotify had to open. */
-    static boolean play(Context c, String q, String kind) {
-        remember(c, q, kind);
-        Bundle ex = extras(q, kind);
-        MediaController mc = session(c);
-        if (mc != null) {
-            try {
-                mc.getTransportControls().playFromSearch(q, ex);
-                return true;
-            } catch (Exception ignored) {}
+    /** Spotify's session, if it is running (for the launcher to check that something started). */
+    static MediaController running(Context c) { return session(c); }
+
+    /** What Spotify is on right now, to tell whether a request changed anything. */
+    static String nowKey(MediaController mc) {
+        try {
+            String t = mc.getMetadata() == null ? "" : String.valueOf(mc.getMetadata().getString(android.media.MediaMetadata.METADATA_KEY_TITLE));
+            int st = mc.getPlaybackState() == null ? 0 : mc.getPlaybackState().getState();
+            return t + "|" + st;
+        } catch (Exception e) {
+            return "";
         }
-        Intent i = new Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).setPackage(PKG)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        i.putExtras(ex);
-        c.startActivity(i);
-        return false;
+    }
+
+    /** Ask a running Spotify to play its best match, in the background. False if there's no session. */
+    static boolean playQuiet(Context c, String q, String kind) {
+        remember(c, q, kind);
+        MediaController mc = session(c);
+        if (mc == null) return false;
+        try {
+            mc.getTransportControls().playFromSearch(q, extras(q, kind));
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** Open Spotify on its search results for the words: one tap on the top result plays it. */
+    static void openSearch(Context c, String q, String kind) {
+        remember(c, q, kind);
+        String words = q;
+        if (kind.equals("artist")) words = "artist:" + q;
+        else if (kind.equals("album")) words = "album:" + q;
+        else if (kind.equals("song")) words = "track:" + q;
+        Intent i = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("spotify:search:" + android.net.Uri.encode(words)))
+                .setPackage(PKG).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            c.startActivity(i);
+        } catch (Exception e) {              // an old Spotify without the link: the assistant way
+            Intent j = new Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).setPackage(PKG)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            j.putExtras(extras(q, kind));
+            c.startActivity(j);
+        }
     }
 
     // ---------------------------------------------------------------- what you played from here
