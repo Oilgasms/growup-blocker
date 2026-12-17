@@ -30,7 +30,7 @@ final class Sections {
             {"f1", "F1: next race · last podium · drivers"},
             {"films", "Films: what friends watched on Letterboxd"},
             {"roll", "Camera roll on film (very bottom)"},
-            {"rollcolour", "Colour: roll, raccoon + fox, maps (Thermo-Autochrome)"},
+            {"rollcolour", "Colour: roll + raccoon + fox (Thermo-Autochrome); maps get a red route + blue pins"},
             {"nearmap", "Directory: printed mini map of the place"},
             {"daylight", "Home: daylight ticker (minutes gained or lost today)"},
             {"dreamphoto", "Charging screen: a photo from the roll each day"},

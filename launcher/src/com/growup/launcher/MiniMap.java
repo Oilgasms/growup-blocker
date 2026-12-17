@@ -40,7 +40,7 @@ final class MiniMap {
     static File make(Context c, String id, double lat, double lon, double hLat, double hLon, boolean located, Route route) {
         try {
             boolean colour = Sections.on(c, "rollcolour");
-            File out = new File(c.getCacheDir(), "map10" + (colour ? "c-" : "-") + id.replaceAll("[^A-Za-z0-9]", "") + "-"
+            File out = new File(c.getCacheDir(), "map11" + (colour ? "c-" : "-") + id.replaceAll("[^A-Za-z0-9]", "") + "-"
                     + (located ? Math.round(hLat * 2000) + "_" + Math.round(hLon * 2000) : "x") + (route != null ? "r" : "") + ".png");
             if (out.exists() && System.currentTimeMillis() - out.lastModified() < WEEK) {
                 File l = labelledFile(out);
@@ -77,6 +77,7 @@ final class MiniMap {
             float k = PX / (float) F, sc = 1f;
             if (route != null && showYou) drawRoute(cv, route, z, x0, y0, k, sc, colour);
             drawPins(cv, lat, lon, showYou ? new double[]{hLat, hLon} : null, z, x0, y0, k, sc, colour);
+            thermal(cv, sc, colour);
             drawFooter(cv, z, lat, sc, colour);
 
             FileOutputStream fo = new FileOutputStream(out);
@@ -153,37 +154,22 @@ final class MiniMap {
         Canvas cv = new Canvas(bm);
         cv.drawColor(paper(colour));
         Paint dot = new Paint(Paint.ANTI_ALIAS_FLAG);
-        float rad = px * 0.6f;
-        boolean close = z >= 16;
-        // Thermo-Autochrome (when colour is on): the roll's inks on cream; else black on white
-        int inkC = ink(colour), bldC = colour ? RED : inkC;
-        int waterC = colour ? 0xFF16A6C9 : inkC, tintC = colour ? 0xFFF4D21E : inkC;
+        dot.setColor(ink(colour));
+        // a thermal print, one ink: buildings with a crisp edge and a 50% screen inside, water as ruled lines,
+        // land a light 25% screen so the streets read as clean paper; far out, main roads print as dark lines
         for (int yy = 0; yy < h; yy++) for (int xx = 0; xx < w; xx++) {
             int k0 = cls[yy * w + xx];
-            int e = at(cls, w, h, xx + 1, yy), wv = at(cls, w, h, xx - 1, yy), sN = at(cls, w, h, xx, yy + 1), nN = at(cls, w, h, xx, yy - 1);
-            boolean byRoad = e == ROAD || wv == ROAD || sN == ROAD || nN == ROAD;
-            boolean even = xx % 2 == 0 && yy % 2 == 0;
-            int col = 0;
-            if (k0 == ROAD) col = z <= 13 ? inkC : 0;                               // streets: paper; far out, dark lines
-            else if (colour) {                                                     // the colour print:
-                if (k0 == BLD) col = close && (byRoad || edge(e) || edge(wv) || edge(sN) || edge(nN))
-                        ? inkC : bldC;                                             //  red buildings (outlined up close)
-                else if (k0 == WATER) col = yy % 3 == 0 || (xx % 4 == 0 && yy % 3 == 1) ? waterC : 0;   // blue water
-                else if (k0 == PARK) col = xx % 4 == 0 && yy % 4 == 0 ? waterC : xx % 4 == 2 && yy % 4 == 2 ? tintC : 0;   // woods: a light green-ish
-                else if (even) col = tintC;                                         //  yellow blocks
-                else if (close && byRoad && xx % 2 == 0) col = inkC;               //  a dotted kerb up close
-            }
-            else if (byRoad && (close || k0 == BLD)) col = inkC;                   // the kerb
+            float r = 0;
+            if (k0 == ROAD) r = z <= 13 ? 0.6f : 0;
             else if (k0 == BLD) {
-                if (!close) col = bldC;                                            // far: solid blocks
-                else if (edge(e) || edge(wv) || edge(sN) || edge(nN)) col = inkC;  // close: outlined,
-                else if (even) col = bldC;                                         //  with a light fill
-            } else if (k0 == WATER) col = yy % 3 == 0 ? waterC : 0;               // water: ruled lines
-            else if (k0 == PARK) col = xx % 4 == 0 && yy % 4 == 0 ? tintC : 0;
-            else if (!close && even) col = tintC;                                  // land far out: a tint
-            if (col == 0) continue;
-            dot.setColor(col);
-            cv.drawCircle(xx * px + px / 2f, yy * px + px / 2f, rad, dot);
+                boolean rim = edge(at(cls, w, h, xx + 1, yy)) || edge(at(cls, w, h, xx - 1, yy))
+                        || edge(at(cls, w, h, xx, yy + 1)) || edge(at(cls, w, h, xx, yy - 1));
+                r = rim ? 0.55f : (xx + yy) % 2 == 0 ? 0.45f : 0;
+            }
+            else if (k0 == WATER) r = yy % 3 == 0 ? 0.42f : 0;
+            else if (k0 == PARK) r = (xx + yy) % 4 == 0 && yy % 2 == 0 ? 0.3f : 0;
+            else r = xx % 2 == 0 && yy % 2 == 0 ? 0.28f : 0;
+            if (r > 0) cv.drawCircle(xx * px + px / 2f, yy * px + px / 2f, px * r, dot);
         }
         return bm;
     }
@@ -196,15 +182,35 @@ final class MiniMap {
         return colour ? 0xFF2B2420 : 0xFF111111;
     }
 
+    /** Like a print from a thermal head: faint bands where it warmed up, and a slightly lighter right edge. */
+    static void thermal(Canvas cv, float s, boolean colour) {
+        int bw = cv.getWidth(), bh = cv.getHeight(), pc = paper(colour) & 0xFFFFFF;
+        Paint p = new Paint();
+        java.util.Random rnd = new java.util.Random(7);
+        float row = 2 * s;
+        for (int i = 0; i * row < bh; i++) {
+            int a = (i % 37 < 2 ? 70 : 0) + rnd.nextInt(18);
+            p.setColor((a << 24) | pc);
+            cv.drawRect(0, i * row, bw, i * row + s, p);
+        }
+        float fw = Math.min(60 * s, bw / 5f);
+        p.setShader(new android.graphics.LinearGradient(bw - fw, 0, bw, 0, pc, (90 << 24) | pc,
+                android.graphics.Shader.TileMode.CLAMP));
+        cv.drawRect(bw - fw, 0, bw, bh, p);
+    }
+
+    static final int ROUTE_RED = 0xFFC81E2E, PIN_BLUE = 0xFF1F4FB8;
+
     /**
-     * The way there: a string of violet dots (black in black-and-white).
+     * The way there: a string of red dots, like the second colour on a black-and-red thermal roll
+     * (black in black-and-white).
      * k = bitmap pixels per map pixel; s = how much bigger than the card everything is drawn.
      */
     static void drawRoute(Canvas cv, Route r, int z, double x0, double y0, float k, float s, boolean colour) {
         if (r == null || r.lat.length < 2) return;
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         // a string of printed dots: a paper ring under each, then the dot (violet; black in black-and-white)
-        int[] cols = {paper(colour), colour ? 0xFF5B2ED4 : ink(colour)};
+        int[] cols = {paper(colour), colour ? ROUTE_RED : ink(colour)};
         float[] rads = {4.6f * s, 3.0f * s};
         float step = 7.0f * s;
         for (int pass = 0; pass < 2; pass++) {
@@ -225,48 +231,77 @@ final class MiniMap {
         }
     }
 
-    /** The place (a pin with a white eye) and you (a cross in a ring). */
+    /**
+     * The place and you, stamped in blue (black in black-and-white) like a second ink pass, a hair off register:
+     * the place a halftone disc with a paper eye, you a ring and a cross of dots.
+     */
     static void drawPins(Canvas cv, double lat, double lon, double[] you, int z, double x0, double y0, float k, float s, boolean colour) {
         Paint white = new Paint(Paint.ANTI_ALIAS_FLAG), dot = new Paint(Paint.ANTI_ALIAS_FLAG);
         white.setColor(paper(colour));
-        dot.setColor(ink(colour));
+        dot.setColor(colour ? PIN_BLUE : ink(colour));
+        float ox = 0.6f * s, oy = 0.4f * s;                     // off register
         if (you != null) {
             float yx = (float) ((x(you[1], z) - x0) * k), yy = (float) ((y(you[0], z) - y0) * k);
-            cv.drawCircle(yx, yy, 13 * s, white);
-            cv.drawCircle(yx, yy, 11 * s, dot);
-            cv.drawCircle(yx, yy, 8.6f * s, white);
-            Paint ln = new Paint(Paint.ANTI_ALIAS_FLAG);
-            ln.setColor(ink(colour));
-            ln.setStrokeWidth(2.6f * s);
-            ln.setStrokeCap(Paint.Cap.ROUND);
-            float a = 4.5f * s;
-            cv.drawLine(yx - a, yy - a, yx + a, yy + a, ln);
-            cv.drawLine(yx - a, yy + a, yx + a, yy - a, ln);
+            cv.drawCircle(yx, yy, 13.5f * s, white);
+            for (int a = 0; a < 18; a++) {
+                double t = a * 2 * Math.PI / 18;
+                cv.drawCircle(yx + (float) (10.2 * s * Math.cos(t)) + ox, yy + (float) (10.2 * s * Math.sin(t)) + oy, 1.6f * s, dot);
+            }
+            for (int q = -2; q <= 2; q++) {
+                float d = q * 2.35f * s;
+                cv.drawCircle(yx + d + ox, yy + d + oy, 1.4f * s, dot);
+                if (q != 0) cv.drawCircle(yx + d + ox, yy - d + oy, 1.4f * s, dot);
+            }
         }
         float px = (float) ((x(lon, z) - x0) * k), py = (float) ((y(lat, z) - y0) * k);
-        cv.drawCircle(px, py, 15 * s, white);
-        if (colour) dot.setColor(RED);
-        cv.drawCircle(px, py, 11.5f * s, dot);
-        cv.drawCircle(px, py, 4 * s, white);
+        cv.drawCircle(px, py, 15.5f * s, white);
+        float g = 2.9f * s;                                      // dots on a hex grid, a touch bigger toward the eye
+        int n = (int) (13 * s / g) + 1;
+        for (int j = -n; j <= n; j++) for (int i = -n; i <= n; i++) {
+            float dx = i * g + (j % 2 != 0 ? g / 2 : 0), dy = j * g * 0.87f;
+            float dd = (float) Math.hypot(dx, dy);
+            if (dd > 12.2f * s || dd < 4.8f * s) continue;
+            cv.drawCircle(px + dx + ox, py + dy + oy, 1.35f * s * (1.15f - 0.35f * dd / (12.2f * s)), dot);
+        }
+        cv.drawCircle(px + ox, py + oy, 2f * s, dot);              // the eye's pupil
     }
 
-    /** The map's width bottom left, and OpenStreetMap's credit (which it asks for) bottom right. */
+    /**
+     * A printed strip along the bottom: a ruler for the scale, and OpenStreetMap's credit (which it asks for);
+     * and crop marks in the corners.
+     */
     static void drawFooter(Canvas cv, int z, double lat, float s, boolean colour) {
-        Paint white = new Paint();
-        white.setColor(paper(colour));
+        int bw = cv.getWidth(), bh = cv.getHeight();
+        Paint paper = new Paint();
+        paper.setColor(paper(colour));
+        cv.drawRect(0, bh - 19 * s, bw, bh, paper);
+        Paint ln = new Paint(Paint.ANTI_ALIAS_FLAG);
+        ln.setColor(ink(colour));
+        ln.setStrokeWidth(1.2f * s);
+        float c = 7 * s;                                         // crop marks
+        cv.drawLine(0, 0, c, 0, ln); cv.drawLine(0, 0, 0, c, ln);
+        cv.drawLine(bw - c, 0, bw, 0, ln); cv.drawLine(bw, 0, bw, c, ln);
         Paint tp = new Paint(Paint.ANTI_ALIAS_FLAG);
         tp.setColor(ink(colour));
-        tp.setTextSize(13 * s);
+        tp.setTextSize(11 * s);
         tp.setTypeface(Typeface.MONOSPACE);
-        int bw = cv.getWidth(), bh = cv.getHeight();
+        tp.setLetterSpacing(0.08f);
         String credit = "© OPENSTREETMAP";
-        float tw = tp.measureText(credit);
-        cv.drawRect(bw - tw - 10 * s, bh - 19 * s, bw, bh, white);
-        cv.drawText(credit, bw - tw - 5 * s, bh - 5 * s, tp);
-        String scale = scaleText(z, lat, bw / (PX * s / F));
-        float sw = tp.measureText(scale);
-        cv.drawRect(0, bh - 19 * s, sw + 10 * s, bh, white);
-        cv.drawText(scale, 5 * s, bh - 5 * s, tp);
+        cv.drawText(credit, bw - tp.measureText(credit) - 5 * s, bh - 5 * s, tp);
+        // the ruler: a round distance about a quarter of the way across
+        double mPerPx = 156543.03 * Math.cos(Math.toRadians(lat)) / (1 << z) / (PX * s / F);
+        double want = bw * 0.25 * mPerPx, m = 10;
+        double[] nice = {10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000};
+        for (double v : nice) if (v <= want) m = v;
+        float len = (float) (m / mPerPx), x0 = 5 * s, yb = bh - 6 * s;
+        ln.setStrokeWidth(1.6f * s);
+        cv.drawLine(x0, yb, x0 + len, yb, ln);
+        ln.setStrokeWidth(1f * s);
+        for (int i = 0; i <= 4; i++) {
+            float tx = x0 + len * i / 4;
+            cv.drawLine(tx, yb - (i % 4 == 0 ? 6 : 3) * s, tx, yb, ln);
+        }
+        cv.drawText(m < 1000 ? (int) m + " M" : (int) (m / 1000) + " KM", x0 + len + 6 * s, bh - 5 * s, tp);
     }
 
     // ------------------------------------------------------------------ street names

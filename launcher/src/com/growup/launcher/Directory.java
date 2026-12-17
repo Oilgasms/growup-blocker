@@ -196,7 +196,11 @@ final class Directory {
         if (route != null && !route.steps.isEmpty()) {                  // turn by turn, along the red line
             boolean walk = route.meters < 2500;
             a.lines.add("#DIRECTIONS");
-            a.lines.add("~" + route.summary(walk));
+            String wk = Route.minutes(route.meters / 1.39), dr = Route.minutes(route.seconds);   // receipt lines
+            if (route.meters <= 5000 && walk) a.lines.add("=WALK|" + wk);
+            a.lines.add("=DRIVE|" + dr);
+            if (route.meters <= 5000 && !walk) a.lines.add("=WALK|" + wk);
+            a.lines.add("=DISTANCE|" + Route.dist(route.meters));
             int n = 0;
             for (String[] st : route.steps) {
                 double d = Double.parseDouble(st[2]);
