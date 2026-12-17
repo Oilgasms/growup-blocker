@@ -22,6 +22,7 @@ final class Sections {
             {"#DESK PAGE", ""},
             {"todo", "To do list"},
             {"timers", "Timers"},
+            {"alarm", "Alarm: the next one, and quick ones to set"},
             {"focus", "Focus (Do Not Disturb)"},
             {"quick", "Quick: wifi · sound · bt · data"},
             {"screen", "Screen time breakdown"},
@@ -47,6 +48,7 @@ final class Sections {
             {"calls", "Missed calls in the inbox"},
             {"used", "Most used today (top of APPS)"},
             {"ask", "Look up + quick math (top of APPS, or press /)"},
+            {"ownapps", "Open Phone, Clock, AntennaPod, Messages, Messenger, WhatsApp, K-9 as the launcher's own versions"},
     };
 
     static boolean on(Context c, String key) {

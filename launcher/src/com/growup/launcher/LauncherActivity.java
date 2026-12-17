@@ -91,7 +91,7 @@ public class LauncherActivity extends Activity {
     private ViewFlipper flipper;
     private TextView footer;
     private TextView clockView, dateView, alarmView, screenView, torchView;
-    private LinearLayout screenBox, todoBox, usedBox, askBox;
+    private LinearLayout screenBox, todoBox, usedBox, askBox, alarmBox;
     private TextView glanceView, daylightView, focusView;
     private View timerView, focusRowView, quickView;
     private LinearLayout hockeyBox, f1Box, filmsBox, rollBox;
@@ -518,6 +518,9 @@ public class LauncherActivity extends Activity {
         todoBox.setOrientation(LinearLayout.VERTICAL);
         desk.addView(todoBox);
         desk.addView(timerView = timerRow());
+        alarmBox = new LinearLayout(this);                    // the next alarm, and quick ones to set
+        alarmBox.setOrientation(LinearLayout.VERTICAL);
+        desk.addView(alarmBox);
         desk.addView(focusRowView = focusRow());
         desk.addView(quickView = quickRow());
         screenBox = new LinearLayout(this);
@@ -900,6 +903,7 @@ public class LauncherActivity extends Activity {
         renderMixtapeRow();
         refreshTodos();
         timerView.setVisibility(Sections.on(this, "timers") ? View.VISIBLE : View.GONE);
+        renderAlarm();
         focusRowView.setVisibility(Sections.on(this, "focus") ? View.VISIBLE : View.GONE);
         quickView.setVisibility(Sections.on(this, "quick") ? View.VISIBLE : View.GONE);
         refreshScreenTime();
@@ -922,7 +926,7 @@ public class LauncherActivity extends Activity {
         int pv = Math.round(5 * HOME_K * d);
         r.setPadding(r.getPaddingLeft(), pv, r.getPaddingRight(), pv);
         r.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View x) { launchPackage(pkg); }
+            public void onClick(View x) { openApp(pkg); }
         });
         r.setOnLongClickListener(new View.OnLongClickListener() {
             public boolean onLongClick(View x) { showPage(INBOX); return true; }
@@ -2001,7 +2005,7 @@ public class LauncherActivity extends Activity {
             r.setText(ScreenTime.format(a.ms));
             LinearLayout row = leaderRow(l, r, 6);
             row.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View x) { launchPackage(pkg); }
+                public void onClick(View x) { openApp(pkg); }
             });
             usedBox.addView(dpad(row, INK, "used:" + pkg));
             n++;
@@ -2373,6 +2377,10 @@ public class LauncherActivity extends Activity {
             if (!last.isEmpty()) runNear(last, false);
         }
         if (code == ROLL_ASK) { rollSig = ""; renderRoll(); }
+        if (code == PHONE_ASK && Phone.allowed(this)) {
+            if (phoneDlg != null && phoneDlg.isShowing()) phoneDlg.dismiss();
+            showPhone();
+        }
     }
 
     private void renderF1() {
@@ -3121,6 +3129,104 @@ public class LauncherActivity extends Activity {
         return box;
     }
 
+    // ---------------------------------------------------------------- ALARM
+    /** DESK: "next ....... tue 6:30" and [6:00] [6:30] [7:00] [7:30] [+8h], set in the clock app without opening it. */
+    private void renderAlarm() {
+        if (alarmBox == null) return;
+        Object focusTag = focusedTag();
+        alarmBox.removeAllViews();
+        if (!Sections.on(this, "alarm")) return;
+        alarmBox.addView(sectionLabel("ALARM"));
+        AlarmManager am = (AlarmManager) getSystemService(ALARM_SERVICE);
+        AlarmManager.AlarmClockInfo next = am == null ? null : am.getNextAlarmClock();
+        TextView l = make(11.5f, FADE);
+        l.setText("next");
+        TextView r = make(11.5f, INK);
+        r.setTypeface(Fonts.monoBold(this));
+        r.setGravity(Gravity.END);
+        r.setText(next == null ? "none set" : alarmWhen(next.getTriggerTime()));
+        LinearLayout row = leaderRow(l, r, 6);
+        row.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View x) { openClock(); }                  // all your alarms, in the clock app
+        });
+        if (next != null) row.setOnLongClickListener(new View.OnLongClickListener() {
+            public boolean onLongClick(View x) {                          // hold: skip the next one
+                try {
+                    startActivity(new Intent(AlarmClock.ACTION_DISMISS_ALARM)
+                            .putExtra(AlarmClock.EXTRA_ALARM_SEARCH_MODE, AlarmClock.ALARM_SEARCH_MODE_NEXT));
+                } catch (Exception e) { openClock(); }
+                return true;
+            }
+        });
+        alarmBox.addView(dpad(row, INK, "alarm:next"));
+
+        LinearLayout btns = new LinearLayout(this);
+        btns.setOrientation(LinearLayout.HORIZONTAL);
+        String[] all = new String[Config.ALARMS.length + 1];
+        System.arraycopy(Config.ALARMS, 0, all, 0, Config.ALARMS.length);
+        all[all.length - 1] = "+8h";
+        for (final String a : all) {
+            TextView t = make(13, INK);
+            t.setTypeface(Fonts.monoBold(this));
+            t.setGravity(Gravity.CENTER);
+            t.setSingleLine(true);
+            t.setText("[" + a + "]");
+            int v = (int) (7 * d);
+            t.setPadding(0, v, 0, v);
+            t.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View x) {
+                    int h, m;
+                    if (a.startsWith("+")) {                                // 8 hours from now, to the next 5 minutes
+                        java.util.Calendar c = java.util.Calendar.getInstance();
+                        c.add(java.util.Calendar.HOUR_OF_DAY, 8);
+                        int mm = (c.get(java.util.Calendar.MINUTE) + 4) / 5 * 5;
+                        c.set(java.util.Calendar.MINUTE, 0);
+                        c.add(java.util.Calendar.MINUTE, mm);
+                        h = c.get(java.util.Calendar.HOUR_OF_DAY);
+                        m = c.get(java.util.Calendar.MINUTE);
+                    } else {
+                        h = Integer.parseInt(a.split(":")[0]);
+                        m = Integer.parseInt(a.split(":")[1]);
+                    }
+                    setAlarm(h, m);
+                }
+            });
+            dpad(t, INK, "alarm:" + a);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            lp.setMargins((int) (1 * d), 0, (int) (1 * d), 0);
+            btns.addView(t, lp);
+        }
+        alarmBox.addView(btns);
+        restoreFocus(focusTag);
+    }
+
+    private void setAlarm(int h, int m) {
+        Intent i = new Intent(AlarmClock.ACTION_SET_ALARM)
+                .putExtra(AlarmClock.EXTRA_HOUR, h)
+                .putExtra(AlarmClock.EXTRA_MINUTES, m)
+                .putExtra(AlarmClock.EXTRA_MESSAGE, "Grow Up")
+                .putExtra(AlarmClock.EXTRA_VIBRATE, true)
+                .putExtra(AlarmClock.EXTRA_SKIP_UI, true);
+        try {
+            startActivity(i);
+            Toast.makeText(this, String.format(Locale.US, "Alarm %d:%02d", h, m), Toast.LENGTH_SHORT).show();
+        } catch (Exception e) {
+            Toast.makeText(this, "No clock app to set it in", Toast.LENGTH_LONG).show();
+        }
+        handler.postDelayed(new Runnable() { public void run() { renderAlarm(); } }, 1500);   // the clock app takes a moment
+    }
+
+    /** "today 22:30", "tomorrow 6:30", "tue 6:30". */
+    private static String alarmWhen(long t) {
+        java.util.Calendar a = java.util.Calendar.getInstance(), now = java.util.Calendar.getInstance();
+        a.setTimeInMillis(t);
+        int days = a.get(java.util.Calendar.DAY_OF_YEAR) - now.get(java.util.Calendar.DAY_OF_YEAR);
+        if (days < 0) days += now.getActualMaximum(java.util.Calendar.DAY_OF_YEAR);
+        String day = days == 0 ? "today" : days == 1 ? "tomorrow"
+                : new SimpleDateFormat("EEE", Locale.US).format(a.getTime()).toLowerCase(Locale.US);
+        return day + " " + new SimpleDateFormat("H:mm", Locale.US).format(a.getTime());
+    }
+
     /** "TIMER   5 · 10 · 25 · 60": starts a countdown in the clock app without opening it. */
     private View timerRow() {
         return boxRow("TIMER · MIN", Config.TIMERS, new IntAction() {
@@ -3590,7 +3696,7 @@ public class LauncherActivity extends Activity {
             int vY = (int) (8 * d);
             t.setPadding(0, vY, 0, vY);
             t.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View x) { launchPackage(pkg); }
+                public void onClick(View x) { openApp(pkg); }
             });
             t.setOnLongClickListener(new View.OnLongClickListener() {
                 public boolean onLongClick(View x) {
@@ -3658,6 +3764,314 @@ public class LauncherActivity extends Activity {
         } else {
             launchPackage(t);
         }
+    }
+
+    // ---------------------------------------------------------------- the launcher's own versions of apps
+    /** An app picked from the home screen or APPS: open the launcher's own version when it has one. */
+    private void openApp(String pkg) {
+        if (!Sections.on(this, "ownapps")) { launchPackage(pkg); return; }
+        java.util.List<String> chats = java.util.Arrays.asList("com.google.android.apps.messaging", "com.facebook.orca",
+                "com.whatsapp", "com.whatsapp.w4b", "com.fsck.k9", "app.k9mail", "com.samsung.android.messaging",
+                "com.android.mms", "org.thoughtcrime.securesms");
+        if (chats.contains(pkg)) { showPage(INBOX); return; }        // messages + email: the inbox
+        String dialer = null;
+        try { dialer = ((android.telecom.TelecomManager) getSystemService(TELECOM_SERVICE)).getDefaultDialerPackage(); }
+        catch (Exception ignored) {}
+        if (pkg.equals(dialer) || pkg.equals("com.google.android.dialer") || pkg.equals("com.android.dialer")
+                || pkg.equals("com.samsung.android.dialer")) { showPhone(); return; }
+        java.util.List<String> clocks = java.util.Arrays.asList("com.google.android.deskclock", "com.android.deskclock",
+                "com.sec.android.app.clockpackage", "com.oneplus.deskclock", "com.simplemobiletools.clock");
+        if (clocks.contains(pkg) && Sections.on(this, "alarm") && homeScroll != null && deskPage != null) {
+            showPage(HOME);                                          // the clock: the desk's alarm lines
+            homeScroll.snapTo(deskPage);
+            handler.postDelayed(new Runnable() { public void run() { restoreFocus("alarm:next"); } }, 250);
+            return;
+        }
+        if (pkg.equals("de.danoeh.antennapod")) { showPodcasts(); return; }
+        launchPackage(pkg);
+    }
+
+    /** A full-screen receipt sheet: ◂ BACK at the top, Back / ◂ close it, and you land where you were. */
+    private android.app.Dialog openSheet(final LinearLayout col) {
+        final android.app.Dialog dlg = new android.app.Dialog(this, android.R.style.Theme_Light_NoTitleBar_Fullscreen);
+        ScrollView sv = new ScrollView(this);
+        sv.setVerticalScrollBarEnabled(false);
+        sv.addView(col);
+        dlg.setContentView(pad(sv));
+        TextView back = make(11.5f, INK);
+        back.setText("◂ BACK");
+        back.setPadding(0, (int) (2 * d), 0, (int) (8 * d));
+        back.setOnClickListener(new View.OnClickListener() { public void onClick(View x) { dlg.dismiss(); } });
+        col.addView(dpad(back, INK, "sheet:back"), new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        dlg.setOnKeyListener(new android.content.DialogInterface.OnKeyListener() {
+            public boolean onKey(android.content.DialogInterface di, int code, KeyEvent k) {
+                if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE || code == KeyEvent.KEYCODE_DPAD_LEFT) {
+                    if (k.getAction() == KeyEvent.ACTION_UP && !k.isCanceled()) di.dismiss();
+                    return true;
+                }
+                return false;
+            }
+        });
+        rememberPlace();
+        dlg.setOnDismissListener(new android.content.DialogInterface.OnDismissListener() {
+            public void onDismiss(android.content.DialogInterface di) { restorePlace(); }
+        });
+        return dlg;
+    }
+
+    private void showSheet(android.app.Dialog dlg, LinearLayout col) {
+        dlg.show();
+        Anim.feedIn(col);
+        Anim.lines(col, 0);
+        View first = FocusFinder.getInstance().findNextFocus(col, null, View.FOCUS_DOWN);
+        if (first != null && col.getChildCount() > 1) {             // start on the first thing past ◂ BACK
+            View second = FocusFinder.getInstance().findNextFocus(col, first, View.FOCUS_DOWN);
+            (second != null ? second : first).requestFocus();
+        }
+    }
+
+    private TextView sheetTitle(String s) {
+        TextView t = make(30, INK);
+        t.setTypeface(Fonts.display(this));
+        t.setGravity(Gravity.CENTER);
+        t.setText(s);
+        return t;
+    }
+
+    // ---------------------------------------------------------------- PODCASTS
+    /** AntennaPod's queue and new episodes as a receipt; press one and it plays (now playing takes over). */
+    private void showPodcasts() {
+        final LinearLayout col = column();
+        final android.app.Dialog dlg = openSheet(col);
+        col.addView(sheetTitle("Podcasts"));
+        col.addView(redRule());
+        final LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        col.addView(body);
+        final TextView wait = make(11.5f, FADE);
+        wait.setText("reading your queue…");
+        wait.setPadding(0, (int) (10 * d), 0, (int) (10 * d));
+        body.addView(wait);
+        TextView app = make(12.5f, INK);
+        app.setText("open AntennaPod ↗");
+        app.setPadding(0, (int) (7 * d), 0, (int) (7 * d));
+        app.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View x) { dlg.dismiss(); launchPackage(Podcasts.PKG); }
+        });
+        col.addView(sectionLabel("MORE"));
+        col.addView(dpad(app, INK, "pod:app"));
+        showSheet(dlg, col);
+
+        final Podcasts pods = new Podcasts(this);
+        dlg.setOnDismissListener(new android.content.DialogInterface.OnDismissListener() {
+            public void onDismiss(android.content.DialogInterface di) { pods.close(); restorePlace(); }
+        });
+        pods.load(new Podcasts.Done() {
+            public void loaded(List<android.media.browse.MediaBrowser.MediaItem> queue,
+                               List<android.media.browse.MediaBrowser.MediaItem> fresh) {
+                if (!dlg.isShowing()) return;
+                body.removeAllViews();
+                addEpisodes(body, "UP NEXT", queue, 12, pods, dlg);
+                addEpisodes(body, "NEW", fresh, 10, pods, dlg);
+                if (queue.isEmpty() && fresh.isEmpty()) {
+                    TextView t = make(11.5f, FADE);
+                    t.setText("nothing queued");
+                    t.setPadding(0, (int) (10 * d), 0, (int) (10 * d));
+                    body.addView(t);
+                }
+                Anim.lines(body, 0);
+                View first = FocusFinder.getInstance().findNextFocus(body, null, View.FOCUS_DOWN);
+                if (first != null) first.requestFocus();
+            }
+
+            public void failed(String why) {
+                if (!dlg.isShowing()) return;
+                wait.setText(why + " · open it below");
+            }
+        });
+    }
+
+    private void addEpisodes(LinearLayout body, String label, List<android.media.browse.MediaBrowser.MediaItem> items,
+                             int max, final Podcasts pods, final android.app.Dialog dlg) {
+        if (items.isEmpty()) return;
+        body.addView(sectionLabel(label));
+        for (int i = 0; i < Math.min(max, items.size()); i++) {
+            final android.media.browse.MediaBrowser.MediaItem it = items.get(i);
+            android.media.MediaDescription ds = it.getDescription();
+            LinearLayout r = new LinearLayout(this);
+            r.setOrientation(LinearLayout.HORIZONTAL);
+            r.setPadding(0, (int) (6 * d), 0, (int) (6 * d));
+            TextView n = make(11, FADE);
+            n.setText(String.format(Locale.US, "%02d", i + 1));
+            r.addView(n, new LinearLayout.LayoutParams((int) (28 * d), ViewGroup.LayoutParams.WRAP_CONTENT));
+            LinearLayout words = new LinearLayout(this);
+            words.setOrientation(LinearLayout.VERTICAL);
+            TextView t = make(12.5f, INK);
+            t.setMaxLines(2);
+            t.setEllipsize(TextUtils.TruncateAt.END);
+            t.setText(String.valueOf(ds.getTitle()));
+            words.addView(t);
+            CharSequence sub = ds.getSubtitle();
+            if (sub != null && sub.length() > 0) {
+                TextView s = make(10, FADE);
+                s.setSingleLine(true);
+                s.setEllipsize(TextUtils.TruncateAt.END);
+                s.setText(sub);
+                words.addView(s);
+            }
+            r.addView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            r.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View x) {
+                    if (pods.play(it)) {
+                        Toast.makeText(LauncherActivity.this, "Playing", Toast.LENGTH_SHORT).show();
+                        dlg.dismiss();
+                    } else {
+                        dlg.dismiss();
+                        launchPackage(Podcasts.PKG);
+                    }
+                }
+            });
+            body.addView(dpad(r, INK, "pod:" + label + ":" + i));
+        }
+    }
+
+    // ---------------------------------------------------------------- PHONE
+    private static final int PHONE_ASK = 43;
+    private android.app.Dialog phoneDlg;
+
+    /** Favourites and recent calls as a receipt; press one to call. */
+    private void showPhone() {
+        final LinearLayout col = column();
+        final android.app.Dialog dlg = openSheet(col);
+        phoneDlg = dlg;
+        col.addView(sheetTitle("Phone"));
+        col.addView(redRule());
+        if (!Phone.allowed(this)) {
+            TextView t = make(11.5f, INK);
+            t.setText("▸ let the launcher see your contacts and calls");
+            t.setPadding(0, (int) (10 * d), 0, (int) (10 * d));
+            t.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View x) { requestPermissions(Phone.PERMS, PHONE_ASK); }
+            });
+            col.addView(dpad(t, INK, "phone:allow"));
+        } else {
+            List<Phone.Person> fav = Phone.favourites(this);
+            col.addView(sectionLabel("FAVOURITES"));
+            if (fav.isEmpty()) {
+                TextView t = make(10.5f, FADE);
+                t.setText("star someone in your contacts and they show here");
+                t.setPadding(0, (int) (4 * d), 0, (int) (6 * d));
+                col.addView(t);
+            }
+            for (final Phone.Person p : fav) {
+                TextView l = make(13, INK);
+                l.setText(p.name);
+                TextView r = make(10.5f, FADE);
+                r.setGravity(Gravity.END);
+                r.setText(p.label);
+                LinearLayout row = leaderRow(l, r, 7);
+                row.setOnClickListener(new View.OnClickListener() { public void onClick(View x) { call(p.number); } });
+                col.addView(dpad(row, INK, "phone:fav:" + p.number));
+            }
+            List<Phone.Call> rec = Phone.recents(this, 15);
+            col.addView(sectionLabel("RECENT"));
+            for (final Phone.Call k : rec) {
+                boolean missed = Phone.missed(k.type);
+                TextView l = make(12.5f, INK);
+                String who = k.name != null && !k.name.isEmpty() ? k.name : k.number;
+                l.setText(Phone.arrow(k.type) + "  " + who + (k.count > 1 ? " (" + k.count + ")" : ""));
+                if (missed) l.setTypeface(Fonts.monoBold(this));
+                l.setSingleLine(true);
+                l.setEllipsize(TextUtils.TruncateAt.END);
+                TextView r = make(10.5f, FADE);
+                r.setGravity(Gravity.END);
+                r.setText(callWhen(k.time));
+                LinearLayout row = leaderRow(l, r, 6);
+                ((LinearLayout.LayoutParams) l.getLayoutParams()).weight = 0;
+                row.setOnClickListener(new View.OnClickListener() { public void onClick(View x) { call(k.number); } });
+                col.addView(dpad(row, INK, "phone:rec:" + k.time));
+            }
+            TextView foot = make(9, FADE);
+            foot.setLetterSpacing(0.2f);
+            foot.setGravity(Gravity.CENTER);
+            foot.setPadding(0, (int) (6 * d), 0, 0);
+            foot.setText("↙ MISSED  ·  ↘ IN  ·  ↗ OUT  ·  PRESS TO CALL");
+            col.addView(foot);
+        }
+        col.addView(sectionLabel("MORE"));
+        TextView dial = make(12.5f, INK);
+        dial.setText("▸ dial a number");
+        dial.setPadding(0, (int) (7 * d), 0, (int) (7 * d));
+        dial.setOnClickListener(new View.OnClickListener() { public void onClick(View x) { dialDialog(); } });
+        col.addView(dpad(dial, INK, "phone:dial"));
+        TextView app = make(12.5f, INK);
+        app.setText("open phone app ↗");
+        app.setPadding(0, (int) (7 * d), 0, (int) (7 * d));
+        app.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View x) {
+                dlg.dismiss();
+                go(new Intent(Intent.ACTION_DIAL));
+            }
+        });
+        col.addView(dpad(app, INK, "phone:app"));
+        showSheet(dlg, col);
+    }
+
+    /** Ring them: straight away when allowed, else the dialer with the number in. */
+    private void call(String number) {
+        String n = number.replaceAll("[^0-9+*#]", "");
+        if (n.isEmpty()) return;
+        if (phoneDlg != null && phoneDlg.isShowing()) phoneDlg.dismiss();
+        Intent i = new Intent(Phone.canCall(this) ? Intent.ACTION_CALL : Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(n)));
+        try { go(i); } catch (Exception e) { go(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(n)))); }
+    }
+
+    private void dialDialog() {
+        final android.app.Dialog dlg = new android.app.Dialog(this);
+        dlg.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+        LinearLayout col = column();
+        col.setPadding((int) (20 * d), (int) (16 * d), (int) (20 * d), (int) (16 * d));
+        TextView h = make(9, FADE);
+        h.setLetterSpacing(0.3f);
+        h.setText("DIAL");
+        col.addView(h);
+        final android.widget.EditText in = new android.widget.EditText(this);
+        in.setInputType(android.text.InputType.TYPE_CLASS_PHONE);
+        in.setTypeface(Fonts.mono(this));
+        in.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        in.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_GO);
+        in.setOnEditorActionListener(new TextView.OnEditorActionListener() {
+            public boolean onEditorAction(TextView v, int a, KeyEvent e) {
+                dlg.dismiss();
+                call(in.getText().toString());
+                return true;
+            }
+        });
+        col.addView(in);
+        TextView go = make(13, INK);
+        go.setTypeface(Fonts.monoBold(this));
+        go.setText("[ call ]");
+        go.setPadding(0, (int) (8 * d), 0, (int) (4 * d));
+        go.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View x) { dlg.dismiss(); call(in.getText().toString()); }
+        });
+        col.addView(dpad(go, INK, "dial:go"));
+        dlg.setContentView(col);
+        dlg.show();
+        in.requestFocus();
+    }
+
+    /** "9:12" today, "yesterday", "tue", "3 dec". */
+    private static String callWhen(long t) {
+        java.util.Calendar a = java.util.Calendar.getInstance(), now = java.util.Calendar.getInstance();
+        a.setTimeInMillis(t);
+        long days = (now.get(java.util.Calendar.YEAR) - a.get(java.util.Calendar.YEAR)) * 365L
+                + now.get(java.util.Calendar.DAY_OF_YEAR) - a.get(java.util.Calendar.DAY_OF_YEAR);
+        if (days <= 0) return new SimpleDateFormat("H:mm", Locale.US).format(a.getTime());
+        if (days == 1) return "yesterday";
+        if (days < 7) return new SimpleDateFormat("EEE", Locale.US).format(a.getTime()).toLowerCase(Locale.US);
+        return new SimpleDateFormat("d MMM", Locale.US).format(a.getTime()).toLowerCase(Locale.US);
     }
 
     private void launchPackage(String pkg) {

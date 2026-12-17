@@ -63,6 +63,9 @@ final class Config {
     /** TODAY page one-tap timers, in minutes. */
     static final int[] TIMERS = {5, 10, 25, 60};
 
+    /** Alarm quick-sets on the desk (24-hour "h:mm"); a last button sets one 8 hours from now. */
+    static final String[] ALARMS = {"6:00", "6:30", "7:00", "7:30"};
+
     /** TODAY page Focus (Do Not Disturb) lengths, in minutes. */
     static final int[] FOCUS = {25, 50, 90};
 
