@@ -254,18 +254,18 @@ public class PodcastActivity extends Activity {
         final LinearLayout q = new LinearLayout(this);
         q.setOrientation(LinearLayout.VERTICAL);
         body.addView(q);
-        pods.list("queue", new Podcasts.Items() {
+        pods.list("episodes", new Podcasts.Items() {          // newest first, as AntennaPod sorts its episodes
             public void got(List<MediaBrowser.MediaItem> items) {
-                q.addView(label("UP NEXT", items.isEmpty() ? "queue is empty" : items.size() + " in your queue"));
-                for (int i = 0; i < Math.min(8, items.size()); i++) q.addView(episode(items.get(i)));
+                q.addView(label("NEWEST", items.isEmpty() ? "nothing new" : items.size() + (items.size() >= 100 ? "+" : "") + " episodes"));
+                for (int i = 0; i < Math.min(15, items.size()); i++) q.addView(episode(items.get(i)));
+                if (items.size() > 15) q.addView(more("all episodes", "list", "episodes"));
                 Anim.lines(q, 0);
                 focusFirst();
             }
         });
         body.addView(label("MORE", null));
-        body.addView(more("continue listening", "list", "continue_listening"));
-        body.addView(more("new episodes", "list", "episodes"));
-        body.addView(more("downloads", "list", "downloads"));
+        body.addView(more("up next (queue)" + (queued.isEmpty() ? "" : "  ·  " + queued.size()), "list", "queue"));
+        body.addView(more("downloads" + (downloaded.isEmpty() ? "" : "  ·  " + downloaded.size()), "list", "downloads"));
         body.addView(more("subscriptions", "subs", "subscriptions"));
         body.addView(more("search", "search", ""));
     }

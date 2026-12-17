@@ -67,7 +67,7 @@ import java.util.Locale;
  *                   long-press an app in APPS for its App info (uninstall / notifications).
  *   D-pad        : everything is selectable (inverted highlight); left/right at the edge changes page.
  *   Scroll down  : TODAY - workout, bible reading, news brief (with streaks).
- *   Again        : DESK - NHL scores, to do, timers, focus, quick panels, screen time.
+ *   Again        : DESK - NHL scores, to do, play, focus, quick panels, screen time.
  *   Swipe right  : the weather (built for a bike commute) + moon + 7-day.
  *   Swipe left   : INBOX (your chats; needs unlocking first if you have a PIN), then your apps.
  */
@@ -509,7 +509,7 @@ public class LauncherActivity extends Activity {
         today.addView(hint("desk ↓"));
         pad(today);
 
-        // Scroll down again: DESK - to do, timers, focus, quick panels, screen time, then hockey.
+        // Scroll down again: DESK - to do, play, focus, quick panels, screen time, then hockey.
         LinearLayout desk = column();
         desk.addView(hint("↑ today"));
         desk.addView(masthead("Desk"));
@@ -517,10 +517,9 @@ public class LauncherActivity extends Activity {
         todoBox = new LinearLayout(this);
         todoBox.setOrientation(LinearLayout.VERTICAL);
         desk.addView(todoBox);
-        desk.addView(timerView = timerRow());
-        alarmBox = new LinearLayout(this);                    // the next alarm, and quick ones to set
+        timerView = timerRow();                               // alarms and timers live in the Clock app now,
+        alarmBox = new LinearLayout(this);                    // not on the desk (kept, unshown, for old hooks)
         alarmBox.setOrientation(LinearLayout.VERTICAL);
-        desk.addView(alarmBox);
         spotifyBox = new LinearLayout(this);                  // "play …" on Spotify
         spotifyBox.setOrientation(LinearLayout.VERTICAL);
         desk.addView(spotifyBox);
