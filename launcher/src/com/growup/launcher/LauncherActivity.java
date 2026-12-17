@@ -3770,9 +3770,11 @@ public class LauncherActivity extends Activity {
     /** An app picked from the home screen or APPS: open the launcher's own version when it has one. */
     private void openApp(String pkg) {
         if (!Sections.on(this, "ownapps")) { launchPackage(pkg); return; }
-        java.util.List<String> chats = java.util.Arrays.asList("com.google.android.apps.messaging", "com.facebook.orca",
-                "com.whatsapp", "com.whatsapp.w4b", "com.fsck.k9", "app.k9mail", "com.samsung.android.messaging",
-                "com.android.mms", "org.thoughtcrime.securesms");
+        java.util.List<String> texts = java.util.Arrays.asList("com.google.android.apps.messaging",
+                "com.samsung.android.messaging", "com.android.mms");
+        if (texts.contains(pkg)) { go(new Intent(this, SmsActivity.class)); return; }   // texts: the launcher's Messages
+        java.util.List<String> chats = java.util.Arrays.asList("com.facebook.orca",
+                "com.whatsapp", "com.whatsapp.w4b", "com.fsck.k9", "app.k9mail", "org.thoughtcrime.securesms");
         if (chats.contains(pkg)) { showPage(INBOX); return; }        // messages + email: the inbox
         String dialer = null;
         try { dialer = ((android.telecom.TelecomManager) getSystemService(TELECOM_SERVICE)).getDefaultDialerPackage(); }
