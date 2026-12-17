@@ -5,7 +5,7 @@ import java.util.Locale;
 
 /**
  * How long the day is, and how much light it gained or lost since yesterday, worked out on the phone
- * (no internet): "DAYLIGHT 5H 38M · −41S TODAY · SOLSTICE IN 5 DAYS".
+ * (no internet): "DAYLIGHT 5H 38M · −41S TODAY".
  */
 final class Daylight {
     private Daylight() {}
@@ -49,33 +49,6 @@ final class Daylight {
             return b.toString();
         }
         b.append(" · ").append(delta >= 0 ? "+" : "−").append(ms(Math.abs(delta))).append(" TODAY");
-        // the turn: either the next solstice is close, or say how much since the last one
-        Calendar c = (Calendar) now.clone();
-        boolean growing = delta >= 0;
-        double prev = t;
-        for (int i = 1; i <= 21; i++) {                          // a solstice within three weeks?
-            c.add(Calendar.DAY_OF_YEAR, 1);
-            double s = seconds(c, lat);
-            if (growing ? s < prev : s > prev) {
-                int days = i - 1;                                // that day was the turn
-                b.append(" · SOLSTICE ").append(days == 1 ? "TOMORROW" : "IN " + days + " DAYS");
-                return b.toString();
-            }
-            prev = s;
-        }
-        c = (Calendar) now.clone();
-        prev = t;
-        for (int i = 1; i <= 190; i++) {                         // since the last one
-            c.add(Calendar.DAY_OF_YEAR, -1);
-            double s = seconds(c, lat);
-            if (growing ? s > prev : s < prev) {
-                double since = t - prev;
-                b.append(" · ").append(since >= 0 ? "+" : "−").append(Math.abs(since) < 3600 ? ms((int) Math.round(Math.abs(since))) : hm(Math.abs(since)))
-                        .append(" SINCE SOLSTICE");
-                return b.toString();
-            }
-            prev = s;
-        }
         return b.toString();
     }
 

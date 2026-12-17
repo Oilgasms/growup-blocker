@@ -40,7 +40,7 @@ final class MiniMap {
     static File make(Context c, String id, double lat, double lon, double hLat, double hLon, boolean located, Route route) {
         try {
             boolean colour = Sections.on(c, "rollcolour");
-            File out = new File(c.getCacheDir(), "map11" + (colour ? "c-" : "-") + id.replaceAll("[^A-Za-z0-9]", "") + "-"
+            File out = new File(c.getCacheDir(), "map12" + (colour ? "c-" : "-") + id.replaceAll("[^A-Za-z0-9]", "") + "-"
                     + (located ? Math.round(hLat * 2000) + "_" + Math.round(hLon * 2000) : "x") + (route != null ? "r" : "") + ".png");
             if (out.exists() && System.currentTimeMillis() - out.lastModified() < WEEK) {
                 File l = labelledFile(out);
@@ -175,7 +175,7 @@ final class MiniMap {
     }
 
     static int paper(boolean colour) {
-        return colour ? 0xFFFBF6EA : 0xFFFFFFFF;
+        return 0xFFFFFFFF;                                       // plain white paper, colour or not
     }
 
     static int ink(boolean colour) {

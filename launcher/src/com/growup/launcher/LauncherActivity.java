@@ -225,6 +225,7 @@ public class LauncherActivity extends Activity {
         applyOverLock();
         refreshHome();
         renderWeather();
+        restorePlace();
         if ((Sections.on(this, "nhl") || Sections.on(this, "standings") || Sections.on(this, "leaders"))
                 && Hockey.isStale(this)) {
             Hockey.refresh(this, new Runnable() {
@@ -277,6 +278,7 @@ public class LauncherActivity extends Activity {
     protected void onPause() {
         super.onPause();
         resumed = false;
+        rememberPlace();                                 // another screen opens: come back to here
         handler.removeCallbacks(nightstand);
         try { unregisterReceiver(tick); } catch (RuntimeException ignored) {}
         try { unregisterReceiver(notif); } catch (RuntimeException ignored) {}
@@ -293,6 +295,48 @@ public class LauncherActivity extends Activity {
         else registerReceiver(r, f);
     }
 
+    // ---------------------------------------------------------------- coming back to exactly where you were
+    private int savedChild = -1, savedY = -1;
+    private Object savedFocus;
+
+    /** Before a sheet or another screen opens: the page, how far down it, and what was picked. */
+    private void rememberPlace() {
+        if (flipper == null) return;
+        savedChild = flipper.getDisplayedChild();
+        View cur = flipper.getCurrentView();
+        savedY = cur instanceof ScrollView ? cur.getScrollY() : -1;
+        savedFocus = focusedTag();
+    }
+
+    /** After it closes (Back): the same page, scrolled the same, the same thing picked. */
+    private void restorePlace() {
+        if (flipper == null || savedChild < 0) return;
+        final int child = savedChild, y = savedY;
+        final Object tag = savedFocus;
+        Runnable r = new Runnable() {
+            public void run() {
+                if (flipper.getDisplayedChild() != child) return;     // you've moved on since
+                View cur = flipper.getCurrentView();
+                if (y >= 0 && cur instanceof ScrollView) {             // the scroll first, then what was picked
+                    if (cur instanceof SnapScroll) ((SnapScroll) cur).restoreY(y);
+                    else cur.scrollTo(0, y);
+                }
+                if (tag != null) {
+                    View v = flipper.findViewWithTag(tag);
+                    if (v != null && !v.isFocused()) v.requestFocus();
+                }
+            }
+        };
+        handler.post(r);
+        handler.postDelayed(r, 250);                              // again once the page has settled its layout
+    }
+
+    private void forgetPlace() {
+        savedChild = -1;
+        savedY = -1;
+        savedFocus = null;
+    }
+
     @Override
     public void onBackPressed() {
         if (lyricsDlg != null) { lyricsDlg.dismiss(); return; }
@@ -304,6 +348,7 @@ public class LauncherActivity extends Activity {
     @Override
     protected void onNewIntent(Intent i) {          // Home button pressed: back to the clock
         super.onNewIntent(i);
+        forgetPlace();
         if (flipper == null) return;
         if (flipper.getDisplayedChild() != HOME) showPage(HOME);
         if (homeScroll != null) homeScroll.snapTo(0);
@@ -2150,6 +2195,10 @@ public class LauncherActivity extends Activity {
         foot.setGravity(Gravity.CENTER);
         foot.setText(plays + " PLAYS  ·  PRESS A SONG TO PLAY");
         col.addView(foot);
+        rememberPlace();
+        dlg.setOnCancelListener(new android.content.DialogInterface.OnCancelListener() {   // Back: right where you were
+            public void onCancel(android.content.DialogInterface di) { restorePlace(); }
+        });
         dlg.show();
         if (list.getChildCount() > 1) list.getChildAt(1).requestFocus();
 
@@ -2572,8 +2621,11 @@ public class LauncherActivity extends Activity {
         col.addView(kick);
 
         final android.widget.ImageView art = new android.widget.ImageView(this);
-        art.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
-        LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams((int) (110 * d), (int) (165 * d));
+        art.setScaleType(android.widget.ImageView.ScaleType.FIT_XY);       // printed like an album cover
+        art.setBackground(border(1f));
+        int abp = (int) (3 * d);
+        art.setPadding(abp, abp, abp, abp);
+        LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams((int) (180 * d), (int) (270 * d));
         ap.gravity = Gravity.CENTER_HORIZONTAL;
         ap.setMargins(0, (int) (12 * d), 0, (int) (6 * d));
         art.setVisibility(View.GONE);
@@ -2649,15 +2701,10 @@ public class LauncherActivity extends Activity {
                 return false;
             }
         });
+        rememberPlace();
+        savedFocus = rowTag;                                    // the film you opened, still picked
         dlg.setOnDismissListener(new android.content.DialogInterface.OnDismissListener() {
-            public void onDismiss(android.content.DialogInterface di) {
-                filmsBox.post(new Runnable() {                 // the film you opened, still picked
-                    public void run() {
-                        View v = filmsBox.findViewWithTag(rowTag);
-                        if (v != null) v.requestFocus();
-                    }
-                });
-            }
+            public void onDismiss(android.content.DialogInterface di) { restorePlace(); }
         });
         dlg.show();
         sv.requestFocus();
@@ -2665,7 +2712,7 @@ public class LauncherActivity extends Activity {
         new Thread(new Runnable() {                            // the poster, printed in dots
             public void run() {
                 Bitmap src = Films.poster(LauncherActivity.this, e);
-                final Bitmap dots = src == null ? null : NowPlaying.print(src, null, 60, 3, 0.85f, 0.4f);
+                final Bitmap dots = src == null ? null : NowPlaying.print(src, null, 120, 4);   // as fine as the album art
                 if (dots == null) return;
                 handler.post(new Runnable() {
                     public void run() { art.setImageBitmap(dots); art.setVisibility(View.VISIBLE); }
@@ -3876,10 +3923,14 @@ public class LauncherActivity extends Activity {
         protected void onSizeChanged(final int w, final int h, int ow, int oh) {
             super.onSizeChanged(w, h, ow, oh);
             if (h <= 0 || h == oh) return;
-            post(new Runnable() { public void run() { layoutPages(h); } });
+            // a full-screen sheet hides the status bar and the height flickers: keep our place on the long page
+            final int extra = oh > 0 && page() == last() ? Math.max(0, getScrollY() - page() * oh) : 0;
+            post(new Runnable() { public void run() { layoutPages(h, extra); } });
         }
 
-        private void layoutPages(final int h) {
+        private void layoutPages(final int h) { layoutPages(h, 0); }
+
+        private void layoutPages(final int h, final int extra) {
             java.util.List<View> l = shown();
             for (int i = 0; i < l.size(); i++) {
                 View v = l.get(i);
@@ -3890,7 +3941,16 @@ public class LauncherActivity extends Activity {
                 }
                 v.requestLayout();
             }
-            post(new Runnable() { public void run() { scrollTo(0, page() * h); } });
+            post(new Runnable() { public void run() { scrollTo(0, page() * h + extra); } });
+        }
+
+        /** Back to exactly this scroll position, on whichever page it falls in. */
+        void restoreY(int y) {
+            int h = getHeight();
+            java.util.List<View> l = shown();
+            if (h > 0) at = l.get(Math.max(0, Math.min(l.size() - 1, y / h)));
+            scrollTo(0, y);                               // land there at once,
+            smoothScrollBy(0, 0);                         // and stop any snap still under way
         }
 
         /** Show or hide a page (now playing), keeping the page we're on - or going home if that one goes. */
