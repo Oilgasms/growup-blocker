@@ -2555,6 +2555,15 @@ public class LauncherActivity extends Activity {
         sv.addView(col);
         dlg.setContentView(pad(sv));
 
+        TextView back = make(11.5f, INK);                      // a way out you can see and press, whatever the keys do
+        back.setText("◂ BACK");
+        back.setPadding(0, (int) (2 * d), 0, (int) (8 * d));
+        back.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View x) { dlg.dismiss(); }
+        });
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        col.addView(dpad(back, INK, "film:back"), blp);
+
         TextView kick = make(9, FADE);
         kick.setLetterSpacing(0.3f);
         kick.setGravity(Gravity.CENTER);
@@ -2629,7 +2638,8 @@ public class LauncherActivity extends Activity {
         final String rowTag = "film:" + e.user + ":" + e.at;
         dlg.setOnKeyListener(new android.content.DialogInterface.OnKeyListener() {
             public boolean onKey(android.content.DialogInterface di, int code, KeyEvent k) {
-                boolean onWords = dlg.getCurrentFocus() == null || dlg.getCurrentFocus() == sv;
+                View f = dlg.getCurrentFocus();
+                boolean onWords = f == null || f == sv || "film:back".equals(f.getTag());
                 if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE || code == KeyEvent.KEYCODE_DPAD_LEFT
                         || (onWords && (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER))) {
                     // back, ◂ or OK: to the list, nowhere else (closes on release, so the key doesn't reach the page)
