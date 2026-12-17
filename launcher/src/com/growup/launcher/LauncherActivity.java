@@ -92,6 +92,7 @@ public class LauncherActivity extends Activity {
     private TextView footer;
     private TextView clockView, dateView, alarmView, screenView, torchView;
     private View funHead;
+    private static boolean webWarm;
     private LinearLayout screenBox, todoBox, usedBox, askBox, alarmBox, spotifyBox;
     private TextView glanceView, daylightView, focusView;
     private View timerView, focusRowView, quickView;
@@ -243,6 +244,15 @@ public class LauncherActivity extends Activity {
             Films.refresh(this, new Runnable() {
                 public void run() { handler.post(new Runnable() { public void run() { renderFilms(); } }); }
             });
+        }
+        ReaderActivity.prefetchAll(getApplicationContext());     // workout · bible · news open at once
+        if (!webWarm) {                                           // load the web engine once, while idle,
+            webWarm = true;                                       // so the first page doesn't wait for it
+            handler.postDelayed(new Runnable() {
+                public void run() {
+                    try { new android.webkit.WebView(getApplicationContext()).destroy(); } catch (Exception ignored) {}
+                }
+            }, 3000);
         }
         if (Sections.on(this, "blurbs") && Brief.isStale(this)) {
             Brief.refresh(this, new Runnable() {

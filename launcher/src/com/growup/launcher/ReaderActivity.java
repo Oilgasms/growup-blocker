@@ -1,6 +1,7 @@
 package com.growup.launcher;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.SharedPreferences;
 import android.net.ConnectivityManager;
 import android.net.NetworkInfo;
@@ -57,9 +58,94 @@ public class ReaderActivity extends Activity {
             String today = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
             full = url + (url.contains("?") ? "&" : "?") + "d=" + today;
         }
-        web.loadUrl(full);
         this.web = web;
         this.pageUrl = full;
+        String saved = url.contains("script.google.com") ? saved(this, key) : null;
+        if (saved != null) {                                      // fetched ahead of time: shows at once
+            web.loadDataWithBaseURL(BASE + key + "/", saved, "text/html", "utf-8", null);
+            prefetch(getApplicationContext(), key, true);         // and fresh again for next time
+        } else {
+            web.loadUrl(full);
+            if (url.contains("script.google.com")) prefetch(getApplicationContext(), key, true);
+        }
+    }
+
+    // ------------------------------------------------------------------ fetched ahead of time
+    /**
+     * An Apps Script page is slow to open: Google's wrapper loads first, then the page inside a frame.
+     * So the launcher fetches today's page in the background (when you come back to the home screen),
+     * takes the page out of the wrapper and keeps it; opening it then shows it straight away.
+     */
+    private static final String BASE = "https://growup.reader/";
+
+    private static java.io.File file(Context c, String key) {
+        java.io.File dir = new java.io.File(c.getFilesDir(), "reader");
+        dir.mkdirs();
+        return new java.io.File(dir, key + ".html");
+    }
+
+    private static String today() { return new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date()); }
+
+    /** Today's page, if it has been fetched already. */
+    static String saved(Context c, String key) {
+        SharedPreferences p = c.getSharedPreferences("reader_cache", MODE_PRIVATE);
+        if (!today().equals(p.getString("day_" + key, ""))) return null;
+        try {
+            java.io.File f = file(c, key);
+            if (!f.exists()) return null;
+            byte[] b = new byte[(int) f.length()];
+            java.io.FileInputStream in = new java.io.FileInputStream(f);
+            int n = 0;
+            while (n < b.length) { int r = in.read(b, n, b.length - n); if (r < 0) break; n += r; }
+            in.close();
+            return new String(b, 0, n, "UTF-8");
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Fetch every reading page that isn't saved for today yet (at most every 20 min per page). */
+    static void prefetchAll(Context c) {
+        for (Config.Shortcut s : Config.SHORTCUTS)
+            if (s.target.startsWith("read:")) prefetch(c, s.target.substring(5), false);
+    }
+
+    static void prefetch(final Context c, final String key, boolean force) {
+        final SharedPreferences links = c.getSharedPreferences(PREFS, MODE_PRIVATE);
+        final String url = links.getString("url_" + key, "").trim();
+        if (!url.contains("script.google.com")) return;
+        final SharedPreferences p = c.getSharedPreferences("reader_cache", MODE_PRIVATE);
+        final String day = today();
+        if (!force && (day.equals(p.getString("day_" + key, ""))
+                || System.currentTimeMillis() - p.getLong("try_" + key, 0) < 20 * 60 * 1000L)) return;
+        p.edit().putLong("try_" + key, System.currentTimeMillis()).apply();
+        new Thread(new Runnable() {
+            public void run() {
+                try {
+                    String full = url + (url.contains("?") ? "&" : "?") + "d=" + day;
+                    java.net.HttpURLConnection h = (java.net.HttpURLConnection) new java.net.URL(full).openConnection();
+                    h.setInstanceFollowRedirects(true);
+                    h.setConnectTimeout(15000);
+                    h.setReadTimeout(60000);
+                    if (h.getResponseCode() != 200) return;
+                    java.io.InputStream in = h.getInputStream();
+                    java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream();
+                    byte[] buf = new byte[16384];
+                    for (int n; (n = in.read(buf)) > 0; ) b.write(buf, 0, n);
+                    in.close();
+                    String raw = b.toString("UTF-8");
+                    if (!raw.contains("userHtml")) return;                 // a sign-in page or an error: keep the last
+                    String page = unwrap(raw);
+                    if (page.length() < 200 || !page.contains("<")) return;
+                    java.io.FileOutputStream o = new java.io.FileOutputStream(file(c, key));
+                    o.write(page.getBytes("UTF-8"));
+                    o.close();
+                    p.edit().putString("day_" + key, day).apply();
+                } catch (Exception ignored) {
+                    // offline: it opens the slow way, as before
+                }
+            }
+        }).start();
     }
 
     // ------------------------------------------------------------------ read it to me
