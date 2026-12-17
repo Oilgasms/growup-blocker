@@ -20,7 +20,8 @@ import java.util.Map;
 /**
  * Your texts, for the launcher's own Messages: every conversation from the phone's text store, and
  * sending through the phone's own SMS. The phone files what you send under Sent by itself, so it
- * shows up in Google Messages too. Text only: picture and group messages (MMS) aren't read here.
+ * shows up in Google Messages too. Group and picture messages (MMS) are read too: who sent each
+ * one, its words and its pictures. Sending is to one person by text.
  */
 final class Sms {
     private Sms() {}
@@ -36,19 +37,154 @@ final class Sms {
     static final class Thread {
         long id;
         String address, name, snippet;
+        List<String> addresses = new ArrayList<>();
         long date;
         int unread;
-        boolean lastMine;
+        boolean lastMine, group;
     }
 
     static final class Msg {
-        String body;
+        String body, from;                                    // from: their number (for groups)
         long date;
         boolean mine, failed, pending, unread;
+        final List<Long> pictures = new ArrayList<>();        // MMS part ids
     }
 
-    /** Conversations, newest first. */
+    private static final Uri THREADS = Uri.parse("content://mms-sms/conversations?simple=true");
+    private static final Uri MMS = Uri.parse("content://mms");
+    private static final Map<String, String> CANON = new HashMap<>();
+
+    /** A thread's people, from the phone's list of numbers. */
+    private static List<String> addresses(Context c, String ids) {
+        List<String> out = new ArrayList<>();
+        if (ids == null) return out;
+        for (String id : ids.trim().split(" ")) {
+            if (id.isEmpty()) continue;
+            String a = CANON.get(id);
+            if (a == null) {
+                Cursor q = null;
+                try {
+                    q = c.getContentResolver().query(Uri.parse("content://mms-sms/canonical-address/" + id),
+                            new String[]{"address"}, null, null, null);
+                    if (q != null && q.moveToFirst()) a = q.getString(0);
+                } catch (Exception ignored) {
+                } finally {
+                    if (q != null) q.close();
+                }
+                if (a != null) CANON.put(id, a);
+            }
+            if (a != null && !a.isEmpty()) out.add(a);
+        }
+        return out;
+    }
+
+    /** "Kai, Jo, Mum" or "Kai, Jo, Mum +2". */
+    static String groupName(Context c, List<String> addresses) {
+        StringBuilder b = new StringBuilder();
+        int n = 0;
+        for (String a : addresses) {
+            if (n == 3) { b.append(" +").append(addresses.size() - 3); break; }
+            String nm = name(c, a);
+            if (!nm.equals(a) && nm.indexOf(' ') > 0) nm = nm.substring(0, nm.indexOf(' '));
+            b.append(n++ > 0 ? ", " : "").append(nm);
+        }
+        return b.toString();
+    }
+
+    /** A conversation's people (more than one for a group). */
+    static List<String> recipients(Context c, long thread) {
+        Cursor q = null;
+        try {
+            q = c.getContentResolver().query(THREADS, new String[]{"_id", "recipient_ids"}, null, null, null);
+            while (q != null && q.moveToNext()) if (q.getLong(0) == thread) return addresses(c, q.getString(1));
+        } catch (Exception ignored) {
+        } finally {
+            if (q != null) q.close();
+        }
+        List<String> one = new ArrayList<>();
+        String a = addressOf(c, thread);
+        if (a != null) one.add(a);
+        return one;
+    }
+
+    /** Conversations, newest first: texts, groups and picture messages. */
     static List<Thread> threads(Context c, int max) {
+        List<Thread> out = new ArrayList<>();
+        Map<Long, Thread> byId = new HashMap<>();
+        Map<Long, String> tableSnippet = new HashMap<>();          // the phone's own line for the latest message
+        Cursor q = null;
+        try {
+            q = c.getContentResolver().query(THREADS, new String[]{"_id", "date", "recipient_ids", "snippet"},
+                    null, null, "date DESC");
+            while (q != null && q.moveToNext() && out.size() < max) {
+                Thread t = new Thread();
+                t.id = q.getLong(0);
+                t.date = q.getLong(1);
+                t.addresses = addresses(c, q.getString(2));
+                if (t.addresses.isEmpty()) continue;
+                t.snippet = q.getString(3);
+                tableSnippet.put(t.id, t.snippet);
+                t.address = t.addresses.get(0);
+                t.group = t.addresses.size() > 1;
+                out.add(t);
+                byId.put(t.id, t);
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (q != null) q.close();
+        }
+        if (out.isEmpty()) return smsThreads(c, max);
+        Map<Long, Long> latest = new HashMap<>();
+        try {                                                       // texts: unread, and who wrote last
+            q = c.getContentResolver().query(Telephony.Sms.CONTENT_URI,
+                    new String[]{Telephony.Sms.THREAD_ID, Telephony.Sms.BODY, Telephony.Sms.DATE, Telephony.Sms.TYPE, Telephony.Sms.READ},
+                    null, null, Telephony.Sms.DATE + " DESC");
+            int rows = 0;
+            while (q != null && q.moveToNext() && rows++ < 4000) {
+                Thread t = byId.get(q.getLong(0));
+                if (t == null) continue;
+                int type = q.getInt(3);
+                if (!latest.containsKey(t.id)) {
+                    latest.put(t.id, q.getLong(2));
+                    t.snippet = q.getString(1);
+                    t.lastMine = type != Telephony.Sms.MESSAGE_TYPE_INBOX;
+                }
+                if (type == Telephony.Sms.MESSAGE_TYPE_INBOX && q.getInt(4) == 0) t.unread++;
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (q != null) q.close();
+        }
+        try {                                                       // picture and group messages
+            q = c.getContentResolver().query(MMS, new String[]{"thread_id", "date", "msg_box", "read"}, null, null, "date DESC");
+            int rows = 0;
+            Map<Long, Boolean> seen = new HashMap<>();
+            while (q != null && q.moveToNext() && rows++ < 2000) {
+                Thread t = byId.get(q.getLong(0));
+                if (t == null) continue;
+                long date = q.getLong(1) * 1000L;
+                int box = q.getInt(2);
+                if (!seen.containsKey(t.id)) {
+                    seen.put(t.id, true);
+                    Long smsDate = latest.get(t.id);
+                    if (smsDate == null || date > smsDate) {
+                        t.lastMine = box != 1;
+                        String ts = tableSnippet.get(t.id);
+                        t.snippet = ts == null || ts.trim().isEmpty() ? "▣ picture" : ts;
+                    }
+                }
+                if (box == 1 && q.getInt(3) == 0) t.unread++;
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (q != null) q.close();
+        }
+        for (Thread t : out) t.name = t.group ? groupName(c, t.addresses) : name(c, t.address);
+        return out;
+    }
+
+    /** The old way, texts only: if the phone won't list its conversations. */
+    private static List<Thread> smsThreads(Context c, int max) {
         Map<Long, Thread> m = new LinkedHashMap<>();
         Cursor q = null;
         try {
@@ -78,7 +214,7 @@ final class Sms {
             if (q != null) q.close();
         }
         List<Thread> out = new ArrayList<>(m.values());
-        for (Thread t : out) t.name = name(c, t.address);
+        for (Thread t : out) { t.name = name(c, t.address); t.addresses.add(t.address); }
         return out;
     }
 
@@ -88,7 +224,7 @@ final class Sms {
         Cursor q = null;
         try {
             q = c.getContentResolver().query(Telephony.Sms.CONTENT_URI,
-                    new String[]{Telephony.Sms.BODY, Telephony.Sms.DATE, Telephony.Sms.TYPE, Telephony.Sms.READ},
+                    new String[]{Telephony.Sms.BODY, Telephony.Sms.DATE, Telephony.Sms.TYPE, Telephony.Sms.READ, Telephony.Sms.ADDRESS},
                     Telephony.Sms.THREAD_ID + "=?", new String[]{String.valueOf(thread)}, Telephony.Sms.DATE + " DESC");
             while (q != null && q.moveToNext() && out.size() < max) {
                 Msg m = new Msg();
@@ -99,14 +235,108 @@ final class Sms {
                 m.failed = type == Telephony.Sms.MESSAGE_TYPE_FAILED;
                 m.pending = type == Telephony.Sms.MESSAGE_TYPE_OUTBOX || type == Telephony.Sms.MESSAGE_TYPE_QUEUED;
                 m.unread = !m.mine && q.getInt(3) == 0;
+                m.from = q.getString(4);
                 out.add(m);
             }
         } catch (Exception ignored) {
         } finally {
             if (q != null) q.close();
         }
+        q = null;
+        try {                                                       // picture and group messages, with their words
+            q = c.getContentResolver().query(MMS, new String[]{"_id", "date", "msg_box", "read"},
+                    "thread_id=?", new String[]{String.valueOf(thread)}, "date DESC");
+            int n = 0;
+            while (q != null && q.moveToNext() && n++ < max) {
+                Msg m = new Msg();
+                long id = q.getLong(0);
+                m.date = q.getLong(1) * 1000L;
+                int box = q.getInt(2);
+                m.mine = box != 1;
+                m.failed = box == 5;
+                m.pending = box == 4;
+                m.unread = !m.mine && q.getInt(3) == 0;
+                parts(c, id, m);
+                if (!m.mine) m.from = mmsFrom(c, id);
+                out.add(m);
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (q != null) q.close();
+        }
+        Collections.sort(out, new java.util.Comparator<Msg>() {
+            public int compare(Msg a, Msg b) { return Long.compare(b.date, a.date); }
+        });
+        if (out.size() > max) out = new ArrayList<>(out.subList(0, max));
         Collections.reverse(out);
         return out;
+    }
+
+    /** An MMS's words and pictures. */
+    private static void parts(Context c, long mms, Msg m) {
+        Cursor q = null;
+        StringBuilder words = new StringBuilder();
+        try {
+            q = c.getContentResolver().query(Uri.parse("content://mms/part"), new String[]{"_id", "ct", "text", "_data"},
+                    "mid=?", new String[]{String.valueOf(mms)}, null);
+            while (q != null && q.moveToNext()) {
+                String ct = q.getString(1) == null ? "" : q.getString(1);
+                if (ct.startsWith("image/")) m.pictures.add(q.getLong(0));
+                else if (ct.equals("text/plain")) {
+                    String t = q.getString(2);
+                    if (t == null && q.getString(3) != null) t = readPart(c, q.getLong(0));
+                    if (t != null) words.append(words.length() > 0 ? "\n" : "").append(t);
+                }
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (q != null) q.close();
+        }
+        m.body = words.toString();
+    }
+
+    private static String readPart(Context c, long part) {
+        try (java.io.InputStream in = c.getContentResolver().openInputStream(Uri.parse("content://mms/part/" + part))) {
+            if (in == null) return null;
+            java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[4096];
+            int r;
+            while ((r = in.read(buf)) > 0) b.write(buf, 0, r);
+            return b.toString("UTF-8");
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Who sent an MMS. */
+    private static String mmsFrom(Context c, long mms) {
+        Cursor q = null;
+        try {
+            q = c.getContentResolver().query(Uri.parse("content://mms/" + mms + "/addr"), new String[]{"address", "type"},
+                    "type=137", null, null);
+            if (q != null && q.moveToFirst()) return q.getString(0);
+        } catch (Exception ignored) {
+        } finally {
+            if (q != null) q.close();
+        }
+        return null;
+    }
+
+    /** A picture from an MMS, scaled down to about `max` pixels across. */
+    static android.graphics.Bitmap picture(Context c, long part, int max) {
+        Uri u = Uri.parse("content://mms/part/" + part);
+        try {
+            android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+            o.inJustDecodeBounds = true;
+            try (java.io.InputStream in = c.getContentResolver().openInputStream(u)) { android.graphics.BitmapFactory.decodeStream(in, null, o); }
+            int s = 1;
+            while (Math.max(o.outWidth, o.outHeight) / (s * 2) >= max) s *= 2;
+            o = new android.graphics.BitmapFactory.Options();
+            o.inSampleSize = s;
+            try (java.io.InputStream in = c.getContentResolver().openInputStream(u)) { return android.graphics.BitmapFactory.decodeStream(in, null, o); }
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     /** The conversation with this number (made if there isn't one yet), or -1. */

@@ -8,6 +8,7 @@ import android.database.ContentObserver;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -46,8 +47,9 @@ public class SmsActivity extends Activity {
     private int red = INK, blue = INK;                       // unread and drafts: red and blue when colour is on
     private long thread = -1;
     private String address;
-    private LinearLayout body;
+    private LinearLayout body, top;                          // top: the heading, which stays put as you scroll
     private ScrollView scroll;
+    private List<String> people = new java.util.ArrayList<>();   // a chat's people: more than one = a group
     private EditText input;
     private TextView echo;
     private final Handler h = new Handler(Looper.getMainLooper());
@@ -69,18 +71,25 @@ public class SmsActivity extends Activity {
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | 0x10);
         thread = getIntent().getLongExtra("thread", -1);
         address = getIntent().getStringExtra("address");
+        if (thread >= 0 && Sms.allowed(this)) people = Sms.recipients(this, thread);
+        if (people.size() > 1) address = people.get(0);
         if (thread < 0 && address != null && Sms.allowed(this)) thread = Sms.threadFor(this, address);
         if (address == null && thread >= 0 && Sms.allowed(this)) address = Sms.addressOf(this, thread);
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(PAPER);
+        top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.VERTICAL);
+        top.setBackgroundColor(PAPER);
+        top.setPadding((int) (20 * d), (int) (12 * d), (int) (20 * d), 0);
+        root.addView(top);
         scroll = new ScrollView(this);
         scroll.setBackgroundColor(PAPER);
         body = new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
         int p = (int) (20 * d);
-        body.setPadding(p, (int) (14 * d), p, (int) (14 * d));
+        body.setPadding(p, (int) (4 * d), p, (int) (14 * d));
         scroll.addView(body, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         root.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         if (chat()) {
@@ -88,8 +97,8 @@ public class SmsActivity extends Activity {
             echo.setPadding(p, (int) (10 * d), p, (int) (10 * d));
             echo.setMaxLines(4);
             echo.setVisibility(View.GONE);
-            root.addView(echo, 0);
-            root.addView(replyBar());
+            root.addView(echo, 1);
+            root.addView(group() ? groupBar() : replyBar());
             String dr = drafts().getString(draftKey(), "");
             if (!dr.isEmpty()) { input.setText(dr); input.setSelection(dr.length()); }
         }
@@ -102,14 +111,20 @@ public class SmsActivity extends Activity {
     protected void onResume() {
         super.onResume();
         render();
-        try { getContentResolver().registerContentObserver(Telephony.Sms.CONTENT_URI, true, changed); } catch (Exception ignored) {}
+        for (String u : new String[]{"content://mms-sms/", "content://sms/", "content://mms/"})   // texts, groups, pictures
+            try { getContentResolver().registerContentObserver(Uri.parse(u), true, changed); } catch (Exception ignored) {}
     }
 
     private android.content.SharedPreferences drafts() {
         return getSharedPreferences("sms_drafts", MODE_PRIVATE);
     }
 
-    private String draftKey() { return address == null ? "" : address.replaceAll("[^0-9+]", ""); }
+    private String draftKey() {
+        if (group()) return "";                              // no drafts for groups: they're answered in the phone's app
+        return address == null ? "" : address.replaceAll("[^0-9+]", "");
+    }
+
+    private boolean group() { return people.size() > 1; }
 
     @Override
     protected void onPause() {
@@ -141,9 +156,10 @@ public class SmsActivity extends Activity {
 
     private void renderAsk() {
         body.removeAllViews();
-        body.addView(back("← BACK"));
-        body.addView(masthead("Messages"));
-        body.addView(rule());
+        top.removeAllViews();
+        top.addView(topRow("← BACK"));
+        top.addView(masthead("Messages"));
+        top.addView(rule());
         TextView t = text(12, INK);
         t.setText("▸ let the launcher read and send your texts");
         t.setPadding(0, (int) (12 * d), 0, (int) (12 * d));
@@ -158,13 +174,14 @@ public class SmsActivity extends Activity {
     private void renderList() {
         Object focus = getCurrentFocus() == null ? null : getCurrentFocus().getTag();
         body.removeAllViews();
-        body.addView(back("← BACK"));
-        body.addView(masthead("Messages"));
+        top.removeAllViews();
+        top.addView(topRow("← BACK"));
+        top.addView(masthead("Messages"));
         List<Sms.Thread> ts = Sms.threads(this, 60);
         int unreadCount = 0;
         for (Sms.Thread t : ts) if (t.unread > 0) unreadCount++;
-        body.addView(printed(ts.size() + " CONVERSATIONS" + (unreadCount > 0 ? "   ·   " + unreadCount + " UNREAD" : "")));
-        body.addView(rule());
+        top.addView(printed(ts.size() + " CONVERSATIONS" + (unreadCount > 0 ? "   ·   " + unreadCount + " UNREAD" : "")));
+        top.addView(rule());
 
         TextView compose = text(13, INK);
         compose.setTypeface(Fonts.monoBold(this));
@@ -189,7 +206,7 @@ public class SmsActivity extends Activity {
             TextView when = text(9.5f, unread ? red : FADE);
             when.setText(when(t.date));
             box.addView(leaderRow(who, when));
-            String dr = t.address == null ? "" : drafts().getString(t.address.replaceAll("[^0-9+]", ""), "");
+            String dr = t.address == null || t.group ? "" : drafts().getString(t.address.replaceAll("[^0-9+]", ""), "");
             TextView snip = text(11, unread ? red : FADE);
             snip.setMaxLines(2);
             snip.setEllipsize(TextUtils.TruncateAt.END);
@@ -292,14 +309,11 @@ public class SmsActivity extends Activity {
         List<Sms.Msg> msgs = thread < 0 ? new java.util.ArrayList<Sms.Msg>() : Sms.messages(this, thread, 150);
         boolean grew = shown >= 0 && msgs.size() != shown;
         body.removeAllViews();
-        body.addView(back("← MESSAGES"));
-        TextView kind = text(9.5f, INK);
-        kind.setLetterSpacing(0.25f);
-        kind.setText("TEXT");
-        body.addView(kind);
-        String name = Sms.name(this, address);
-        body.addView(header(name, msgs.size()));
-        body.addView(rule());
+        top.removeAllViews();
+        top.addView(topRow("← MESSAGES"));
+        String name = group() ? Sms.groupName(this, people) : Sms.name(this, address);
+        top.addView(header(name, msgs.size()));
+        top.addView(rule());
 
         String day = "";
         for (int i = 0; i < msgs.size(); i++) {
@@ -312,7 +326,7 @@ public class SmsActivity extends Activity {
                 sep.setPadding(0, (int) (10 * d), 0, (int) (2 * d));
                 body.addView(sep);
             }
-            body.addView(block(m, name));
+            body.addView(block(m, group() ? Sms.name(this, m.from) : name));
         }
         if (msgs.isEmpty()) {
             TextView t = text(11.5f, FADE);
@@ -365,8 +379,121 @@ public class SmsActivity extends Activity {
         msg.setGravity(m.mine ? Gravity.END : Gravity.START);
         msg.setText(m.body);
         msg.setPadding(0, (int) (3 * d), 0, 0);
-        box.addView(msg);
+        if (m.body != null && !m.body.isEmpty()) box.addView(msg);
+        for (long part : m.pictures) box.addView(photo(part, m.mine));
         return box;
+    }
+
+    private static final android.util.LruCache<Long, android.graphics.Bitmap> PICS = new android.util.LruCache<>(24);
+    private static final java.util.concurrent.ExecutorService WORK = java.util.concurrent.Executors.newSingleThreadExecutor();
+
+    /** A picture someone sent, printed like the roll; OK opens it as it really is. */
+    private View photo(final long part, boolean mine) {
+        final android.widget.ImageView iv = new android.widget.ImageView(this);
+        iv.setAdjustViewBounds(true);
+        iv.setScaleType(android.widget.ImageView.ScaleType.FIT_START);
+        final int w = (int) (200 * d);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(w, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = (int) (6 * d);
+        lp.gravity = mine ? Gravity.END : Gravity.START;
+        iv.setLayoutParams(lp);
+        iv.setMinimumHeight((int) (60 * d));
+        GradientDrawable frame = new GradientDrawable();
+        frame.setStroke(Math.max(1, (int) d), INK);
+        iv.setForeground(frame);
+        android.graphics.Bitmap cached = PICS.get(part);
+        if (cached != null) iv.setImageBitmap(cached);
+        else {
+            final boolean colour = Sections.on(this, "rollcolour");
+            WORK.execute(new Runnable() {
+                public void run() {
+                    android.graphics.Bitmap src = Sms.picture(SmsActivity.this, part, 480);
+                    if (src == null) return;
+                    int cells = Math.max(40, w / 3);
+                    final android.graphics.Bitmap b = colour ? Roll.autochrome(src, cells, 3) : NowPlaying.print(src, null, cells, 3, 0.6f, 0.9f);
+                    PICS.put(part, b);
+                    h.post(new Runnable() { public void run() { iv.setImageBitmap(b); Anim.printIn(iv); } });
+                }
+            });
+        }
+        iv.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { showPicture(part); } });
+        return dpad(iv);
+    }
+
+    private void showPicture(final long part) {
+        final android.app.Dialog dlg = new android.app.Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+        final android.widget.ImageView iv = new android.widget.ImageView(this);
+        iv.setBackgroundColor(PAPER);
+        iv.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+        iv.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { dlg.dismiss(); } });
+        dlg.setContentView(iv);
+        dlg.show();
+        WORK.execute(new Runnable() {
+            public void run() {
+                final android.graphics.Bitmap b = Sms.picture(SmsActivity.this, part, 1600);
+                h.post(new Runnable() { public void run() { if (b != null) iv.setImageBitmap(b); } });
+            }
+        });
+    }
+
+    /** ← BACK on the left, the phone's own texting app on the right. */
+    private View topRow(String backText) {
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.addView(back(backText), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        r.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+        TextView real = text(9.5f, FADE);
+        real.setLetterSpacing(0.1f);
+        real.setText("open in " + realLabel() + " ↗");
+        real.setPadding(0, (int) (2 * d), 0, (int) (8 * d));
+        real.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { openReal(); } });
+        r.addView(dpad(real), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return r;
+    }
+
+    private String realPkg() {
+        try { return Telephony.Sms.getDefaultSmsPackage(this); } catch (Exception e) { return null; }
+    }
+
+    private String realLabel() {
+        String pkg = realPkg();
+        try {
+            if (pkg != null) return getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(pkg, 0)).toString();
+        } catch (Exception ignored) {}
+        return "texts app";
+    }
+
+    /** The phone's own texting app: this conversation if we're in one, else its list. */
+    private void openReal() {
+        String pkg = realPkg();
+        Intent i = null;
+        if (chat() && address != null) {
+            i = new Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + TextUtils.join(";", group() ? people : java.util.Collections.singletonList(address))));
+            if (pkg != null) i.setPackage(pkg);
+        } else if (pkg != null) i = getPackageManager().getLaunchIntentForPackage(pkg);
+        try {
+            if (i != null) { startActivity(i); return; }
+        } catch (Exception ignored) {}
+        try {
+            Intent any = pkg == null ? null : getPackageManager().getLaunchIntentForPackage(pkg);
+            if (any != null) startActivity(any);
+            else Toast.makeText(this, "No texting app found", Toast.LENGTH_LONG).show();
+        } catch (Exception e) {
+            Toast.makeText(this, "No texting app found", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    /** Groups are read here and answered in the phone's own app. */
+    private View groupBar() {
+        TextView t = text(12, INK);
+        t.setTypeface(Fonts.monoBold(this));
+        t.setGravity(Gravity.CENTER);
+        t.setText("reply to the group in " + realLabel() + " ↗");
+        int p = (int) (20 * d);
+        t.setPadding(p, (int) (14 * d), p, (int) (14 * d));
+        t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { openReal(); } });
+        return dpad(t);
     }
 
     private static final java.util.Map<String, android.graphics.Bitmap> PRINTS = new java.util.HashMap<>();
@@ -377,7 +504,7 @@ public class SmsActivity extends Activity {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(0, (int) (4 * d), 0, 0);
-        int side = (int) (78 * d);
+        int side = (int) (64 * d);                            // compact: it stays on screen while you scroll
         View pic = picture(name, side);
         row.addView(pic, new LinearLayout.LayoutParams(side, side));
 
@@ -390,13 +517,13 @@ public class SmsActivity extends Activity {
         TextView title = text(26, INK);
         title.setTypeface(Fonts.name(this));
         title.setText(name.toUpperCase(Locale.US));
-        int room = getResources().getDisplayMetrics().widthPixels - (int) ((40 + 78 + 14) * d);
+        int room = getResources().getDisplayMetrics().widthPixels - (int) ((40 + 64 + 14) * d);
         fitName(title, room);
         col.addView(title);
 
         boolean known = !name.equals(address);
         TextView num = text(9.5f, FADE);
-        num.setText((known ? address + "   ·   " : "") + count + (count == 1 ? " TEXT" : " TEXTS")
+        num.setText((group() ? people.size() + " PEOPLE   ·   " : known ? address + "   ·   " : "") + count + (count == 1 ? " TEXT" : " TEXTS")
                 + (count >= 150 ? " (LATEST)" : ""));
         num.setPadding(0, (int) (4 * d), 0, 0);
         col.addView(num);
@@ -415,7 +542,7 @@ public class SmsActivity extends Activity {
             }
         });
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        col.addView(dpad(call), lp);
+        if (!group()) col.addView(dpad(call), lp);
         return row;
     }
 
@@ -442,8 +569,8 @@ public class SmsActivity extends Activity {
     }
 
     private View picture(String name, int side) {
-        android.graphics.Bitmap b = PRINTS.get(address);
-        if (b == null && !PRINTS.containsKey(address)) {
+        android.graphics.Bitmap b = group() ? null : PRINTS.get(address);
+        if (!group() && b == null && !PRINTS.containsKey(address)) {
             android.graphics.Bitmap src = Sms.photo(this, address);
             if (src != null) {
                 int sq = Math.min(src.getWidth(), src.getHeight());   // the middle square
@@ -467,7 +594,7 @@ public class SmsActivity extends Activity {
         t.setTypeface(Fonts.name(this));
         t.setGravity(Gravity.CENTER);
         String n = name.replaceAll("[^\\p{L}\\p{N}]", "");
-        t.setText(n.isEmpty() ? "#" : n.substring(0, 1).toUpperCase(Locale.US));
+        t.setText(group() ? String.valueOf(people.size()) : n.isEmpty() ? "#" : n.substring(0, 1).toUpperCase(Locale.US));
         GradientDrawable box = new GradientDrawable();
         box.setStroke((int) (1.6f * d), INK, 4 * d, 3 * d);
         t.setBackground(box);
