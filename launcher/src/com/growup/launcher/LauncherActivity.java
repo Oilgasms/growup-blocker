@@ -3151,6 +3151,7 @@ public class LauncherActivity extends Activity {
         });
         if (next != null) row.setOnLongClickListener(new View.OnLongClickListener() {
             public boolean onLongClick(View x) {                          // hold: skip the next one
+                if (Sections.on(LauncherActivity.this, "ownapps")) { openClock(); return true; }
                 try {
                     startActivity(new Intent(AlarmClock.ACTION_DISMISS_ALARM)
                             .putExtra(AlarmClock.EXTRA_ALARM_SEARCH_MODE, AlarmClock.ALARM_SEARCH_MODE_NEXT));
@@ -3201,6 +3202,13 @@ public class LauncherActivity extends Activity {
     }
 
     private void setAlarm(int h, int m) {
+        if (Sections.on(this, "ownapps")) {                              // the launcher's own clock rings it
+            Clock.Alarm a = Clock.addOnce(this, h, m);
+            Toast.makeText(this, "Alarm " + Clock.hm(h, m) + "  ·  " + Clock.until(Clock.next(a, System.currentTimeMillis()),
+                    System.currentTimeMillis()), Toast.LENGTH_SHORT).show();
+            handler.postDelayed(new Runnable() { public void run() { renderAlarm(); } }, 400);
+            return;
+        }
         Intent i = new Intent(AlarmClock.ACTION_SET_ALARM)
                 .putExtra(AlarmClock.EXTRA_HOUR, h)
                 .putExtra(AlarmClock.EXTRA_MINUTES, m)
@@ -3235,6 +3243,11 @@ public class LauncherActivity extends Activity {
     }
 
     private void startTimer(int min) {
+        if (Sections.on(this, "ownapps")) {
+            Clock.startTimer(this, min + " min", min * 60);
+            Toast.makeText(this, "Timer: " + min + " min", Toast.LENGTH_SHORT).show();
+            return;
+        }
         Intent i = new Intent(AlarmClock.ACTION_SET_TIMER)
                 .putExtra(AlarmClock.EXTRA_LENGTH, min * 60)
                 .putExtra(AlarmClock.EXTRA_MESSAGE, min + " min")
@@ -3783,12 +3796,7 @@ public class LauncherActivity extends Activity {
                 || pkg.equals("com.samsung.android.dialer")) { showPhone(); return; }
         java.util.List<String> clocks = java.util.Arrays.asList("com.google.android.deskclock", "com.android.deskclock",
                 "com.sec.android.app.clockpackage", "com.oneplus.deskclock", "com.simplemobiletools.clock");
-        if (clocks.contains(pkg) && Sections.on(this, "alarm") && homeScroll != null && deskPage != null) {
-            showPage(HOME);                                          // the clock: the desk's alarm lines
-            homeScroll.snapTo(deskPage);
-            handler.postDelayed(new Runnable() { public void run() { restoreFocus("alarm:next"); } }, 250);
-            return;
-        }
+        if (clocks.contains(pkg)) { go(new Intent(this, ClockActivity.class)); return; }   // the launcher's own clock
         if (pkg.equals("de.danoeh.antennapod")) { showPodcasts(); return; }
         launchPackage(pkg);
     }
@@ -4084,6 +4092,7 @@ public class LauncherActivity extends Activity {
 
     /** Tap the time: open the phone's clock app (alarms). */
     private void openClock() {
+        if (Sections.on(this, "ownapps")) { go(new Intent(this, ClockActivity.class)); return; }
         try {
             Intent i = new Intent(AlarmClock.ACTION_SHOW_ALARMS);
             if (i.resolveActivity(getPackageManager()) != null) { go(i); return; }
