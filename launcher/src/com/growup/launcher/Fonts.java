@@ -7,7 +7,7 @@ import android.graphics.Typeface;
 final class Fonts {
     private Fonts() {}
 
-    private static Typeface mono, monoBold, display;
+    private static Typeface mono, monoBold, display, name;
 
     static Typeface mono(Context c) {
         if (mono == null) mono = load(c, "fonts/SpaceMono-Regular.ttf");
@@ -17,6 +17,12 @@ final class Fonts {
     static Typeface monoBold(Context c) {
         if (monoBold == null) monoBold = load(c, "fonts/SpaceMono-Bold.ttf");
         return monoBold;
+    }
+
+    /** Rubik Mono One: heavy, wide capitals for people's names. */
+    static Typeface name(Context c) {
+        if (name == null) name = load(c, "fonts/RubikMonoOne.ttf");
+        return name;
     }
 
     /** League Spartan is a variable font; pull the ExtraBold (800) instance. */

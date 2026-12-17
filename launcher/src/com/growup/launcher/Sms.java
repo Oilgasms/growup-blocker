@@ -44,7 +44,7 @@ final class Sms {
     static final class Msg {
         String body;
         long date;
-        boolean mine, failed, pending;
+        boolean mine, failed, pending, unread;
     }
 
     /** Conversations, newest first. */
@@ -88,7 +88,7 @@ final class Sms {
         Cursor q = null;
         try {
             q = c.getContentResolver().query(Telephony.Sms.CONTENT_URI,
-                    new String[]{Telephony.Sms.BODY, Telephony.Sms.DATE, Telephony.Sms.TYPE},
+                    new String[]{Telephony.Sms.BODY, Telephony.Sms.DATE, Telephony.Sms.TYPE, Telephony.Sms.READ},
                     Telephony.Sms.THREAD_ID + "=?", new String[]{String.valueOf(thread)}, Telephony.Sms.DATE + " DESC");
             while (q != null && q.moveToNext() && out.size() < max) {
                 Msg m = new Msg();
@@ -98,6 +98,7 @@ final class Sms {
                 m.mine = type != Telephony.Sms.MESSAGE_TYPE_INBOX;
                 m.failed = type == Telephony.Sms.MESSAGE_TYPE_FAILED;
                 m.pending = type == Telephony.Sms.MESSAGE_TYPE_OUTBOX || type == Telephony.Sms.MESSAGE_TYPE_QUEUED;
+                m.unread = !m.mine && q.getInt(3) == 0;
                 out.add(m);
             }
         } catch (Exception ignored) {
@@ -155,6 +156,25 @@ final class Sms {
         }
         NAMES.put(address, n);
         return n;
+    }
+
+    /** The contact's photo for a number (the big one if there is one), or null. */
+    static android.graphics.Bitmap photo(Context c, String address) {
+        if (address == null) return null;
+        Cursor q = null;
+        try {
+            q = c.getContentResolver().query(Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI,
+                    Uri.encode(address)), new String[]{ContactsContract.PhoneLookup._ID}, null, null, null);
+            if (q == null || !q.moveToFirst()) return null;
+            Uri contact = android.content.ContentUris.withAppendedId(ContactsContract.Contacts.CONTENT_URI, q.getLong(0));
+            java.io.InputStream in = ContactsContract.Contacts.openContactPhotoInputStream(c.getContentResolver(), contact, true);
+            if (in == null) return null;
+            try { return android.graphics.BitmapFactory.decodeStream(in); } finally { in.close(); }
+        } catch (Exception e) {
+            return null;
+        } finally {
+            if (q != null) q.close();
+        }
     }
 
     /** Contacts whose name or number matches what's typed: {name, number}. */
