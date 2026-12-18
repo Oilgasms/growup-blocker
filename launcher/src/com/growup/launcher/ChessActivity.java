@@ -165,12 +165,15 @@ public class ChessActivity extends ToolActivity {
             label("THEIR MOVE");
             for (final JSONObject o : theirs) row("vs " + opponent(o, u), "waiting", false, v -> game(o), "g:" + o.optString("url"));
         }
-        label("DAILY PUZZLE");
-        if (puzzle != null) row(puzzle.optString("title", "today's puzzle"), "play ▸", true, v -> puzzle(), "puzzle");
-        else para(loading ? "fetching…" : "Couldn't get today's puzzle.", FADE, 10);
+        label("PUZZLES");
+        boolean solvedToday = today().equals(prefs(this).getString("daily_solved", ""));
+        if (puzzle != null) row("daily · " + puzzle.optString("title", "today's puzzle"), solvedToday ? "✓ solved" : "play ▸",
+                !solvedToday, v -> puzzle(puzzle, true), "puzzle");
+        else para(loading ? "fetching the daily…" : "Couldn't get today's puzzle.", FADE, 10);
+        row("another puzzle", streakLine(), false, v -> randomPuzzle(), "random");
         button("OPEN CHESS.COM", v -> openChess(null), "app");
         row("change username", "@" + u, false, v -> askUser(), "user");
-        View f = body.findViewWithTag(mine.isEmpty() ? "puzzle" : "g:" + mine.get(0).optString("url"));
+        View f = body.findViewWithTag(mine.isEmpty() ? (solvedToday || puzzle == null ? "random" : "puzzle") : "g:" + mine.get(0).optString("url"));
         if (f != null) f.requestFocus();
     }
 
@@ -210,16 +213,54 @@ public class ChessActivity extends ToolActivity {
     private Board board;
     private TextView say;
 
-    private void puzzle() {
-        if (puzzle == null) return;
+    private JSONObject shown;                             // the puzzle on the board
+    private boolean daily;
+
+    static String today() { return new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new java.util.Date()); }
+
+    private String streakLine() {
+        SharedPreferences p = prefs(this);
+        int st = p.getInt("streak", 0), best = p.getInt("best", 0);
+        return st == 0 && best == 0 ? "random ▸" : "streak " + st + " · best " + best;
+    }
+
+    /** A random chess.com puzzle (their API caches for a few seconds, so ask again if it's a repeat). */
+    private void randomPuzzle() {
+        toast("Finding a puzzle…");
+        final String last = shown == null ? "" : shown.optString("fen");
+        new Thread(() -> {
+            JSONObject got = null;
+            for (int i = 0; i < 3; i++) {
+                try {
+                    String r = Ask.get("https://api.chess.com/pub/puzzle/random");
+                    if (r != null) got = new JSONObject(r);
+                } catch (Exception ignored) {}
+                if (got == null || !got.optString("fen").equals(last)) break;
+                try { Thread.sleep(2500); } catch (InterruptedException ignored) {}
+            }
+            final JSONObject g = got;
+            h.post(() -> {
+                if (isFinishing()) return;
+                if (g == null) toast("Couldn't reach chess.com");
+                else puzzle(g, false);
+            });
+        }).start();
+    }
+
+    private void puzzle(JSONObject pzl, boolean isDaily) {
+        if (pzl == null) return;
+        shown = pzl;
+        daily = isDaily;
         screen = 2;
-        pz = Pos.fen(puzzle.optString("fen"));
+        pz = Pos.fen(pzl.optString("fen"));
         me = pz.white;
-        line = sanList(puzzle.optString("pgn"));
+        line = sanList(pzl.optString("pgn"));
         ply = 0;
         tries = 3;
         done = false;
-        top(puzzle.optString("title", "Daily puzzle"), (me ? "white" : "black") + " to move · find the best line");
+        int st = prefs(this).getInt("streak", 0);
+        top(pzl.optString("title", isDaily ? "Daily puzzle" : "Puzzle"), (me ? "white" : "black") + " to move"
+                + (isDaily ? " · daily" : "") + (st > 0 ? " · streak " + st : ""));
         board = new Board(this, d, pz, !me);
         board.onMove = this::tried;
         body.addView(board, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -227,7 +268,7 @@ public class ChessActivity extends ToolActivity {
         say.setPadding(0, (int) (10 * d), 0, 0);
         body.addView(say);
         say("OK picks a piece, OK again puts it down. 3 tries.");
-        row("on chess.com", "open ▸", false, v -> openChess(puzzle.optString("url")), "web");
+        row("on chess.com", "open ▸", false, v -> openChess(pzl.optString("url")), "web");
         board.requestFocus();
     }
 
@@ -253,8 +294,11 @@ public class ChessActivity extends ToolActivity {
             board.flash = to;
             board.invalidate();
             if (tries <= 0) {
-                say("The move was " + line.get(ply) + ".");
+                int st = prefs(this).getInt("streak", 0);
+                say("The move was " + line.get(ply) + "." + (st > 0 ? " Streak ended at " + st + "." : ""));
                 done = true;
+                prefs(this).edit().putInt("streak", 0).apply();
+                next();
                 h.postDelayed(this::playOut, 900);
             } else say("✗ not that one · " + tries + (tries == 1 ? " try" : " tries") + " left");
         }
@@ -279,8 +323,24 @@ public class ChessActivity extends ToolActivity {
     }
 
     private void win() {
+        if (done) return;
         done = true;
-        say("★ SOLVED" + (tries < 3 ? " · " + (3 - tries) + " miss" + (tries == 1 ? "es" : "") : " · first go"));
+        SharedPreferences p = prefs(this);
+        int st = p.getInt("streak", 0) + 1, best = Math.max(st, p.getInt("best", 0));
+        SharedPreferences.Editor e = p.edit().putInt("streak", st).putInt("best", best).putInt("solved", p.getInt("solved", 0) + 1);
+        if (daily) e.putString("daily_solved", today());
+        e.apply();
+        say("★ SOLVED" + (tries < 3 ? " · " + (3 - tries) + " miss" + (tries == 1 ? "es" : "") : " · first go")
+                + " · streak " + st + (st == best && st > 1 ? " (best)" : ""));
+        next();
+    }
+
+    /** After a puzzle: one press to the next. */
+    private void next() {
+        View b = button("NEXT PUZZLE ▸", v -> randomPuzzle(), "next");
+        body.removeView(b);
+        body.addView(b, body.indexOfChild(say) + 1);
+        b.requestFocus();
     }
 
     static List<String> sanList(String pgn) {
