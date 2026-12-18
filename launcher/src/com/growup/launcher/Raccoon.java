@@ -320,6 +320,7 @@ final class Raccoon extends View implements ViewTreeObserver.OnPreDrawListener,
                 case "notes": return "todo";
                 case "photos": return "camera";
                 case "sounds": return "sleep";
+                case "almanac": return "chart";
             }
         }
         if (tag.equals("strava:fold")) return Math.random() < 0.5 ? "bike" : "run";   // a runner or a cyclist, at random
@@ -720,6 +721,9 @@ final class Raccoon extends View implements ViewTreeObserver.OnPreDrawListener,
             case "cal": return new Acc[]{                     // a page off the calendar, the day ringed
                     a(15, 4, ".K...K.", "KKKKKKK", "KWWWWWK", "KWKWWWK", "KWWWWWK", "KKKKKKK"),
                     a(15, 4, ".K...K.", "KKKKKKK", "KWWWWWK", "KWWWKWK", "KWWWWWK", "KKKKKKK")};
+            case "chart": return new Acc[]{                   // a little bar chart, the last bar growing
+                    a(16, 4, "......K", "...K..K", "K..K..K", "K..K..K", "KKKKKKK"),
+                    a(16, 4, "...K...", "...K..K", "K..K..K", "K..K..K", "KKKKKKK")};
             case "mixtape": return new Acc[]{
                     a(15, 7, "KKKKKKK", "KWKWKWK", "KKKKKKK"), a(15, 7, "KKKKKKK", "KKWKWKK", "KKKKKKK")};
             case "run": return new Acc[]{

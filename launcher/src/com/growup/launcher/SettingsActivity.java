@@ -28,7 +28,7 @@ import android.widget.Toast;
  */
 public class SettingsActivity extends Activity {
 
-    private EditText bible, workout, news, skip, foxNames, lbMe, friends;
+    private EditText bible, workout, news, skip, foxNames, lbMe, friends, almanac;
     private float d;
 
     @Override
@@ -82,6 +82,13 @@ public class SettingsActivity extends Activity {
         col.addView(friends);
         col.addView(note("Optional, comma-separated: anyone else to include."));
 
+        col.addView(label("Almanac link (your Yukon town)"));
+        almanac = field(p.getString(AlmanacActivity.PREF_URL, ""));
+        almanac.setHint("name/yukon");
+        col.addView(almanac);
+        col.addView(note("The GitHub repo of your town (owner/repo), or a link to its data/almanac.json. "
+                + "The ALMANAC tool draws its charts from it."));
+
         Button save = button("Save");
         save.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
@@ -93,6 +100,7 @@ public class SettingsActivity extends Activity {
                         .putString(Raccoon.PREF_FOX, foxNames.getText().toString().trim())
                         .putString(Films.PREF_ME, lbMe.getText().toString().trim())
                         .putString(Films.PREF_FRIENDS, friends.getText().toString().trim())
+                        .putString(AlmanacActivity.PREF_URL, almanac.getText().toString().trim())
                         .apply();
                 Toast.makeText(SettingsActivity.this, "Saved", Toast.LENGTH_SHORT).show();
             }

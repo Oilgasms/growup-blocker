@@ -91,6 +91,83 @@ final class ScreenTime {
         return out;
     }
 
+    /** Time on screen for each of the last n days (oldest first, today last), the apps over the last
+     *  seven, and how many times the phone was unlocked today. Android keeps about a week or two of
+     *  detail, so the oldest days can read as nothing. */
+    static final class History {
+        long[] days;
+        final Map<String, long[]> apps = new HashMap<String, long[]>();   // last 7 days, today last
+        final Map<String, String> labels = new HashMap<String, String>();
+        int pickups = -1;
+    }
+
+    static History history(Context c, int n) {
+        History h = new History();
+        h.days = new long[n];
+        if (!allowed(c)) return h;
+        Calendar cal = Calendar.getInstance();
+        cal.set(Calendar.HOUR_OF_DAY, 0);
+        cal.set(Calendar.MINUTE, 0);
+        cal.set(Calendar.SECOND, 0);
+        cal.set(Calendar.MILLISECOND, 0);
+        long[] mid = new long[n + 1];                     // midnights: mid[i] starts day i, mid[n] = now
+        mid[n - 1] = cal.getTimeInMillis();
+        for (int i = n - 2; i >= 0; i--) { cal.add(Calendar.DAY_OF_YEAR, -1); mid[i] = cal.getTimeInMillis(); }
+        long now = System.currentTimeMillis();
+        mid[n] = now;
+        Map<String, Long> open = new HashMap<String, Long>();
+        int pick = 0;
+        try {
+            UsageStatsManager um = (UsageStatsManager) c.getSystemService(Context.USAGE_STATS_SERVICE);
+            UsageEvents ev = um.queryEvents(mid[0], now);
+            UsageEvents.Event e = new UsageEvents.Event();
+            String self = c.getPackageName();
+            while (ev.hasNextEvent()) {
+                ev.getNextEvent(e);
+                String p = e.getPackageName();
+                int t = e.getEventType();
+                long ts = e.getTimeStamp();
+                if (t == UsageEvents.Event.ACTIVITY_RESUMED) {
+                    if (!p.equals(self) && !open.containsKey(p)) open.put(p, ts);
+                } else if (t == UsageEvents.Event.ACTIVITY_PAUSED || t == 23) {
+                    Long s = open.remove(p);
+                    if (s != null) spread(h, mid, p, s, ts);
+                } else if (t == 16) {
+                    for (Map.Entry<String, Long> o : open.entrySet()) spread(h, mid, o.getKey(), o.getValue(), ts);
+                    open.clear();
+                } else if (t == 18 /* KEYGUARD_HIDDEN: an unlock */ && ts >= mid[n - 1]) {
+                    pick++;
+                }
+            }
+            for (Map.Entry<String, Long> o : open.entrySet()) spread(h, mid, o.getKey(), o.getValue(), now);
+        } catch (Exception ignored) {
+            return h;
+        }
+        h.pickups = android.os.Build.VERSION.SDK_INT >= 28 ? pick : -1;
+        PackageManager pm = c.getPackageManager();
+        for (String k : h.apps.keySet()) {
+            String label;
+            try { label = pm.getApplicationLabel(pm.getApplicationInfo(k, 0)).toString(); }
+            catch (Exception ex) { label = k; }
+            h.labels.put(k, label);
+        }
+        return h;
+    }
+
+    private static void spread(History h, long[] mid, String p, long s, long e) {
+        int n = h.days.length;
+        for (int i = 0; i < n; i++) {
+            long a = Math.max(s, mid[i]), b = Math.min(e, mid[i + 1]);
+            if (b <= a) continue;
+            h.days[i] += b - a;
+            if (i >= n - 7) {
+                long[] w = h.apps.get(p);
+                if (w == null) { w = new long[7]; h.apps.put(p, w); }
+                w[i - (n - 7)] += b - a;
+            }
+        }
+    }
+
     static long sum(List<App> apps) {
         long s = 0;
         for (App a : apps) s += a.ms;
