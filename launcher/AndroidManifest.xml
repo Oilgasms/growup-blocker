@@ -202,6 +202,11 @@
             android:windowSoftInputMode="adjustResize|stateHidden"
             android:configChanges="orientation|screenSize|keyboardHidden|uiMode"
             android:theme="@android:style/Theme.NoTitleBar" />
+        <!-- Plays the Bible recording (eBible.org) with the screen off. -->
+        <service
+            android:name=".BibleAudio"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
         <!-- Plays the SOUNDS with the screen off, until the sleep timer fades them out. -->
         <service
             android:name=".SoundsService"

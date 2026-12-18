@@ -251,7 +251,8 @@ public class BibleActivity extends ToolActivity {
         if (!isToday()) row("back to today", "", true, v -> { day = Calendar.getInstance(); today(); }, "now");
         label("ANYWHERE");
         row("pick a book", "66 ▸", false, v -> bookList(), "books");
-        para("World English Bible · public domain · on this phone", FADE, 9);
+        para("World English Bible · public domain · on this phone · read aloud by Winfred W. Henson (eBible.org)", FADE, 9);
+        if (isToday()) BibleAudio.prefetch(this, r);
         View f = first != null ? first : body.findViewWithTag("next");
         if (f != null) f.requestFocus();
     }
@@ -310,7 +311,7 @@ public class BibleActivity extends ToolActivity {
     private void show(String ref, String note) {
         screen = 1;
         top(ref, note);
-        View lr = listenRow();
+        View lr = audioRow(ref);
         SpannableStringBuilder txt = new SpannableStringBuilder();
         String book = "";
         String[] parts = ref.split("\\s*[,;]\\s*");
@@ -336,7 +337,6 @@ public class BibleActivity extends ToolActivity {
         t.setText(txt);
         t.setPadding(0, (int) (4 * d), 0, (int) (8 * d));
         body.addView(t);
-        readable(t, ref.replace(":", ", verse ").replace("-", " to ") + ".");
         final boolean plan = reading >= 0;
         done = button(plan ? "DONE · TICK IT OFF" : "DONE", v -> finishReading(plan), "done");
         para(plan ? "▼ pages down · DONE ticks this reading" : "▼ pages down", FADE, 9);
@@ -433,6 +433,68 @@ public class BibleActivity extends ToolActivity {
         for (int i = have; i < n; i++) sb.append('\n');
     }
 
+    // ---------------------------------------------------------------- listen: a real person reading
+    private TextView audioLeft, audioRight;
+    private View audioRowView;
+    private String audioRef;
+    private final Runnable audioTick = new Runnable() {
+        public void run() {
+            if (audioLeft == null) return;
+            showAudio();
+            h.postDelayed(this, 500);
+        }
+    };
+
+    /**
+     * ▶ listen on a reading: plays the recording of it, then carries on into the day's next unread
+     * readings. OK pauses and plays; ◂ ▸ go back or ahead 15 seconds.
+     */
+    private View audioRow(final String ref) {
+        audioRef = ref;
+        android.widget.LinearLayout r = row("▶ listen", "a real voice", true, v -> {
+            if (BibleAudio.on(ref) && !"offline".equals(BibleAudio.state)) BibleAudio.command(this, "toggle");
+            else startAudio(ref);
+            h.postDelayed(this::showAudio, 150);
+        }, "listen");
+        audioLeft = (TextView) r.getChildAt(0);
+        audioRight = (TextView) r.getChildAt(2);
+        audioRowView = r;
+        h.removeCallbacks(audioTick);
+        h.post(audioTick);
+        return r;
+    }
+
+    private void startAudio(String ref) {
+        List<BibleAudio.Seg> q = new ArrayList<>(BibleAudio.segments(this, ref));
+        if (q.isEmpty()) { toast("No recording of " + ref); return; }
+        if (reading >= 0) {                                   // then the rest of the day's readings, unread ones
+            String[] r = readings(this, day);
+            int t = ticks(this, day);
+            for (int i = reading + 1; i < r.length; i++) if ((t & (1 << i)) == 0) q.addAll(BibleAudio.segments(this, r[i]));
+        }
+        BibleAudio.play(this, q);
+    }
+
+    private void showAudio() {
+        if (audioLeft == null) return;
+        String st = BibleAudio.state;
+        BibleAudio.Seg s = BibleAudio.current();
+        if (!BibleAudio.on(audioRef)) {
+            boolean other = s != null && !st.isEmpty() && !st.equals("done");
+            audioLeft.setText("▶ listen");
+            audioRight.setText(other ? "now: " + s.ref : "a real voice");
+            return;
+        }
+        switch (st) {
+            case "fetching": audioLeft.setText("■ pause"); audioRight.setText("getting " + s.ref + "…"); break;
+            case "offline": audioLeft.setText("▶ try again"); audioRight.setText("no signal"); break;
+            case "paused": audioLeft.setText("▶ carry on"); audioRight.setText(s.ref + " · " + BibleAudio.clock(BibleAudio.pos)); break;
+            default:
+                audioLeft.setText("■ pause");
+                audioRight.setText(s.ref + " · " + BibleAudio.clock(BibleAudio.pos) + " / " + BibleAudio.clock(BibleAudio.dur));
+        }
+    }
+
     // ---------------------------------------------------------------- listen: read aloud in the phone's voice
     /** A stretch of the passage to say, and where it starts in the text on screen. */
     static final class Piece {
@@ -454,6 +516,9 @@ public class BibleActivity extends ToolActivity {
         at = 0;
         gen++;
         listenRight = listenLeft = readText = null;
+        audioLeft = audioRight = null;
+        audioRowView = null;
+        h.removeCallbacks(audioTick);
         chunks = new ArrayList<>();
         super.top(title, sub);
     }
@@ -627,6 +692,11 @@ public class BibleActivity extends ToolActivity {
     /** Reading: ▼/▲ turn a page (no smooth scroll on e-ink); at the end ▼ lands on DONE. */
     @Override
     public boolean onKeyDown(int k, KeyEvent e) {
+        if (audioRowView != null && audioRowView.isFocused() && BibleAudio.on(audioRef)
+                && (k == KeyEvent.KEYCODE_DPAD_LEFT || k == KeyEvent.KEYCODE_DPAD_RIGHT)) {
+            BibleAudio.command(this, k == KeyEvent.KEYCODE_DPAD_LEFT ? "back" : "ahead");
+            return true;
+        }
         if (screen == 1 && (k == KeyEvent.KEYCODE_DPAD_DOWN || k == KeyEvent.KEYCODE_DPAD_UP)) {
             int page = (int) (scroll.getHeight() * 0.85f);
             if (k == KeyEvent.KEYCODE_DPAD_DOWN) {
