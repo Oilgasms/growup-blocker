@@ -2088,6 +2088,12 @@ public class LauncherActivity extends Activity {
         appTool("wealthsimple", "wealthsimple");
         appTool("signal", "signal");
         appTool("camera", "camera");
+        List<View> rows = new ArrayList<View>();                 // A to Z, whatever order they were added in
+        while (toolsBox.getChildCount() > 1) { rows.add(toolsBox.getChildAt(1)); toolsBox.removeViewAt(1); }
+        Collections.sort(rows, new Comparator<View>() {
+            public int compare(View a, View b) { return String.valueOf(a.getTag()).compareToIgnoreCase(String.valueOf(b.getTag())); }
+        });
+        for (View v : rows) toolsBox.addView(v);
     }
 
     private Runnable activity(final Class<?> cls) {
