@@ -3904,9 +3904,6 @@ public class LauncherActivity extends Activity {
     private void openApp(String pkg) {
         if (!Sections.on(this, "ownapps")) { launchPackage(pkg); return; }
         if (Sms.isTextApp(this, pkg)) { go(new Intent(this, SmsActivity.class)); return; }   // texts: the launcher's Messages
-        java.util.List<String> chats = java.util.Arrays.asList("com.facebook.orca",
-                "com.whatsapp", "com.whatsapp.w4b", "com.fsck.k9", "app.k9mail", "org.thoughtcrime.securesms");
-        if (chats.contains(pkg)) { showPage(INBOX); return; }        // messages + email: the inbox
         String dialer = null;
         try { dialer = ((android.telecom.TelecomManager) getSystemService(TELECOM_SERVICE)).getDefaultDialerPackage(); }
         catch (Exception ignored) {}
