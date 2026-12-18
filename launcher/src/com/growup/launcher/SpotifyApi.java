@@ -249,22 +249,29 @@ final class SpotifyApi {
         try {
             String body = it.kind.equals("song") ? new JSONObject().put("uris", new JSONArray().put(it.uri)).toString()
                     : new JSONObject().put("context_uri", it.uri).toString();
-            Result r = api(c, "PUT", "/me/player/play", body);
-            if (ok(r)) return Played.PLAYING;
-            if (r.code == 403) {                               // no Premium: open it, one tap to play
+            String dev = device(c);                            // always this phone, never the laptop it was last on
+            boolean woke = false;
+            if (dev == null) {                                 // Spotify isn't up on the phone: wake it on the thing
                 open(c, it);
+                woke = true;
+                for (int i = 0; i < 6 && dev == null; i++) { Thread.sleep(1500); dev = device(c); }
+                if (dev == null) { why.append("opened Spotify"); return Played.OPENED_SPOTIFY; }
+            }
+            Result r = api(c, "PUT", "/me/player/play?device_id=" + enc(dev), body);
+            if (r.code == 404 || r.code == 502) {              // the phone has only just woken: once more
+                Thread.sleep(1500);
+                r = api(c, "PUT", "/me/player/play?device_id=" + enc(dev), body);
+            }
+            if (ok(r)) {
+                if (woke) backHome(c);
+                return Played.PLAYING;
+            }
+            if (r.code == 403) {                               // no Premium: open it, one tap to play
+                if (!woke) open(c, it);
                 why.append("Spotify only lets Premium start music from other apps; opened it instead");
                 return Played.OPENED_SPOTIFY;
             }
             if (r.code == 401) { why.append("signed out of Spotify"); return Played.FAILED; }
-            String dev = device(c);                            // 404: nothing active. This phone, if Spotify is up
-            if (dev == null) {
-                open(c, it);                                   // wake Spotify on the thing, then ask again
-                for (int i = 0; i < 4 && dev == null; i++) { Thread.sleep(1500); dev = device(c); }
-                if (dev == null) { why.append("opened Spotify"); return Played.OPENED_SPOTIFY; }
-            }
-            r = api(c, "PUT", "/me/player/play?device_id=" + enc(dev), body);
-            if (ok(r)) return Played.PLAYING;
             why.append("Spotify said ").append(r.code).append(": ").append(reason(r.body));
             return Played.FAILED;
         } catch (Exception e) {
@@ -273,23 +280,32 @@ final class SpotifyApi {
         }
     }
 
+    /** Back to the launcher once Spotify (brought up to wake it) is playing. */
+    static void backHome(Context c) {
+        try {
+            c.startActivity(new Intent(c, LauncherActivity.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+        } catch (Exception ignored) {}
+    }
+
     private static boolean ok(Result r) { return r.code == 200 || r.code == 202 || r.code == 204; }
 
-    /** A device to play on: the active one, else this phone (a Smartphone), else the first. */
+    /** This phone in Spotify's device list (by its model name, else any phone). Null if Spotify isn't up here. */
     private static String device(Context c) throws Exception {
         Result r = api(c, "GET", "/me/player/devices", null);
         if (r.code != 200) return null;
         JSONArray a = new JSONObject(r.body).optJSONArray("devices");
         if (a == null || a.length() == 0) return null;
-        String phone = null, first = null;
+        String model = android.os.Build.MODEL == null ? "" : android.os.Build.MODEL.trim();
+        String named = null, phone = null;
         for (int i = 0; i < a.length(); i++) {
             JSONObject o = a.getJSONObject(i);
             if (o.optBoolean("is_restricted")) continue;
-            if (o.optBoolean("is_active")) return o.optString("id");
-            if (phone == null && "smartphone".equals(o.optString("type").toLowerCase(Locale.US))) phone = o.optString("id");
-            if (first == null) first = o.optString("id");
+            if (!"smartphone".equals(o.optString("type").toLowerCase(Locale.US))) continue;
+            if (named == null && !model.isEmpty() && o.optString("name").equalsIgnoreCase(model)) named = o.optString("id");
+            if (phone == null || o.optBoolean("is_active")) phone = o.optString("id");
         }
-        return phone != null ? phone : first;
+        return named != null ? named : phone;
     }
 
     /** Open Spotify on the thing itself (spotify:track:…, spotify:album:…). */

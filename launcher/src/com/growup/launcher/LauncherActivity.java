@@ -4223,33 +4223,51 @@ public class LauncherActivity extends Activity {
         }).start();
     }
 
-    /** If Spotify is running, ask it quietly and check 3 s later that something changed; if it didn't
-     *  (or Spotify isn't running), open Spotify on the search results instead. */
+    /**
+     * If Spotify is running, ask it quietly; if not, ask it the way a voice assistant does (it comes up and
+     * plays its best match, then the launcher comes back). Watched for 10 s; only if nothing starts does
+     * Spotify open on the search results instead.
+     */
     private void playSpotify(final String q, final String kind) {
-        try {
-            final android.media.session.MediaController mc = Spotify.running(this);
-            final String before = mc == null ? null : Spotify.nowKey(mc);
-            if (mc != null && Spotify.playQuiet(this, q, kind)) {
-                Toast.makeText(this, "Spotify: " + q, Toast.LENGTH_SHORT).show();
-                handler.postDelayed(new Runnable() {
-                    public void run() {
-                        android.media.session.MediaController now = Spotify.running(LauncherActivity.this);
-                        boolean playing = now != null && now.getPlaybackState() != null
-                                && now.getPlaybackState().getState() == android.media.session.PlaybackState.STATE_PLAYING;
-                        if (now == null || !playing || Spotify.nowKey(now).equals(before)) {
-                            try { Spotify.openSearch(LauncherActivity.this, q, kind); } catch (Exception ignored) {}
-                        }
-                        renderSpotify();
-                    }
-                }, 3000);
+        android.media.session.MediaController mc = Spotify.running(this);
+        final String before = mc == null ? "" : Spotify.nowKey(mc);
+        boolean quiet = mc != null && Spotify.playQuiet(this, q, kind);
+        if (!quiet) {
+            try {
+                Spotify.playFromSearchApp(this, q, kind);
+            } catch (Exception e) {
+                try { Spotify.openSearch(this, q, kind); } catch (Exception e2) {
+                    Toast.makeText(this, "Spotify didn't take it", Toast.LENGTH_LONG).show();
+                }
                 return;
             }
-            Spotify.openSearch(this, q, kind);
-        } catch (Exception e) {
-            Toast.makeText(this, "Spotify didn't take it", Toast.LENGTH_LONG).show();
-            return;
         }
-        handler.postDelayed(new Runnable() { public void run() { renderSpotify(); } }, 300);
+        Toast.makeText(this, "Spotify: " + q, Toast.LENGTH_SHORT).show();
+        watchSpotify(q, kind, before, quiet, 0);
+    }
+
+    private void watchSpotify(final String q, final String kind, final String before, final boolean quiet, final int tries) {
+        handler.postDelayed(new Runnable() {
+            public void run() {
+                android.media.session.MediaController now = Spotify.running(LauncherActivity.this);
+                boolean playing = now != null && now.getPlaybackState() != null
+                        && now.getPlaybackState().getState() == android.media.session.PlaybackState.STATE_PLAYING
+                        && !Spotify.nowKey(now).equals(before);
+                if (playing) {
+                    if (!quiet) SpotifyApi.backHome(LauncherActivity.this);   // Spotify came up to play it: come back
+                    renderSpotify();
+                    return;
+                }
+                if (tries < 9) { watchSpotify(q, kind, before, quiet, tries + 1); return; }
+                if (quiet) {                                      // the quiet way didn't start: the assistant way
+                    try { Spotify.playFromSearchApp(LauncherActivity.this, q, kind); watchSpotify(q, kind, before, false, 0); }
+                    catch (Exception e) { try { Spotify.openSearch(LauncherActivity.this, q, kind); } catch (Exception ignored) {} }
+                } else {
+                    try { Spotify.openSearch(LauncherActivity.this, q, kind); } catch (Exception ignored) {}
+                }
+                renderSpotify();
+            }
+        }, 1000);
     }
 
     /** Type what to play, say what it is (or not), PLAY. */

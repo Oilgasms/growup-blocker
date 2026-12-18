@@ -95,6 +95,15 @@ final class Spotify {
         }
     }
 
+    /** Ask Spotify, the way a voice assistant does, to play its best match: Spotify comes up and plays. */
+    static void playFromSearchApp(Context c, String q, String kind) {
+        remember(c, q, kind);
+        Intent j = new Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).setPackage(PKG)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        j.putExtras(extras(q, kind));
+        c.startActivity(j);
+    }
+
     /** Open Spotify on its search results for the words: one tap on the top result plays it. */
     static void openSearch(Context c, String q, String kind) {
         remember(c, q, kind);
