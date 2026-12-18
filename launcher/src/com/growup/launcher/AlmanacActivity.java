@@ -45,7 +45,7 @@ public class AlmanacActivity extends ToolActivity {
 
     private JSONObject A;                                // the almanac, or null
     private ScreenTime.History st;                       // null until read
-    private String page = "index", note = "";
+    private String page = "index", note = "", error = null;
     private int liftIx = 0;
     private final Map<String, Integer> cursors = new HashMap<String, Integer>();
     private LocalDate today;
@@ -71,15 +71,20 @@ public class AlmanacActivity extends ToolActivity {
         }).start();
     }
 
+    private void refetch() {
+        final String url = url(this);
+        if (url == null) return;
+        error = null;
+        note = "fetching…";
+        if (page.equals("index")) render();
+        new Thread(new Runnable() { public void run() { fetch(url); } }).start();
+    }
+
     @Override
     protected void onRestart() {                         // back from Settings with a new link
         super.onRestart();
-        final String url = url(this);
-        if (A == null && url != null) {
-            note = "fetching…";
-            if (page.equals("index")) render();
-            new Thread(new Runnable() { public void run() { fetch(url); } }).start();
-        } else if (page.equals("index") || page.equals("screen")) {
+        if (A == null && url(this) != null) refetch();
+        else if (page.equals("index") || page.equals("screen")) {
             new Thread(new Runnable() {
                 public void run() {
                     final ScreenTime.History hh = ScreenTime.history(AlmanacActivity.this, 14);
@@ -93,11 +98,19 @@ public class AlmanacActivity extends ToolActivity {
 
     static String url(Context c) {
         String u = c.getSharedPreferences(ReaderActivity.PREFS, MODE_PRIVATE).getString(PREF_URL, "").trim();
+        u = u.replaceAll("\\s+", "");
         if (u.isEmpty()) return null;
-        if (u.matches("[\\w.-]+/[\\w.-]+")) return "https://raw.githubusercontent.com/" + u + "/main/data/almanac.json";
-        if (!u.startsWith("http")) u = "https://" + u;
-        if (!u.endsWith(".json")) u = u.replaceAll("/+$", "") + "/data/almanac.json";
-        return u;
+        if (u.endsWith(".json")) return u.startsWith("http") ? u : "https://" + u;
+        // Any way of writing the repo: name/yukon, github.com/name/yukon (any link into it), name.github.io/yukon.
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("github\\.com/([\\w.-]+)/([\\w-]+)").matcher(u);
+        if (!m.find()) {
+            m = java.util.regex.Pattern.compile("([\\w-]+)\\.github\\.io/([\\w-]+)").matcher(u);
+            if (!m.find()) {
+                m = java.util.regex.Pattern.compile("^(?:https?://)?([\\w.-]+)/([\\w-]+)/?$").matcher(u);
+                if (!m.find()) return u.startsWith("http") ? u : "https://" + u;
+            }
+        }
+        return "https://raw.githubusercontent.com/" + m.group(1) + "/" + m.group(2) + "/main/data/almanac.json";
     }
 
     static File cache(Context c) { return new File(c.getFilesDir(), "almanac.json"); }
@@ -117,10 +130,29 @@ public class AlmanacActivity extends ToolActivity {
     }
 
     private void fetch(String url) {
-        String body = null;
-        try { body = Ask.get(url); } catch (Exception ignored) {}
+        String body = null, why = null;
+        try {
+            java.net.HttpURLConnection con = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+            con.setConnectTimeout(15000);
+            con.setReadTimeout(20000);
+            con.setRequestProperty("User-Agent", "GrowUpLauncher (Android)");
+            int code = con.getResponseCode();
+            if (code != 200) why = "the link answered " + code + (code == 404 ? " (not found: check the repo name)" : "");
+            else {
+                java.io.InputStream in = con.getInputStream();
+                java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
+                in.close();
+                body = bos.toString("UTF-8");
+            }
+        } catch (Exception e) {
+            why = "no connection (" + e.getClass().getSimpleName() + ")";
+        }
         JSONObject o = null;
-        if (body != null) try { o = new JSONObject(body); } catch (Exception ignored) {}
+        if (body != null) try { o = new JSONObject(body); } catch (Exception e) { why = "that link isn’t an almanac file"; }
+        final String reason = why;
         final JSONObject got = o;
         if (got != null) {
             try {
@@ -134,7 +166,8 @@ public class AlmanacActivity extends ToolActivity {
         h.post(new Runnable() {
             public void run() {
                 if (got != null) { A = got; note = ""; render(); }
-                else { note = A == null ? "couldn’t fetch it" : "offline · last copy"; sub(subLine()); }
+                else if (A == null) { note = ""; error = reason; if (page.equals("index")) render(); }
+                else { note = "offline · last copy"; sub(subLine()); }
             }
         });
     }
@@ -305,7 +338,11 @@ public class AlmanacActivity extends ToolActivity {
             para(url(this) == null
                     ? "Put the link to your town’s almanac in Settings (the Yukon repo, like name/yukon). "
                     + "It’s written twice a day with the rest of the town."
-                    : "Waiting for the first copy of the almanac.", FADE, 10.5f);
+                    : error == null ? "Fetching the almanac…"
+                    : "Couldn’t get the almanac: " + error + ".\n\nTried " + url(this), FADE, 10.5f);
+            if (url(this) != null && error != null) button("TRY AGAIN", new View.OnClickListener() {
+                public void onClick(View v) { refetch(); }
+            }, "again");
             button("SETTINGS ▸", new View.OnClickListener() {
                 public void onClick(View v) { startActivity(new Intent(AlmanacActivity.this, SettingsActivity.class)); }
             }, "settings");
