@@ -2078,6 +2078,8 @@ public class LauncherActivity extends Activity {
         if (Sections.on(this, "films") && Films.setUp(this)) { renderFilms(); tool("films", summaryOf(filmsBox), sheetOpener("Films", filmsBox, "films")); }
         tool("tuner", "e a d g b e", activity(TunerActivity.class));
         tool("memo", MemoActivity.status(this), activity(MemoActivity.class));
+        int people = ContactsActivity.count(this);
+        tool("contacts", people < 0 ? "allow ▸" : String.valueOf(people), activity(ContactsActivity.class));
         tool("passes", PassesActivity.count(this) == 0 ? "add one" : String.valueOf(PassesActivity.count(this)), activity(PassesActivity.class));
         final Intent strava = getPackageManager().getLaunchIntentForPackage("com.strava");
         tool("strava", strava != null ? "open ↗" : "get it ↗", new Runnable() {
