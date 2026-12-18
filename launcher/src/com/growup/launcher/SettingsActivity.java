@@ -75,7 +75,7 @@ public class SettingsActivity extends Activity {
         col.addView(label("Your Letterboxd username"));
         lbMe = field(p.getString(Films.PREF_ME, ""));
         col.addView(lbMe);
-        col.addView(note("FILMS on the desk page shows what the people you follow watched, with their stars "
+        col.addView(note("FILMS on the TODAY page shows what the people you follow watched, with their stars "
                 + "and reviews. Who you follow is read from your public profile once a day."));
         col.addView(label("Also show (Letterboxd usernames)"));
         friends = field(p.getString(Films.PREF_FRIENDS, ""));

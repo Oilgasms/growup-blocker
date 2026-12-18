@@ -52,6 +52,7 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -67,7 +68,7 @@ import java.util.Locale;
  *                   long-press an app in APPS for its App info (uninstall / notifications).
  *   D-pad        : everything is selectable (inverted highlight); left/right at the edge changes page.
  *   Scroll down  : TODAY - workout, bible reading, news brief (with streaks).
- *   Again        : DESK - NHL scores, to do, play, focus, quick panels, screen time.
+ *   (TODAY is one list: workout · bible · news · to do · hockey · F1 · films, then phone switches and the roll.)
  *   Swipe right  : the weather (built for a bike commute) + moon + 7-day.
  *   Swipe left   : INBOX (your chats; needs unlocking first if you have a PIN), then your apps.
  */
@@ -91,7 +92,6 @@ public class LauncherActivity extends Activity {
     private ViewFlipper flipper;
     private TextView footer;
     private TextView clockView, dateView, alarmView, screenView, torchView;
-    private View funHead;
     private static boolean webWarm;
     private LinearLayout screenBox, todoBox, usedBox, askBox, alarmBox, spotifyBox;
     private TextView glanceView, daylightView, focusView;
@@ -111,6 +111,7 @@ public class LauncherActivity extends Activity {
     private LinearLayout cityBox;
     private LinearLayout playPage, listenPage, listenDial, podBox;
     private View deskPage;
+    private TextView todayDate, todayUp;
     private TextView homeHint, playTime, playLeft;
     private NowPlaying.DotBar playBar;
     private MediaController watched;
@@ -519,67 +520,55 @@ public class LauncherActivity extends Activity {
         listenPage.addView(hint("today ↓"));
         pad(listenPage);
 
-        // Scroll down once: TODAY - workout, bible reading, news brief, and how the week's gone.
+        // Scroll down: TODAY - one list. Every line is a raccoon, NAME ▸, a dashed lead and a blue summary:
+        // workout / bible / news open on OK, the rest fold open. Then the phone switches and the roll.
         LinearLayout today = column();
-        today.addView(hint("↑ home"));
-        today.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
+        today.addView(todayUp = hint("↑ listen"));
         today.addView(masthead("Today"));
-        View rr = redRule();
-        ((LinearLayout.LayoutParams) rr.getLayoutParams()).bottomMargin = (int) (6 * d);
-        today.addView(rr);
-
-        // Receipt line items: 01  workout ........ DONE, with what's in it printed underneath.
-        shortcutBox = new LinearLayout(this);
+        today.addView(redRule());
+        TextView date = make(8.5f, FADE);
+        date.setLetterSpacing(0.15f);
+        date.setGravity(Gravity.CENTER);
+        date.setText(todayLine());
+        date.setPadding(0, (int) (2 * d), 0, (int) (6 * d));
+        today.addView(date, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        todayDate = date;
+        shortcutBox = new LinearLayout(this);                 // workout, bible, news
         shortcutBox.setOrientation(LinearLayout.VERTICAL);
         today.addView(shortcutBox);
-        View end = redRule();
-        ((LinearLayout.LayoutParams) end.getLayoutParams()).topMargin = 0;
-        today.addView(end);
         mixtapeBox = new LinearLayout(this);                  // Sundays: the week's mixtape
         mixtapeBox.setOrientation(LinearLayout.VERTICAL);
         today.addView(mixtapeBox);
-
-
-        today.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
-        today.addView(hint("desk ↓"));
-        pad(today);
-
-        // Scroll down again: DESK - to do, play, focus, quick panels, screen time, then hockey.
-        LinearLayout desk = column();
-        desk.addView(hint("↑ today"));
-        desk.addView(masthead("Desk"));
-        desk.addView(redRule());
-        todoBox = new LinearLayout(this);
+        todoBox = new LinearLayout(this);                     // TO DO ▸ 3 left
         todoBox.setOrientation(LinearLayout.VERTICAL);
-        desk.addView(todoBox);
+        today.addView(todoBox);
+        hockeyBox = new LinearLayout(this);                   // HOCKEY ▸ scores, standings, leaders
+        hockeyBox.setOrientation(LinearLayout.VERTICAL);
+        today.addView(hockeyBox);
+        f1Box = new LinearLayout(this);                       // F1 ▸ next race, last podium, drivers
+        f1Box.setOrientation(LinearLayout.VERTICAL);
+        today.addView(f1Box);
+        filmsBox = new LinearLayout(this);                    // FILMS ▸ what friends watched on Letterboxd
+        filmsBox.setOrientation(LinearLayout.VERTICAL);
+        today.addView(filmsBox);
         timerView = timerRow();                               // alarms and timers live in the Clock app now,
-        alarmBox = new LinearLayout(this);                    // not on the desk (kept, unshown, for old hooks)
+        alarmBox = new LinearLayout(this);                    // focus and screen time are gone (kept, unshown, for old hooks)
         alarmBox.setOrientation(LinearLayout.VERTICAL);
-        focusRowView = focusRow();                            // focus and screen time are off the desk now
-        quickView = new LinearLayout(this);                   // PHONE: wifi · sound · bt · data · ink
-        ((LinearLayout) quickView).setOrientation(LinearLayout.VERTICAL);
-        ((LinearLayout) quickView).addView(groupHead("PHONE", null));
-        ((LinearLayout) quickView).addView(quickRow());
-        desk.addView(quickView);
+        focusRowView = focusRow();
         screenBox = new LinearLayout(this);
         screenBox.setOrientation(LinearLayout.VERTICAL);
-        desk.addView(funHead = groupHead("ENTERTAINMENT", "hold to update"));
-        hockeyBox = new LinearLayout(this);                   // hockey last: scores, standings, leaders
-        hockeyBox.setOrientation(LinearLayout.VERTICAL);
-        desk.addView(hockeyBox);
-        f1Box = new LinearLayout(this);                       // then F1: next race, last podium, drivers
-        f1Box.setOrientation(LinearLayout.VERTICAL);
-        desk.addView(f1Box);
-        filmsBox = new LinearLayout(this);                    // then FILMS: what friends watched on Letterboxd
-        filmsBox.setOrientation(LinearLayout.VERTICAL);
-        desk.addView(filmsBox);
+        quickView = new LinearLayout(this);                   // PHONE: wifi · sound · bt · data · ink
+        ((LinearLayout) quickView).setOrientation(LinearLayout.VERTICAL);
+        ((LinearLayout) quickView).addView(smallHead("PHONE", null));
+        ((LinearLayout) quickView).addView(quickRow());
+        today.addView(quickView);
         rollBox = new LinearLayout(this);                     // and at the very bottom: the camera roll, on film
         rollBox.setOrientation(LinearLayout.VERTICAL);
-        desk.addView(rollBox);
-        pad(desk);
-        deskPage = desk;
+        today.addView(rollBox);
+        pad(today);
+        deskPage = today;
 
-        homeScroll = new SnapScroll(this, home, playPage, listenPage, today, desk);
+        homeScroll = new SnapScroll(this, home, playPage, listenPage, today);
         return homeScroll;
     }
 
@@ -938,10 +927,8 @@ public class LauncherActivity extends Activity {
         else { mediaBox.removeAllViews(); showPlayPage(false); }
 
         shortcutBox.removeAllViews();
-        for (int i = 0; i < Config.SHORTCUTS.length; i++) {
-            if (i > 0) shortcutBox.addView(new DashDivider(this, d, FADE));
-            shortcutBox.addView(todayRow(Config.SHORTCUTS[i], i + 1));
-        }
+        for (int i = 0; i < Config.SHORTCUTS.length; i++) shortcutBox.addView(readLine(Config.SHORTCUTS[i]));
+        if (todayDate != null) todayDate.setText(todayLine());
         renderHockey();
         renderF1();
         renderFilms();
@@ -952,8 +939,6 @@ public class LauncherActivity extends Activity {
         renderAlarm();
         renderListen();
         quickView.setVisibility(Sections.on(this, "quick") ? View.VISIBLE : View.GONE);
-        funHead.setVisibility(Sections.on(this, "nhl") || Sections.on(this, "standings") || Sections.on(this, "leaders")
-                || Sections.on(this, "f1") || Sections.on(this, "films") ? View.VISIBLE : View.GONE);
         restoreFocus(focusTag);
         renderInbox();
     }
@@ -2072,7 +2057,7 @@ public class LauncherActivity extends Activity {
 
     // ---------------------------------------------------------------- TODAY: the week
     // ---------------------------------------------------------------- NHL
-    /** DESK page: NHL scores, today then yesterday. Favourite teams (Config.NHL_FAVS) in bold. */
+    /** TODAY: NHL scores, today then yesterday. Favourite teams (Config.NHL_FAVS) in bold. */
     private void renderHockey() {
         if (hockeyBox == null) return;
         Object focusTag = focusedTag();
@@ -2092,21 +2077,7 @@ public class LauncherActivity extends Activity {
         final boolean open = p.getBoolean("open", false);
 
         // The fold: "HOCKEY ▸ ——— W 3–2 @ CGY · next sat"  (tap to open / close, long-press to update)
-        LinearLayout head = new LinearLayout(this);
-        head.setOrientation(LinearLayout.HORIZONTAL);
-        head.setGravity(Gravity.CENTER_VERTICAL);
-        head.setPadding(0, (int) (12 * d), 0, (int) (8 * d));
-        TextView t = make(9, FADE);
-        t.setLetterSpacing(0.3f);
-        t.setText(open ? "HOCKEY ▾" : "HOCKEY ▸");
-        head.addView(t);
-        View bar = new DashDivider(this, d, INK);
-        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(0, (int) (6 * d), 1f);
-        bp.setMargins((int) (10 * d), (int) (2 * d), (int) (10 * d), 0);
-        head.addView(bar, bp);
-        TextView sum = make(10.5f, BLUE);
-        sum.setText(hockeySummary(prev, now, next));
-        head.addView(sum);
+        LinearLayout head = lineHead("hockey", open ? "HOCKEY ▾" : "HOCKEY ▸", hockeySummary(prev, now, next), null);
         head.setOnClickListener(new View.OnClickListener() {
             public void onClick(View x) {
                 p.edit().putBoolean("open", !open).apply();
@@ -2146,7 +2117,7 @@ public class LauncherActivity extends Activity {
     }
 
     // ---------------------------------------------------------------- F1
-    /** DESK page, under hockey: "F1 ▸ ——— next: Australian GP · sun 8 mar" folding open to the details. */
+    /** TODAY, under hockey: "F1 ▸ ——— next: Australian GP · sun 8 mar" folding open to the details. */
     // ---- the mixtape: Sundays, the week's top 10 printed as a cassette insert
     private void renderMixtapeRow() {
         if (mixtapeBox == null) return;
@@ -2332,7 +2303,7 @@ public class LauncherActivity extends Activity {
             if (rollSig.equals("ask")) return;
             rollSig = "ask";
             rollBox.removeAllViews();
-            rollBox.addView(groupHead("ROLL", null));
+            rollBox.addView(smallHead("ROLL", null));
             TextView t = make(11.5f, INK);
             t.setText("▸ let the roll see your photos");
             t.setPadding(0, (int) (6 * d), 0, (int) (6 * d));
@@ -2366,7 +2337,7 @@ public class LauncherActivity extends Activity {
         boolean fresh = !rollSig.isEmpty() && !rollSig.equals("ask");    // a new photo since the roll was last printed
         rollSig = sig;
         rollBox.removeAllViews();
-        rollBox.addView(groupHead("ROLL", items.isEmpty() ? null : Roll.stamp(items.get(items.size() - 1)) + " – " + Roll.stamp(items.get(0))));
+        rollBox.addView(smallHead("ROLL", items.isEmpty() ? null : Roll.stamp(items.get(items.size() - 1)) + " – " + Roll.stamp(items.get(0))));
         if (items.isEmpty()) {
             TextView t = make(11.5f, FADE);
             t.setText("no photos yet");
@@ -2465,21 +2436,7 @@ public class LauncherActivity extends Activity {
             sum = p.getLong("at", 0) == 0 ? "once you're online" : "";
         }
 
-        LinearLayout head = new LinearLayout(this);
-        head.setOrientation(LinearLayout.HORIZONTAL);
-        head.setGravity(Gravity.CENTER_VERTICAL);
-        head.setPadding(0, (int) (12 * d), 0, (int) (8 * d));
-        TextView t = make(9, FADE);
-        t.setLetterSpacing(0.3f);
-        t.setText(open ? "F1 ▾" : "F1 ▸");
-        head.addView(t);
-        View bar = new DashDivider(this, d, INK);
-        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(0, (int) (6 * d), 1f);
-        bp.setMargins((int) (10 * d), (int) (2 * d), (int) (10 * d), 0);
-        head.addView(bar, bp);
-        TextView s = make(10.5f, BLUE);
-        s.setText(sum);
-        head.addView(s);
+        LinearLayout head = lineHead("f1", open ? "F1 ▾" : "F1 ▸", sum, null);
         head.setOnClickListener(new View.OnClickListener() {
             public void onClick(View x) {
                 p.edit().putBoolean("open", !open).apply();
@@ -2567,7 +2524,7 @@ public class LauncherActivity extends Activity {
     }
 
     // ---------------------------------------------------------------- FILMS (friends on Letterboxd)
-    /** DESK page, under F1: "FILMS ▸ ——— Sam ★★★★ Anora", folding open to what friends watched lately. */
+    /** TODAY, under F1: "FILMS ▸ ——— Sam ★★★★ Anora", folding open to what friends watched lately. */
     private void renderFilms() {
         if (filmsBox == null) return;
         Object focusTag = focusedTag();
@@ -2589,22 +2546,7 @@ public class LauncherActivity extends Activity {
             if (sum.length() > 30) sum = sum.substring(0, 29) + "…";
         }
 
-        LinearLayout head = new LinearLayout(this);
-        head.setOrientation(LinearLayout.HORIZONTAL);
-        head.setGravity(Gravity.CENTER_VERTICAL);
-        head.setPadding(0, (int) (12 * d), 0, (int) (8 * d));
-        TextView t = make(9, FADE);
-        t.setLetterSpacing(0.3f);
-        t.setText(open ? "FILMS ▾" : "FILMS ▸");
-        head.addView(t);
-        View bar = new DashDivider(this, d, INK);
-        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(0, (int) (6 * d), 1f);
-        bp.setMargins((int) (10 * d), (int) (2 * d), (int) (10 * d), 0);
-        head.addView(bar, bp);
-        TextView s = make(10.5f, BLUE);
-        s.setSingleLine(true);
-        s.setText(sum);
-        head.addView(s);
+        LinearLayout head = lineHead("films", open ? "FILMS ▾" : "FILMS ▸", sum, null);
         head.setOnClickListener(new View.OnClickListener() {
             public void onClick(View x) {
                 if (none) { startActivity(new Intent(LauncherActivity.this, SettingsActivity.class)); return; }
@@ -2984,7 +2926,20 @@ public class LauncherActivity extends Activity {
         List<Todos.Item> items = Todos.load(this);
         int left = 0;
         for (Todos.Item it : items) if (!it.done) left++;
-        todoBox.addView(groupHead("NOTES", left == 0 ? null : left + " to do"));
+        final SharedPreferences lp = getSharedPreferences(ReaderActivity.PREFS, MODE_PRIVATE);
+        final boolean open = lp.getBoolean("todo_open", false);
+        String sum = items.isEmpty() ? "add one" : left == 0 ? "all done" : left + " left";
+        LinearLayout head = lineHead("todo", open ? "TO DO ▾" : "TO DO ▸", sum, null);
+        head.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View x) {
+                if (items0(LauncherActivity.this)) { askTodo(); return; }
+                lp.edit().putBoolean("todo_open", !open).apply();
+                refreshTodos();
+                if (!open) Anim.lines(todoBox, 1);
+            }
+        });
+        todoBox.addView(dpad(head, INK, "todo:fold"));
+        if (!open) return;
         for (int i = 0; i < items.size(); i++) {
             final int idx = i;
             Todos.Item it = items.get(i);
@@ -3409,59 +3364,86 @@ public class LauncherActivity extends Activity {
         return t;
     }
 
-    /** "02 | bible reading | →"  or, once done today, a blue rubber stamp: DONE. */
-    private View todayRow(final Config.Shortcut s, int n) {
+    private static boolean items0(Context c) { return Todos.load(c).isEmpty(); }
+
+    /** "FRI · 18 DEC" (and the countdown in December). */
+    private String todayLine() {
+        Calendar c = Calendar.getInstance();
+        String s = new SimpleDateFormat("EEE · d MMM", Locale.US).format(c.getTime()).toUpperCase(Locale.US);
+        int left = 25 - c.get(Calendar.DAY_OF_MONTH);
+        if (c.get(Calendar.MONTH) == Calendar.DECEMBER && left > 0)
+            s += " · " + (left == 1 ? "CHRISTMAS EVE" : left + " DAYS TO CHRISTMAS");
+        return s;
+    }
+
+    /** A TODAY line: its raccoon, NAME ▸, a dashed lead, then a blue summary (with DONE · in red once done). */
+    private LinearLayout lineHead(String kind, String label, String summary, String stamp) {
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setPadding(0, (int) (4 * d), 0, (int) (4 * d));
+        head.setMinimumHeight((int) (42 * d));
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cp.rightMargin = (int) (8 * d);
+        head.addView(new LineCoon(this, kind), cp);
+        TextView t = make(9.5f, INK);
+        t.setTypeface(Fonts.monoBold(this));
+        t.setLetterSpacing(0.3f);
+        t.setText(label);
+        head.addView(t);
+        View bar = new DashDivider(this, d, INK);
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(0, (int) (6 * d), 1f);
+        bp.setMargins((int) (10 * d), (int) (2 * d), (int) (8 * d), 0);
+        head.addView(bar, bp);
+        if (stamp != null) {
+            TextView st = make(10.5f, RED);
+            st.setTypeface(Fonts.monoBold(this));
+            st.setText(stamp + " · ");
+            head.addView(st);
+        }
+        TextView sm = make(10.5f, BLUE);
+        sm.setSingleLine(true);
+        sm.setEllipsize(TextUtils.TruncateAt.END);
+        sm.setMaxWidth((int) (getResources().getDisplayMetrics().widthPixels * (stamp != null ? 0.38f : 0.5f)));
+        sm.setText(summary == null ? "" : summary);
+        head.addView(sm);
+        return head;
+    }
+
+    /** Small spaced label over the phone switches and the roll: "P H O N E", with an optional note. */
+    private View smallHead(String title, String note) {
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(0, (int) (18 * d), 0, (int) (6 * d));
+        TextView t = make(9, FADE);
+        t.setLetterSpacing(0.4f);
+        t.setText(title + (note == null ? "" : "  ·  " + note));
+        r.addView(t);
+        return r;
+    }
+
+    /** WORKOUT ▸ ---- run 8k easy · core  (OK opens it; DONE · in red once it's done today). */
+    private View readLine(final Config.Shortcut s) {
         boolean done = Sections.on(this, "streaks") && Streaks.doneToday(this, s.target);
-        LinearLayout r = cardRow((int) (34 * d));
-        r.addView(cardCell(String.format(Locale.US, "%02d", n), 11, FADE, cardNumW(), Gravity.CENTER));
-        LinearLayout item = new LinearLayout(this);
-        item.setOrientation(LinearLayout.VERTICAL);
-        item.setPadding((int) (8 * d), (int) (5 * d), (int) (4 * d), (int) (5 * d));
-        item.setDuplicateParentStateEnabled(true);
-        TextView l = make(13, INK);
-        l.setText(s.label.toLowerCase(Locale.US));
-        l.setTextColor(inverted(done ? FADE : INK));
-        l.setDuplicateParentStateEnabled(true);
-        item.addView(l);
-        List<String> blurb = s.target.startsWith("read:") ? Brief.lines(this, s.target.substring(5)) : new ArrayList<String>();
-        if (!blurb.isEmpty() && Sections.on(this, "blurbs")) {
-            // Condensed: headlines one line each; everything else run together on a line or two.
-            boolean news = s.target.equals("read:news");
-            StringBuilder sb = new StringBuilder();
-            for (String line : blurb) {
-                String x = line.replaceFirst("^morning:\\s*", "am ").replaceFirst("^lunch:\\s*", "noon ")
-                        .replaceFirst("^evening:\\s*", "pm ");
-                sb.append(sb.length() == 0 ? "" : news ? "\n" : " · ").append(news ? "· " + x : x);
-            }
-            for (String part : news ? sb.toString().split("\n") : new String[]{sb.toString()}) {
-                TextView b = make(10, FADE);
-                b.setTextColor(inverted(FADE));
-                b.setLineSpacing(0, 1.05f);
-                if (news) b.setSingleLine(true); else b.setMaxLines(2);
-                b.setEllipsize(TextUtils.TruncateAt.END);
-                b.setText(part);
-                b.setPadding(0, (int) (1 * d), 0, 0);
-                b.setDuplicateParentStateEnabled(true);
-                item.addView(b);
+        String kind = s.target.startsWith("read:") ? s.target.substring(5) : null;
+        String sum = "";
+        if (kind != null && Sections.on(this, "blurbs")) {
+            List<String> blurb = Brief.lines(this, kind);
+            if (!blurb.isEmpty() && kind.equals("news")) sum = blurb.get(0).replaceFirst("^[·•\\-]\\s*", "");
+            else for (String line : blurb) {
+                String x = line.replaceFirst("^morning:\\s*", "").replaceFirst("^lunch:\\s*", "")
+                        .replaceFirst("^evening:\\s*", "");
+                sum += (sum.isEmpty() ? "" : " · ") + x;
             }
         }
-        r.addView(item, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-        android.widget.FrameLayout cell = new android.widget.FrameLayout(this);
-        TextView mark = make(done ? 10.5f : 13, INK);
-        mark.setTypeface(Fonts.monoBold(this));
-        mark.setText(done ? "DONE" : "→");                    // printed, not stamped
-        if (done) mark.setLetterSpacing(0.15f);
-        mark.setTextColor(inverted(INK));
-        mark.setDuplicateParentStateEnabled(true);
-        cell.addView(mark, new android.widget.FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
-        r.addView(cell, new LinearLayout.LayoutParams(cardStampW(), ViewGroup.LayoutParams.MATCH_PARENT));
-
-        r.setOnClickListener(new View.OnClickListener() {
+        if (sum.isEmpty()) sum = "open";
+        String name = s.label.split(" ")[0].toUpperCase(Locale.US);
+        LinearLayout head = lineHead(kind, name + " ▸", sum, done ? "DONE" : null);
+        head.setOnClickListener(new View.OnClickListener() {
             public void onClick(View x) { launchTarget(s); }
         });
-        return dpad(r, INK, "today:" + s.target);
+        return dpad(head, INK, "today:" + s.target);
     }
 
     /** The card's rows, with the two column rules (after NO. and before STAMP) drawn behind them. */
@@ -3916,6 +3898,7 @@ public class LauncherActivity extends Activity {
         if (listenPage == null) return;
         boolean m = musicOn(), pc = podsOn();
         if (homeScroll != null) homeScroll.setShown(listenPage, m || pc);
+        if (todayUp != null) todayUp.setText(m || pc ? "↑ LISTEN" : "↑ HOME");
         if (!m && !pc) return;
         Object focusTag = focusedTag();
         String dial = getSharedPreferences(ReaderActivity.PREFS, MODE_PRIVATE).getString("listen_dial", m ? "music" : "pods");

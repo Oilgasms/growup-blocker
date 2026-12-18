@@ -299,6 +299,7 @@ final class Raccoon extends View implements ViewTreeObserver.OnPreDrawListener,
         if (isInTouchMode() || !Sections.on(getContext(), "raccoon")) return false;
         View f = act.getCurrentFocus();
         if (f == null || f == this || !f.isShown()) return false;
+        if (f instanceof android.view.ViewGroup && f.findViewWithTag(LineCoon.TAG) != null) return false;   // a TODAY line has its own
         f.getLocationInWindow(tmp);
         getLocationInWindow(me);
         float tx = tmp[0] - me[0] - w + 4 * density,      // tucks 4dp into the highlight
