@@ -249,14 +249,6 @@ public class LauncherActivity extends Activity {
             });
         }
         ReaderActivity.prefetchAll(getApplicationContext());     // workout · bible open at once
-        if (Sections.on(this, "strava") && Strava.connected(this)) {
-            final Context sc = getApplicationContext();
-            new Thread(new Runnable() {
-                public void run() {
-                    if (Strava.refresh(sc, false)) handler.post(new Runnable() { public void run() { renderStrava(); } });
-                }
-            }).start();
-        }
         Podcasts.keep(getApplicationContext(), new Runnable() {  // keep AntennaPod awake, and feed LISTEN
             public void run() { renderPods(); }
         });
@@ -3459,68 +3451,21 @@ public class LauncherActivity extends Activity {
     }
 
     // ---------------------------------------------------------------- STRAVA (TODAY, under workout)
+    /** STRAVA ▸ ---- open ↗ : one press into the Strava app. */
     private void renderStrava() {
         if (stravaBox == null) return;
         Object focusTag = focusedTag();
         stravaBox.removeAllViews();
         if (!Sections.on(this, "strava")) return;
-        final SharedPreferences p = Strava.prefs(this);
-        final boolean on = Strava.connected(this);
-        final boolean open = on && p.getBoolean("open", false);
-        double[] wk = Strava.week(this);
-        double tot = 0;
-        for (double k : wk) tot += k;
-        List<Strava.Act> acts = Strava.acts(this);
-        String sum = !on ? "connect it" : acts.isEmpty() && p.getLong("at", 0) == 0 ? "once you're online"
-                : tot > 0 ? Strava.km(tot) + " this week" : "rest week so far";
-        LinearLayout head = lineHead("strava", open ? "STRAVA ▾" : "STRAVA ▸", sum, null);
+        final Intent app = getPackageManager().getLaunchIntentForPackage("com.strava");
+        LinearLayout head = lineHead("strava", "STRAVA ▸", app != null ? "open ↗" : "get the app ↗", null);
         head.setOnClickListener(new View.OnClickListener() {
             public void onClick(View x) {
-                if (!on) { startActivity(new Intent(LauncherActivity.this, StravaActivity.class)); return; }
-                p.edit().putBoolean("open", !open).apply();
-                renderStrava();
-                if (!open) Anim.lines(stravaBox, 1);
-            }
-        });
-        head.setOnLongClickListener(new View.OnLongClickListener() {
-            public boolean onLongClick(View x) {
-                if (!on) { startActivity(new Intent(LauncherActivity.this, StravaActivity.class)); return true; }
-                Toast.makeText(LauncherActivity.this, "Updating Strava…", Toast.LENGTH_SHORT).show();
-                final Context ac = getApplicationContext();
-                new Thread(new Runnable() {
-                    public void run() {
-                        Strava.refresh(ac, true);
-                        handler.post(new Runnable() { public void run() { renderStrava(); } });
-                    }
-                }).start();
-                return true;
+                if (app != null) go(app);
+                else go(new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=com.strava")));
             }
         });
         stravaBox.addView(dpad(head, INK, "strava:fold"));
-        if (!open) { restoreFocus(focusTag); return; }
-
-        stravaBox.addView(new Strava.WeekBars(this, wk), new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        for (int i = 0; i < Math.min(3, acts.size()); i++) {
-            Strava.Act a = acts.get(i);
-            String day = new SimpleDateFormat("EEE", Locale.US).format(new Date(a.at)).toLowerCase(Locale.US);
-            String left = day + "  " + Strava.word(a) + (a.metres >= 100 ? " · " + Strava.km(a.metres / 1000.0) : "");
-            String pace = Strava.pace(a);
-            stravaBox.addView(row(left, Strava.time(a.seconds) + (pace.isEmpty() ? "" : " · " + pace)));
-        }
-        if (acts.isEmpty()) stravaBox.addView(row("nothing in the last two weeks", ""));
-        TextView go = make(11, RED);
-        go.setTypeface(Fonts.monoBold(this));
-        go.setText("▸ open Strava");
-        go.setPadding(0, (int) (8 * d), 0, (int) (8 * d));
-        go.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View x) {
-                Intent i = getPackageManager().getLaunchIntentForPackage(Strava.PKG);
-                if (i != null) go(i);
-                else go(new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.strava.com/dashboard")));
-            }
-        });
-        stravaBox.addView(dpad(go, RED, "strava:app"));
         restoreFocus(focusTag);
     }
 

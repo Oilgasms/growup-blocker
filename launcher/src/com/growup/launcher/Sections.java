@@ -18,7 +18,7 @@ final class Sections {
             {"anim", "Animations: pictures print in, cards come out line by line"},
             {"#TODAY PAGE", ""},
             {"streaks", "DONE stamp on workout / bible"},
-            {"strava", "Strava: the week's distance, folding open to a bar per day (connect it once)"},
+            {"strava", "Strava: one press into the app, under workout"},
             {"blurbs", "What's in each: passages · sets"},
             {"mixtape", "Sunday mixtape: the week's top 10 songs"},
             {"todo", "To do (folds open)"},

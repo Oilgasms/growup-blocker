@@ -94,19 +94,6 @@
             </intent-filter>
         </activity>
         <activity
-            android:name=".StravaActivity"
-            android:exported="true"
-            android:launchMode="singleTask"
-            android:windowSoftInputMode="adjustResize|stateHidden">
-            <!-- Strava's sign-in sends the browser back here: growup://localhost?code=… -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="growup" android:host="localhost" />
-            </intent-filter>
-        </activity>
-        <activity
             android:name=".ClockActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize|stateHidden"

@@ -299,7 +299,7 @@ final class Raccoon extends View implements ViewTreeObserver.OnPreDrawListener,
         if (tag.equals("nhl:fold")) return "hockey";
         if (tag.equals("f1:fold")) return "f1";
         if (tag.equals("films:fold")) return "films";
-        if (tag.equals("strava:fold")) return Strava.lastWasRide(c) ? "bike" : "run";
+        if (tag.equals("strava:fold")) return Math.random() < 0.5 ? "bike" : "run";   // a runner or a cyclist, at random
         return "";
     }
 
