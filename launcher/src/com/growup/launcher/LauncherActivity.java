@@ -2061,6 +2061,9 @@ public class LauncherActivity extends Activity {
         toolsBox.removeAllViews();
         if (!Sections.on(this, "tools")) return;
         toolsBox.addView(sectionLabel("TOOLS"));
+        BibleActivity.syncIfStale(getApplicationContext(), new Runnable() {
+            public void run() { handler.post(new Runnable() { public void run() { renderTools(); } }); }
+        });
         ChessActivity.refreshIfStale(getApplicationContext(), new Runnable() {
             public void run() { handler.post(new Runnable() { public void run() { renderTools(); } }); }
         });

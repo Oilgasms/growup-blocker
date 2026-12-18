@@ -270,6 +270,7 @@ public class MemoActivity extends ToolActivity {
     /** A cassette drawn in ink: label, window, two reels whose spokes turn, REC and a counter. */
     static final class Cassette extends View {
         static final int STOP = 0, REC = 1, PLAY = 2;
+        static final int REC_RED = 0xFFD7262E;
         private final Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG), fill = new Paint(Paint.ANTI_ALIAS_FLAG),
                 txt = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final float d;
@@ -326,9 +327,14 @@ public class MemoActivity extends ToolActivity {
             txt.setTextSize(10 * d);
             txt.setTextAlign(Paint.Align.LEFT);
             txt.setColor(INK);
-            String title = mode == REC ? "● REC" : mode == PLAY ? "▶ PLAY" : "MEMO  C-60";
-            if (mode == REC) txt.setColor(RED);
-            c.drawText(title, lab.left + 6 * d, lab.top + 13 * d, txt);
+            String title = mode == REC ? "REC" : mode == PLAY ? "▶ PLAY" : "MEMO  C-60";
+            if (mode == REC) {                                // the one red thing: the recording light
+                txt.setColor(REC_RED);
+                fill.setColor(REC_RED);
+                c.drawCircle(lab.left + 11 * d, lab.top + 9.5f * d, 4.5f * d, fill);
+                fill.setColor(INK);
+            }
+            c.drawText(title, lab.left + (mode == REC ? 20 : 6) * d, lab.top + 13 * d, txt);
             txt.setColor(INK);
             String ctr = mode == STOP ? "000" : String.format(Locale.US, "%03d", (System.currentTimeMillis() - since) / 1000);
             txt.setTextAlign(Paint.Align.RIGHT);

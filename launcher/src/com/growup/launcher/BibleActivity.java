@@ -15,6 +15,9 @@ import android.view.KeyEvent;
 import android.view.View;
 import android.widget.TextView;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.text.SimpleDateFormat;
@@ -72,9 +75,97 @@ public class BibleActivity extends ToolActivity {
         return out;
     }
 
+    // ---------------------------------------------------------------- your plan
+    // Your M'Cheyne sheet decides which date is which day. The tool asks your script for the next two
+    // weeks (day, readings, Carson) and keeps them; with no script, it lines the built-in plan up with
+    // the TODAY line's readings; failing that, it counts from 1 January.
+
+    /** The script's entry for that date: {date, day, lines[], carson[{title, sub, paras[]}]}, or null. */
+    static JSONObject synced(Context c, Calendar d) {
+        String s = prefs(c).getString("s_" + key(d), null);
+        try { return s == null ? null : new JSONObject(s); } catch (Exception e) { return null; }
+    }
+
+    /** 1..365 */
+    static int dayNo(Context c, Calendar d) {
+        JSONObject s = synced(c, d);
+        if (s != null && s.optInt("day") > 0) return s.optInt("day");
+        return Math.floorMod(dayIndex(d) + prefs(c).getInt("offset", 0), 365) + 1;
+    }
+
     static String[] readings(Context c, Calendar d) {
+        JSONObject s = synced(c, d);
+        JSONArray a = s == null ? null : s.optJSONArray("lines");
+        if (a != null && a.length() > 0) {
+            String[] out = new String[a.length()];
+            for (int i = 0; i < out.length; i++) out[i] = a.optString(i);
+            return out;
+        }
+        if (key(d).equals(key(Calendar.getInstance()))) {      // the TODAY line's, from your script
+            List<String> l = Brief.lines(c, "bible");
+            if (!l.isEmpty()) return l.toArray(new String[0]);
+        }
         List<String[]> p = plan(c);
-        return p.isEmpty() ? new String[0] : p.get(dayIndex(d) % p.size());
+        return p.isEmpty() ? new String[0] : p.get(dayNo(c, d) - 1);
+    }
+
+    /** Gets the next 14 days from your script (v=days), at most once a day; else lines the plan up. */
+    static void syncIfStale(final Context c, final Runnable done) {
+        final String today = key(Calendar.getInstance());
+        SharedPreferences p = prefs(c);
+        if (today.equals(p.getString("synced", "")) || System.currentTimeMillis() - p.getLong("tried", 0) < 30 * 60000L) return;
+        p.edit().putLong("tried", System.currentTimeMillis()).apply();
+        new Thread(() -> {
+            boolean got = false;
+            String url = c.getSharedPreferences(ReaderActivity.PREFS, MODE_PRIVATE).getString("url_bible", "").trim();
+            if (url.contains("script.google")) try {
+                url = url.replaceAll("([?&])v=[^&]*&?", "$1").replaceAll("[?&]$", "");
+                String body = Brief.get(url + (url.contains("?") ? "&" : "?") + "v=days&n=14&d=" + today);
+                JSONArray days = body != null && body.trim().startsWith("{") ? new JSONObject(body).optJSONArray("days") : null;
+                if (days != null && days.length() > 0) {
+                    SharedPreferences.Editor e = prefs(c).edit();
+                    for (String k : prefs(c).getAll().keySet()) if (k.startsWith("s_") && k.compareTo("s_" + today) < 0) e.remove(k);
+                    for (int i = 0; i < days.length(); i++) {
+                        JSONObject o = days.optJSONObject(i);
+                        e.putString("s_" + o.optString("date"), o.toString());
+                        if (i == 0) {
+                            Calendar cal = Calendar.getInstance();
+                            cal.setTime(new SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(o.optString("date")));
+                            e.putInt("offset", o.optInt("day") - 1 - dayIndex(cal));
+                        }
+                    }
+                    e.putString("synced", today).apply();
+                    got = true;
+                }
+            } catch (Exception ignored) {}
+            if (!got) lineUp(c);
+            if (done != null) done.run();
+        }).start();
+    }
+
+    /** No v=days yet: find the TODAY line's readings in the built-in plan, and keep that offset. */
+    static void lineUp(Context c) {
+        List<String> l = Brief.lines(c, "bible");
+        if (l.isEmpty()) return;
+        String want = refKey(String.join("|", l));
+        List<String[]> p = plan(c);
+        for (int i = 0; i < p.size(); i++)
+            if (refKey(String.join("|", p.get(i))).equals(want)) {
+                prefs(c).edit().putInt("offset", i - dayIndex(Calendar.getInstance())).apply();
+                return;
+            }
+    }
+
+    /** "Psalms 1-2|1 Thes 3" → "psa1|1th3": enough to tell days apart. */
+    static String refKey(String refs) {
+        StringBuilder sb = new StringBuilder();
+        for (String r : refs.split("\\|")) {
+            Matcher m = Pattern.compile("^\\s*((?:[1-3]\\s?)?[A-Za-z]+)[A-Za-z ]*?\\s*(\\d+)").matcher(r);
+            if (!m.find()) continue;
+            String b = m.group(1).replace(" ", "").toLowerCase(Locale.US);
+            sb.append(b, 0, Math.min(b.length(), 4)).append(m.group(2)).append('|');
+        }
+        return sb.toString();
     }
 
     static int ticks(Context c, Calendar d) { return prefs(c).getInt(key(d), 0); }
@@ -82,7 +173,7 @@ public class BibleActivity extends ToolActivity {
     static String status(Context c) {
         Calendar now = Calendar.getInstance();
         int n = Integer.bitCount(ticks(c, now)), of = readings(c, now).length;
-        return n >= of && of > 0 ? "✓ read" : n > 0 ? n + " of " + of : "day " + (dayIndex(now) + 1);
+        return n >= of && of > 0 ? "✓ read" : n > 0 ? n + " of " + of : "day " + dayNo(c, now);
     }
 
     // ---------------------------------------------------------------- pages
@@ -95,6 +186,28 @@ public class BibleActivity extends ToolActivity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         today();
+        syncIfStale(getApplicationContext(), () -> h.post(() -> { if (screen == 0 && !isFinishing()) today(); }));
+    }
+
+    /** Carson's page for the day: the title, his heading line, then the paragraphs. */
+    private void carson(JSONObject o) {
+        screen = 1;
+        reading = -1;
+        top("D. A. Carson", o.optString("title") + " · day " + dayNo(this, day));
+        if (!o.optString("sub").isEmpty()) para(o.optString("sub"), FADE, 10);
+        JSONArray ps = o.optJSONArray("paras");
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; ps != null && i < ps.length(); i++) sb.append(i == 0 ? "" : "\n\n").append(ps.optString(i));
+        TextView t = text(16, INK, false);
+        t.setTypeface(Typeface.SERIF);
+        t.setLineSpacing(0, 1.3f);
+        t.setText(sb);
+        body.addView(t);
+        done = button("DONE", v -> today(), "done");
+        para("▼ pages down", FADE, 9);
+        scroll.scrollTo(0, 0);
+        View bk = body.findViewWithTag("back");
+        if (bk != null) bk.requestFocus();
     }
 
     @Override
@@ -106,9 +219,8 @@ public class BibleActivity extends ToolActivity {
 
     private void today() {
         screen = 0;
-        int idx = dayIndex(day);
         String when = new SimpleDateFormat("EEE d MMM", Locale.US).format(day.getTime()).toLowerCase(Locale.US);
-        top("Bible", "M'Cheyne · " + when + " · day " + (idx + 1) + " of 365");
+        top("Bible", "M'Cheyne · " + when + " · day " + dayNo(this, day) + " of 365");
         String[] r = readings(this, day);
         int t = ticks(this, day);
         label(isToday() ? "TODAY'S READINGS" : "READINGS");
@@ -120,6 +232,18 @@ public class BibleActivity extends ToolActivity {
             if (!read && first == null) first = row;
         }
         if (Integer.bitCount(t) >= r.length && r.length > 0) para("All four read. Well done.", INK, 10);
+        JSONObject sy = synced(this, day);
+        JSONArray cs = sy == null ? null : sy.optJSONArray("carson");
+        label("D. A. CARSON");
+        if (cs != null && cs.length() > 0) {
+            for (int i = 0; i < cs.length(); i++) {
+                final JSONObject o = cs.optJSONObject(i);
+                String vol = o.optString("title").replaceFirst(".*(Vol\\. \\d).*", "$1").toLowerCase(Locale.US);
+                row("For the Love of God", vol + " ▸", false, v -> carson(o), "carson:" + i);
+            }
+        } else para(prefs(this).getString("synced", "").isEmpty()
+                ? "Carson comes from your M'Cheyne script once it has the v=days part added."
+                : "No Carson for this day yet (the script sends two weeks ahead).", FADE, 9.5f);
         label("OTHER DAYS");
         row("← the day before", "", false, v -> { day.add(Calendar.DAY_OF_MONTH, -1); today(); }, "prev");
         row("the day after →", "", false, v -> { day.add(Calendar.DAY_OF_MONTH, 1); today(); }, "next");
@@ -137,7 +261,7 @@ public class BibleActivity extends ToolActivity {
         String[] r = readings(this, day);
         if (i < 0 || i >= r.length) return;
         reading = i;
-        show(r[i], (i + 1) + " of " + r.length + " · M'Cheyne day " + (dayIndex(day) + 1));
+        show(r[i], (i + 1) + " of " + r.length + " · M'Cheyne day " + dayNo(this, day));
     }
 
     private void bookList() {
@@ -168,24 +292,42 @@ public class BibleActivity extends ToolActivity {
     }
 
     // ---------------------------------------------------------------- reading
+    /** "Psalms", "1 Thes", "Song of Solomon", "Revelation" → the book row (file, name, chapters). */
+    static String[] book(Context c, String name) {
+        String k = name.toLowerCase(Locale.US).replaceAll("[^a-z0-9]", "");
+        if (k.equals("songofsolomon") || k.equals("canticles")) k = "songofsongs";
+        for (String[] b : books(c)) if (k.equals(b[0]) || k.equals(b[1].toLowerCase(Locale.US).replaceAll("[^a-z0-9]", ""))) return b;
+        for (String[] b : books(c)) {
+            String n = b[1].toLowerCase(Locale.US).replaceAll("[^a-z0-9]", "");
+            if (k.length() >= 3 && (n.startsWith(k) || k.startsWith(n) || b[0].startsWith(k))) return b;
+        }
+        return null;
+    }
+
     private static final Pattern REF = Pattern.compile("(.+?) (\\d+)(?::(\\d+))?(?:-(\\d+)(?::(\\d+))?)?");
 
     private void show(String ref, String note) {
-        int back = screen;
         screen = 1;
         top(ref, note);
-        Matcher m = REF.matcher(ref);
-        String file = null;
-        if (m.matches()) for (String[] b : books(this)) if (b[1].equals(m.group(1))) file = b[0];
-        if (file == null) { para("Couldn't find " + ref + ".", FADE, 11); return; }
-        // "Luke 1:1-38" verses of one chapter; "Psalm 1-2" whole chapters; "Psalm 78:40-72"
-        int c1 = Integer.parseInt(m.group(2)), v1 = m.group(3) == null ? 1 : Integer.parseInt(m.group(3));
-        int c2 = c1, v2 = 999;
-        if (m.group(4) != null) {
-            if (m.group(3) != null && m.group(5) == null) v2 = Integer.parseInt(m.group(4));
-            else { c2 = Integer.parseInt(m.group(4)); if (m.group(5) != null) v2 = Integer.parseInt(m.group(5)); }
+        SpannableStringBuilder txt = new SpannableStringBuilder();
+        String book = "";
+        String[] parts = ref.split("\\s*[,;]\\s*");
+        for (String part : parts) {
+            if (part.matches("^\\d.*") && !book.isEmpty() && !part.matches("^[1-3] ?[A-Za-z].*")) part = book + " " + part;
+            Matcher m = REF.matcher(part.trim());
+            String[] b = m.matches() ? book(this, m.group(1)) : null;
+            if (b == null) { para("Couldn't find " + part + ".", FADE, 11); continue; }
+            book = m.group(1);
+            // "Luke 1:1-38" verses of one chapter; "Psalm 1-2" whole chapters; "Psalm 78:40-72"
+            int c1 = Integer.parseInt(m.group(2)), v1 = m.group(3) == null ? 1 : Integer.parseInt(m.group(3));
+            int c2 = c1, v2 = 999;
+            if (m.group(4) != null) {
+                if (m.group(3) != null && m.group(5) == null) v2 = Integer.parseInt(m.group(4));
+                else { c2 = Integer.parseInt(m.group(4)); if (m.group(5) != null) v2 = Integer.parseInt(m.group(5)); }
+            }
+            if (txt.length() > 0) brk(txt, 2);
+            txt.append(render(asset(this, "bible/" + b[0] + ".gz", true), c1, v1, c2, v2, c1 != c2 || parts.length > 1));
         }
-        CharSequence txt = render(asset(this, "bible/" + file + ".gz", true), c1, v1, c2, v2, c1 != c2);
         TextView t = text(16, INK, false);
         t.setTypeface(Typeface.SERIF);
         t.setLineSpacing(0, 1.3f);

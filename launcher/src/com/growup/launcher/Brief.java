@@ -118,7 +118,7 @@ final class Brief {
                 .replace("&lt;", "<").replace("&gt;", ">").replace("&#8217;", "’").replace("&#8216;", "‘");
     }
 
-    private static String get(String url) throws Exception {
+    static String get(String url) throws Exception {
         for (int hop = 0; hop < 5; hop++) {                 // Apps Script redirects to googleusercontent
             HttpURLConnection con = (HttpURLConnection) new URL(url).openConnection();
             con.setConnectTimeout(15000);

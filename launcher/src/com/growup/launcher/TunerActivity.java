@@ -13,17 +13,51 @@ import android.os.Bundle;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 
 import java.util.Arrays;
 
 /**
- * TUNER: standard guitar tuning. Play a string: it finds the nearest one, the needle shows how far off you
+ * TUNER: standard guitar tuning or one of the usual alternates (◂ ▸ on the tuning line). Play a string: it finds the nearest one, the needle shows how far off you
  * are, and the drawn string is wavy when you're out and goes straight when you're in tune. A few updates a
  * second, which is all e-ink wants.
  */
 public class TunerActivity extends ToolActivity {
-    static final String[] NAMES = {"E", "A", "D", "G", "B", "e"};
-    static final double[] HZ = {82.41, 110.00, 146.83, 196.00, 246.94, 329.63};
+    /** name, then the six strings low to high as MIDI notes (E2 = 40). */
+    static final Object[][] TUNINGS = {
+            {"standard", new int[]{40, 45, 50, 55, 59, 64}},
+            {"drop D", new int[]{38, 45, 50, 55, 59, 64}},
+            {"half step down", new int[]{39, 44, 49, 54, 58, 63}},
+            {"whole step down", new int[]{38, 43, 48, 53, 57, 62}},
+            {"drop C", new int[]{36, 43, 48, 53, 57, 62}},
+            {"DADGAD", new int[]{38, 45, 50, 55, 57, 62}},
+            {"open G", new int[]{38, 43, 50, 55, 59, 62}},
+            {"open D", new int[]{38, 45, 50, 54, 57, 62}},
+            {"open E", new int[]{40, 47, 52, 56, 59, 64}},
+            {"open C", new int[]{36, 43, 48, 55, 60, 64}},
+    };
+    private static final String[] NOTE = {"C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"};
+    static String[] NAMES = new String[6];
+    static double[] HZ = new double[6];
+    private int tuning;
+    private TextView tuningRow;
+
+    /** Loads tuning i: string names (the top string lower case when it matches the bottom) and pitches. */
+    private void use(int i) {
+        tuning = (i + TUNINGS.length) % TUNINGS.length;
+        getSharedPreferences("tuner", MODE_PRIVATE).edit().putInt("tuning", tuning).apply();
+        int[] m = (int[]) TUNINGS[tuning][1];
+        for (int k = 0; k < 6; k++) {
+            NAMES[k] = NOTE[m[k] % 12];
+            HZ[k] = 440 * Math.pow(2, (m[k] - 69) / 12.0);
+        }
+        if (NAMES[5].equals(NAMES[0])) NAMES[5] = NAMES[5].toLowerCase(java.util.Locale.US);
+        StringBuilder sb = new StringBuilder();
+        for (String n : NAMES) sb.append(sb.length() == 0 ? "" : " ").append(n.toUpperCase(java.util.Locale.US));
+        sub(TUNINGS[tuning][0] + " · " + sb + " · play one string");
+        if (tuningRow != null) tuningRow.setText("◂  " + TUNINGS[tuning][0] + "  ▸");
+        if (gauge != null) gauge.set(-1);
+    }
     private static final int ASK = 12, SR = 44100, N = 4096, TAU_MAX = 900;   // ~49 Hz floor: drop-D fits
 
     private Gauge gauge;
@@ -33,12 +67,27 @@ public class TunerActivity extends ToolActivity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        top("Tuner", "standard · E A D G B E · play one string");
+        top("Tuner", "");
         gauge = new Gauge(this, d);
-        gauge.setFocusable(true);
         body.addView(gauge, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (330 * d)));
-        para("Hold the phone near the guitar. Within ±3 cents the string goes straight: that's in tune.", FADE, 9.5f);
-        gauge.requestFocus();
+        label("TUNING");
+        tuningRow = text(13, INK, true);
+        tuningRow.setGravity(android.view.Gravity.CENTER);
+        tuningRow.setPadding(0, (int) (9 * d), 0, (int) (9 * d));
+        tuningRow.setOnClickListener(v -> use(tuning + 1));
+        body.addView(dpad(tuningRow, "tuning"), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        use(getSharedPreferences("tuner", MODE_PRIVATE).getInt("tuning", 0));
+        para("◂ ▸ or OK changes the tuning. Hold the phone near the guitar; within ±3 cents the string goes straight: in tune.", FADE, 9.5f);
+        tuningRow.requestFocus();
+    }
+
+    @Override
+    public boolean onKeyDown(int k, android.view.KeyEvent e) {
+        if (tuningRow != null && tuningRow.isFocused()) {
+            if (k == android.view.KeyEvent.KEYCODE_DPAD_LEFT) { use(tuning - 1); return true; }
+            if (k == android.view.KeyEvent.KEYCODE_DPAD_RIGHT) { use(tuning + 1); return true; }
+        }
+        return super.onKeyDown(k, e);
     }
 
     @Override
