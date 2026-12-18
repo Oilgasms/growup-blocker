@@ -9,12 +9,11 @@ final class Sections {
     /** {key, what setup calls it}; a key starting with "#" is a heading. */
     static final String[][] ALL = {
             {"#HOME", ""},
-            {"seconds", "Little digital seconds beside the flip clock"},
             {"glance", "Weather line under the clock"},
             {"phone", "Time on the phone today"},
             {"emailbtn", "Email in the home list, under the messages (red * for unread)"},
             {"media", "Now playing sheet (Spotify / AntennaPod)"},
-            {"torch", "Flashlight on long-press of the clock"},
+            {"torch", "Torch switch with wifi · sound · bt · data · ink"},
             {"raccoon", "8-bit raccoon that follows the d-pad (and acts out each TODAY line)"},
             {"anim", "Animations: pictures print in, cards come out line by line"},
             {"#TODAY PAGE", ""},
@@ -24,7 +23,7 @@ final class Sections {
             {"mixtape", "Sunday mixtape: the week's top 10 songs"},
             {"todo", "To do (folds open)"},
             {"spotify", "Music: search Spotify, your last plays and playlists"},
-            {"quick", "Phone: wifi · sound · bt · data · ink"},
+            {"quick", "Phone: wifi · sound · bt · data · ink · torch"},
             {"nhl", "Oilers games: last · today · next"},
             {"standings", "NHL standings (wild card)"},
             {"leaders", "NHL top 10 points"},

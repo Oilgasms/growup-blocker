@@ -1,0 +1,20 @@
+# GrowUp Launcher: design rules
+
+A phone home screen printed like a thermal receipt, for an e-ink screen and a d-pad.
+
+1. **One page, one job.** HOME is the time and people. NOW PLAYING and LISTEN are audio.
+   TODAY is your day, as one list. Anything new fits one of these, or replaces something.
+2. **Ink on paper.** The launcher prints in black, with one grey for small print. Colour is kept
+   for the few places it means something: unread (red) and drafts (blue) in Messages, routes and
+   pins on maps, and the optional Thermo-Autochrome roll and raccoon.
+3. **Still unless you act.** Things move when you press something: the raccoon walks to what
+   you picked, folds print open. The flip clock turning once a minute is the only exception.
+4. **Same key, same meaning.**
+   - OK goes in: it opens a page or app, or folds a line open (`▸` folds, `↗` leaves the launcher).
+   - Hold updates a live line (hockey, F1, films), or deletes something you made (a to-do, a city).
+     It never hides anything else.
+   - Every page says what's above and below it: `↑ HOME` at the top, `TODAY ↓` at the bottom.
+5. **Printed, not glowing.** Use receipt rules, dashed leaders and type. There are no app icons;
+   the 8-bit raccoon is the one picture.
+6. **One press.** Anything you do daily is one press from its page.
+7. **Fits the screen.** HOME, NOW PLAYING and LISTEN are exactly one screen; only TODAY scrolls.

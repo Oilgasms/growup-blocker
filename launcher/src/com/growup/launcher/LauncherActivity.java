@@ -62,7 +62,7 @@ import java.util.Locale;
  *   Home (centre): the time (tap it for the clock app) and your message apps (red * when unread).
  *   Under them   : NOW PLAYING (Spotify / AntennaPod): big replay / pause / skip, no unlock needed.
  *   Little extras : battery in the date line (red when low), next alarm under the clock,
- *                   long-press the clock for the flashlight, time on the phone today (TODAY page
+ *                   the torch is a switch on TODAY, time on the phone today (TODAY page
  *                   has the per-app breakdown),
  *                   tap WEATHER's title to refresh, long-press a message app for the inbox,
  *                   long-press an app in APPS for its App info (uninstall / notifications).
@@ -111,22 +111,9 @@ public class LauncherActivity extends Activity {
     private LinearLayout cityBox;
     private LinearLayout playPage, listenPage, listenDial, podBox;
     private View deskPage;
-    private TextView todayDate, todayUp;
+    private TextView todayDate, todayUp, listenUp;
     private LinearLayout stravaBox, emailBox;
     private FlipClock clockFlip;
-
-    /** The little digital seconds beside the flip clock: ticks only while the launcher is on screen. */
-    private final Runnable secondsTick = new Runnable() {
-        public void run() {
-            if (clockFlip == null || !resumed) return;
-            boolean on = Sections.on(LauncherActivity.this, "seconds");
-            clockFlip.showSeconds(on);
-            if (!on) return;
-            long now = System.currentTimeMillis();
-            clockFlip.setSeconds(String.format(Locale.US, "%02d", (now / 1000) % 60));
-            handler.postDelayed(this, 1000 - now % 1000 + 5);
-        }
-    };
     private TextView homeHint, playTime, playLeft;
     private NowPlaying.DotBar playBar;
     private MediaController watched;
@@ -240,8 +227,6 @@ public class LauncherActivity extends Activity {
     protected void onResume() {
         super.onResume();
         resumed = true;
-        handler.removeCallbacks(secondsTick);
-        secondsTick.run();
         armNightstand();
         applyOverLock();
         refreshHome();
@@ -311,7 +296,6 @@ public class LauncherActivity extends Activity {
     protected void onPause() {
         super.onPause();
         resumed = false;
-        handler.removeCallbacks(secondsTick);
         rememberPlace();                                 // another screen opens: come back to here
         handler.removeCallbacks(nightstand);
         try { unregisterReceiver(tick); } catch (RuntimeException ignored) {}
@@ -416,13 +400,6 @@ public class LauncherActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         clockBox.setOnClickListener(new View.OnClickListener() {
             public void onClick(View x) { openClock(); }
-        });
-        clockBox.setOnLongClickListener(new View.OnLongClickListener() {
-            public boolean onLongClick(View x) {
-                if (!Sections.on(LauncherActivity.this, "torch") && !torchOn) return false;
-                setTorch(!torchOn);
-                return true;
-            }
         });
         clockBox.setFocusable(true);                          // black cards: focus is an outline, not a fill
         clockBox.setTag("clock");
@@ -537,7 +514,7 @@ public class LauncherActivity extends Activity {
 
         // Then LISTEN: a dial between MUSIC (Spotify) and PODCASTS (AntennaPod).
         listenPage = column();
-        listenPage.addView(hint("↑ home"));
+        listenPage.addView(listenUp = hint("↑ home"));
         listenPage.addView(masthead("Listen"));
         listenPage.addView(redRule());
         listenDial = new LinearLayout(this);
@@ -1009,9 +986,6 @@ public class LauncherActivity extends Activity {
         r.setOnClickListener(new View.OnClickListener() {
             public void onClick(View x) { open.run(); }
         });
-        r.setOnLongClickListener(new View.OnLongClickListener() {
-            public boolean onLongClick(View x) { showPage(INBOX); return true; }
-        });
         return dpad(r, INK, tag);
     }
 
@@ -1085,8 +1059,7 @@ public class LauncherActivity extends Activity {
     private void showPlayPage(boolean show) {
         if (homeScroll == null || playPage == null) return;
         homeScroll.setShown(playPage, show);
-        homeHint.setText((show ? "now playing ↓" : listenPage != null && listenPage.getVisibility() != View.GONE
-                ? "listen ↓" : "today ↓").toUpperCase(Locale.US));
+        updateHints();
         handler.removeCallbacks(playTick);
         if (show) handler.postDelayed(playTick, 1000);
     }
@@ -3124,8 +3097,10 @@ public class LauncherActivity extends Activity {
                 {"bt", android.provider.Settings.ACTION_BLUETOOTH_SETTINGS, android.provider.Settings.ACTION_BLUETOOTH_SETTINGS},
                 {"data", "android.settings.panel.action.INTERNET_CONNECTIVITY", android.provider.Settings.ACTION_WIRELESS_SETTINGS},
                 {"ink", "", ""},
+                {"torch", "", ""},
         };
         for (final String[] it : items) {
+            if (it[0].equals("torch") && !Sections.on(this, "torch")) continue;
             TextView t = make(11.5f, INK);
             t.setGravity(Gravity.CENTER);
             t.setText(it[0]);
@@ -3134,6 +3109,7 @@ public class LauncherActivity extends Activity {
             t.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View x) {
                     if (it[0].equals("ink")) { inkFlash(); return; }
+                    if (it[0].equals("torch")) { setTorch(!torchOn); return; }
                     Intent panel = new Intent(Build.VERSION.SDK_INT >= 29 ? it[1] : it[2]);
                     go(panel.resolveActivity(getPackageManager()) != null ? panel : new Intent(it[2]));
                 }
@@ -3559,6 +3535,15 @@ public class LauncherActivity extends Activity {
             c.drawRect(getWidth() - right, 0, getWidth() - right + w, getHeight(), p);
             super.dispatchDraw(c);
         }
+    }
+
+    /** Every page says what's above and below it, the same way: "↑ HOME" at the top, "TODAY ↓" at the bottom. */
+    private void updateHints() {
+        boolean play = playPage != null && playPage.getVisibility() != View.GONE;
+        boolean listen = listenPage != null && listenPage.getVisibility() != View.GONE;
+        if (homeHint != null) homeHint.setText(play ? "NOW PLAYING ↓" : listen ? "LISTEN ↓" : "TODAY ↓");
+        if (listenUp != null) listenUp.setText(play ? "↑ NOW PLAYING" : "↑ HOME");
+        if (todayUp != null) todayUp.setText(listen ? "↑ LISTEN" : play ? "↑ NOW PLAYING" : "↑ HOME");
     }
 
     /** Small faded hint, e.g. "today ↓". */
@@ -3991,7 +3976,7 @@ public class LauncherActivity extends Activity {
         if (listenPage == null) return;
         boolean m = musicOn(), pc = podsOn();
         if (homeScroll != null) homeScroll.setShown(listenPage, m || pc);
-        if (todayUp != null) todayUp.setText(m || pc ? "↑ LISTEN" : "↑ HOME");
+        updateHints();
         if (!m && !pc) return;
         Object focusTag = focusedTag();
         String dial = getSharedPreferences(ReaderActivity.PREFS, MODE_PRIVATE).getString("listen_dial", m ? "music" : "pods");

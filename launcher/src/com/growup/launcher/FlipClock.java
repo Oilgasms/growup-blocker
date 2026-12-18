@@ -23,10 +23,6 @@ class FlipClock extends View {
     private final Paint img = new Paint(Paint.FILTER_BITMAP_FLAG);
     private final java.util.Map<Character, Bitmap> cards = new java.util.HashMap<>();
     private int cardW, cardH;
-    private boolean withSeconds;
-    private String sec = "";
-    private static final float SEC_UNITS = 0.62f;                  // room after the cards for the little seconds
-    private static final String SEG = "abcdef|bc|abged|abgcd|fgbc|afgcd|afgedc|abc|abcdefg|abcdfg";
 
     static final int INK = 0xFF111111, PAPER = 0xFFFFFFFF;
 
@@ -58,26 +54,8 @@ class FlipClock extends View {
         anim.start();
     }
 
-    /** Small digital seconds after the cards (home only). */
-    void showSeconds(boolean on) {
-        if (on == withSeconds) return;
-        withSeconds = on;
-        sec = "";
-        requestLayout();
-        invalidate();
-    }
-
-    /** "07": redraws just the seconds, not the cards. */
-    void setSeconds(String s) {
-        if (!withSeconds || s.equals(sec)) return;
-        sec = s;
-        float total = (units(shown.isEmpty() ? "00:00" : shown)) * cardW;
-        int x0 = (int) ((getWidth() - total) / 2f + (units(shown) - SEC_UNITS) * cardW);
-        invalidate(Math.max(0, x0), 0, getWidth(), cardH);
-    }
-
     private float units(String s) {                                // a card is 1, a colon 0.32, a gap 0.08
-        float u = withSeconds ? SEC_UNITS : 0;
+        float u = 0;
         for (int i = 0; i < s.length(); i++) u += (s.charAt(i) == ':' ? 0.32f : 1f) + (i > 0 ? 0.08f : 0);
         return u;
     }
@@ -153,24 +131,6 @@ class FlipClock extends View {
             c.restore();
             x += cardW;
         }
-        if (withSeconds && sec.length() == 2) {                    // two small seven-segment digits, sitting on the base line
-            float dh = cardH * 0.30f, dw = dh * 0.55f, t = Math.max(1.5f * d, dh * 0.11f), gap = dw * 0.35f;
-            float sx = x + 0.12f * cardW, sy = cardH - dh;
-            for (int i = 0; i < 2; i++) segs(c, sx + i * (dw + gap), sy, dw, dh, t, sec.charAt(i));
-        }
-    }
-
-    private void segs(Canvas c, float x, float y, float w, float h, float t, char ch) {
-        if (ch < '0' || ch > '9') return;
-        String on = SEG.split("\\|")[ch - '0'];
-        float g = t * 0.3f, hh = h / 2f;
-        if (on.indexOf('a') >= 0) c.drawRect(x + t + g, y, x + w - t - g, y + t, ink);
-        if (on.indexOf('g') >= 0) c.drawRect(x + t + g, y + hh - t / 2, x + w - t - g, y + hh + t / 2, ink);
-        if (on.indexOf('d') >= 0) c.drawRect(x + t + g, y + h - t, x + w - t - g, y + h, ink);
-        if (on.indexOf('f') >= 0) c.drawRect(x, y + t + g, x + t, y + hh - t / 2 - g, ink);
-        if (on.indexOf('b') >= 0) c.drawRect(x + w - t, y + t + g, x + w, y + hh - t / 2 - g, ink);
-        if (on.indexOf('e') >= 0) c.drawRect(x, y + hh + t / 2 + g, x + t, y + h - t - g, ink);
-        if (on.indexOf('c') >= 0) c.drawRect(x + w - t, y + hh + t / 2 + g, x + w, y + h - t - g, ink);
     }
 
     @Override
