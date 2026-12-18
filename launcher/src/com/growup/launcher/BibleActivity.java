@@ -194,6 +194,7 @@ public class BibleActivity extends ToolActivity {
         screen = 1;
         reading = -1;
         top("D. A. Carson", o.optString("title") + " · day " + dayNo(this, day));
+        View lr = listenRow();
         if (!o.optString("sub").isEmpty()) para(o.optString("sub"), FADE, 10);
         JSONArray ps = o.optJSONArray("paras");
         StringBuilder sb = new StringBuilder();
@@ -203,11 +204,11 @@ public class BibleActivity extends ToolActivity {
         t.setLineSpacing(0, 1.3f);
         t.setText(sb);
         body.addView(t);
+        chunks = speech(o.optString("title") + ".\n\n" + sb);
         done = button("DONE", v -> today(), "done");
         para("▼ pages down", FADE, 9);
         scroll.scrollTo(0, 0);
-        View bk = body.findViewWithTag("back");
-        if (bk != null) bk.requestFocus();
+        lr.requestFocus();
     }
 
     @Override
@@ -309,6 +310,7 @@ public class BibleActivity extends ToolActivity {
     private void show(String ref, String note) {
         screen = 1;
         top(ref, note);
+        View lr = listenRow();
         SpannableStringBuilder txt = new SpannableStringBuilder();
         String book = "";
         String[] parts = ref.split("\\s*[,;]\\s*");
@@ -334,12 +336,12 @@ public class BibleActivity extends ToolActivity {
         t.setText(txt);
         t.setPadding(0, (int) (4 * d), 0, (int) (8 * d));
         body.addView(t);
+        chunks = speech(ref.replace(":", ", verse ").replace("-", " to ") + ".\n\n" + txt);
         final boolean plan = reading >= 0;
         done = button(plan ? "DONE · TICK IT OFF" : "DONE", v -> finishReading(plan), "done");
         para(plan ? "▼ pages down · DONE ticks this reading" : "▼ pages down", FADE, 9);
         scroll.scrollTo(0, 0);
-        View bk = body.findViewWithTag("back");
-        if (bk != null) bk.requestFocus();
+        lr.requestFocus();
     }
 
     private void finishReading(boolean plan) {
@@ -429,6 +431,115 @@ public class BibleActivity extends ToolActivity {
         int have = 0;
         for (int i = sb.length() - 1; i >= 0 && sb.charAt(i) == '\n'; i--) have++;
         for (int i = have; i < n; i++) sb.append('\n');
+    }
+
+    // ---------------------------------------------------------------- listen: read aloud in the phone's voice
+    private android.speech.tts.TextToSpeech tts;
+    private boolean ttsReady, listening;
+    private List<String> chunks = new ArrayList<>();
+    private int at;
+    private TextView listenRight, listenLeft;
+
+    /** Every page starts quiet: leaving one stops the voice. */
+    @Override
+    protected void top(String title, String sub) {
+        hush();
+        at = 0;
+        listenRight = listenLeft = null;
+        chunks = new ArrayList<>();
+        super.top(title, sub);
+    }
+
+    private View listenRow() {
+        android.widget.LinearLayout r = row("▶ listen", "read aloud", true, v -> { if (listening) hush(); else listen(); }, "listen");
+        listenLeft = (TextView) r.getChildAt(0);
+        listenRight = (TextView) r.getChildAt(2);
+        return r;
+    }
+
+    /** The passage as the voice should hear it: no verse numbers, "Chapter 3." for the heads, in short pieces. */
+    private static List<String> speech(CharSequence shown) {
+        String s = shown.toString().replaceAll("\\d+\u00A0", "").replaceAll("CHAPTER (\\d+)", "Chapter $1.");
+        List<String> out = new ArrayList<>();
+        for (String p : s.split("\n\\s*\n")) {
+            p = p.replace('\n', ' ').trim();
+            while (p.length() > 1200) {                                  // long ones split at a sentence
+                int cut = Math.max(p.lastIndexOf(". ", 1200), Math.max(p.lastIndexOf("; ", 1200), p.lastIndexOf(", ", 1200)));
+                if (cut < 200) cut = 1200;
+                out.add(p.substring(0, cut + 1).trim());
+                p = p.substring(cut + 1).trim();
+            }
+            if (!p.isEmpty()) out.add(p);
+        }
+        return out;
+    }
+
+    private void listen() {
+        if (chunks.isEmpty()) return;
+        listening = true;
+        if (at >= chunks.size()) at = 0;
+        mark();
+        if (!ttsReady) { voice(); return; }
+        say();
+    }
+
+    private void mark() {
+        if (listenLeft == null) return;
+        listenLeft.setText(listening ? "■ stop" : at > 0 && at < chunks.size() ? "▶ carry on" : "▶ listen");
+        listenRight.setText(listening ? (at + 1) + " of " + chunks.size() : at >= chunks.size() ? "the end" : "read aloud");
+    }
+
+    private void voice() {
+        if (tts != null) return;
+        listenRight.setText("waking the voice…");
+        tts = new android.speech.tts.TextToSpeech(getApplicationContext(), ok -> h.post(() -> {
+            if (ok != android.speech.tts.TextToSpeech.SUCCESS || tts == null) {
+                toast("No voice on this phone: install a text-to-speech app (SherpaTTS or Google's)");
+                tts = null; listening = false; mark();
+                return;
+            }
+            if (tts.setLanguage(Locale.getDefault()) < 0 && tts.setLanguage(Locale.US) < 0) {
+                toast("The voice has no English: add it in its settings");
+                listening = false; mark();
+                return;
+            }
+            tts.setSpeechRate(0.95f);
+            tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
+                public void onStart(String id) {}
+                public void onError(String id) {}
+                public void onDone(final String id) {
+                    h.post(() -> {
+                        if (!listening || !id.equals("b" + at)) return;
+                        at++;
+                        if (at >= chunks.size()) { listening = false; mark(); return; }
+                        say();
+                    });
+                }
+            });
+            ttsReady = true;
+            if (listening) say();
+        }));
+    }
+
+    private void say() {
+        if (tts == null || at >= chunks.size()) return;
+        mark();
+        tts.speak(chunks.get(at), android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "b" + at);
+    }
+
+    private void hush() {
+        boolean was = listening;
+        listening = false;
+        if (tts != null && was) tts.stop();
+        if (listenLeft != null) mark();
+        if (!was) at = 0;
+    }
+
+    @Override
+    protected void onDestroy() {
+        listening = false;
+        if (tts != null) { tts.stop(); tts.shutdown(); tts = null; }
+        super.onDestroy();
     }
 
     /** Reading: ▼/▲ turn a page (no smooth scroll on e-ink); at the end ▼ lands on DONE. */
