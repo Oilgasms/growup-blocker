@@ -472,8 +472,8 @@ public class BibleActivity extends ToolActivity {
 
     /**
      * The passage as the voice should hear it: no verse numbers, "Chapter 3." for the heads. The short
-     * paragraphs ("He said:") are joined into pieces of a few hundred letters, so the voice runs on
-     * instead of stopping and starting at each one.
+     * paragraphs ("He said:") are joined and long ones split, so each piece is a sentence or two: neural
+     * voices fizz on long inputs. All of them are queued at once, so there's no wait between pieces.
      */
     static List<Piece> speech(String intro, CharSequence shown) {
         List<Piece> out = new ArrayList<>();
@@ -491,13 +491,16 @@ public class BibleActivity extends ToolActivity {
                 if (!p.matches(".*[.!?;:,”’\"')]$")) p += ".";            // a heading or a line with no stop: pause a little
                 if (bufAt < 0) bufAt = from;
                 buf.append(buf.length() > 0 ? " " : "").append(p);
-                while (buf.length() > 1500) {                             // too long for one go: split at a sentence
-                    int cut = Math.max(buf.lastIndexOf(". ", 1200), buf.lastIndexOf("; ", 1200));
-                    if (cut < 300) cut = 1200;
+                while (buf.length() > 320) {                              // a sentence or two at a time
+                    int cut = -1;
+                    for (String stop : new String[]{". ", "? ", "! ", "; ", ": ", "” "}) cut = Math.max(cut, buf.lastIndexOf(stop, 300));
+                    if (cut < 60) cut = buf.lastIndexOf(", ", 300);
+                    if (cut < 60) cut = buf.lastIndexOf(" ", 300);
+                    if (cut < 1) cut = 300;
                     out.add(new Piece(bufAt, buf.substring(0, cut + 1).trim()));
                     buf.delete(0, cut + 1);
                 }
-                if (buf.length() > 600) { out.add(new Piece(bufAt, buf.toString().trim())); buf.setLength(0); bufAt = -1; }
+                if (buf.length() > 180) { out.add(new Piece(bufAt, buf.toString().trim())); buf.setLength(0); bufAt = -1; }
             }
             if (!more) break;
             from = m.end();
@@ -547,8 +550,7 @@ public class BibleActivity extends ToolActivity {
                 listening = false; mark();
                 return;
             }
-            tts.setSpeechRate(0.95f);
-            tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
+            tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {   // speed: as set for the phone
                 public void onStart(String id) { h.post(() -> heard(id, false)); }
                 public void onError(String id) {}
                 public void onDone(String id) { h.post(() -> heard(id, true)); }
