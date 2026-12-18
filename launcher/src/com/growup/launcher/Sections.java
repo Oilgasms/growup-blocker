@@ -11,7 +11,7 @@ final class Sections {
             {"#HOME", ""},
             {"glance", "Weather line under the clock"},
             {"phone", "Time on the phone today"},
-            {"emailbtn", "Email button under the messages (unread count in red)"},
+            {"emailbtn", "Email in the home list, under the messages (red * for unread)"},
             {"media", "Now playing sheet (Spotify / AntennaPod)"},
             {"torch", "Flashlight on long-press of the clock"},
             {"raccoon", "8-bit raccoon that follows the d-pad (and acts out each TODAY line)"},

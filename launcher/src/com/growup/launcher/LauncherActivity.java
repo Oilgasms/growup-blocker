@@ -974,10 +974,14 @@ public class LauncherActivity extends Activity {
 
     /** "messages" ....... * (red when unread). */
     private View homeAppRow(String label, final String pkg) {
+        return homeRow(label, NotifService.count(pkg), new Runnable() { public void run() { openApp(pkg); } }, "home:" + pkg);
+    }
+
+    /** "label ........ **": a home list line, with a red star per unread. */
+    private View homeRow(String label, int n, final Runnable open, String tag) {
         TextView l = make(13 * HOME_K, INK);
         l.setText(label.toLowerCase(Locale.US));
 
-        int n = NotifService.count(pkg);
         TextView star = make(13 * HOME_K, RED);
         star.setTypeface(Fonts.monoBold(this));
         star.setGravity(Gravity.END);
@@ -987,12 +991,12 @@ public class LauncherActivity extends Activity {
         int pv = Math.round(5 * HOME_K * d);
         r.setPadding(r.getPaddingLeft(), pv, r.getPaddingRight(), pv);
         r.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View x) { openApp(pkg); }
+            public void onClick(View x) { open.run(); }
         });
         r.setOnLongClickListener(new View.OnLongClickListener() {
             public boolean onLongClick(View x) { showPage(INBOX); return true; }
         });
-        return dpad(r, INK, "home:" + pkg);
+        return dpad(r, INK, tag);
     }
 
     /** "MON · 14 DEC · 72%" - the battery part goes red at 15% or less, "+" while charging. */
@@ -3396,42 +3400,13 @@ public class LauncherActivity extends Activity {
     private static boolean items0(Context c) { return Todos.load(c).isEmpty(); }
 
     // ---------------------------------------------------------------- email button (home)
+    /** "email ........ ***" in the home list, under the messages: opens your mail app. */
     private void renderEmailButton() {
         if (emailBox == null) return;
-        Object focusTag = focusedTag();
         emailBox.removeAllViews();
         if (!Sections.on(this, "emailbtn")) return;
-        int n = emailUnread();
-        LinearLayout b = new LinearLayout(this);
-        b.setOrientation(LinearLayout.HORIZONTAL);
-        b.setGravity(Gravity.CENTER);
-        int pv = (int) (10 * d);
-        b.setPadding(pv, pv, pv, pv);
-        TextView t = make(13 * HOME_K, INK);
-        t.setTypeface(Fonts.monoBold(this));
-        t.setText("email");
-        b.addView(t);
-        if (n > 0) {
-            TextView c = make(12 * HOME_K, RED);
-            c.setTypeface(Fonts.monoBold(this));
-            c.setText("  " + n);
-            b.addView(c);
-        }
-        b.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View x) { openEmail(); }
-        });
-        dpad(b, INK, "home:email");
-        android.graphics.drawable.GradientDrawable box = new android.graphics.drawable.GradientDrawable();
-        box.setStroke(Math.max(2, (int) (2 * d)), INK);
-        StateListDrawable bg = new StateListDrawable();             // a printed box; filled black when selected
-        bg.addState(new int[]{android.R.attr.state_pressed}, new ColorDrawable(INK));
-        bg.addState(new int[]{android.R.attr.state_focused}, new ColorDrawable(INK));
-        bg.addState(new int[]{}, box);
-        b.setBackground(bg);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = (int) (12 * d);
-        emailBox.addView(b, lp);
-        restoreFocus(focusTag);
+        if (homeAppsBox.getChildCount() > 0) homeAppsBox.addView(divider());
+        homeAppsBox.addView(homeRow("email", emailUnread(), new Runnable() { public void run() { openEmail(); } }, "home:email"));
     }
 
     /** Unread mail: notifications from the mail apps (yours, and the usual ones). */
