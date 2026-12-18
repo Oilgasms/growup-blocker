@@ -204,7 +204,7 @@ public class BibleActivity extends ToolActivity {
         t.setLineSpacing(0, 1.3f);
         t.setText(sb);
         body.addView(t);
-        chunks = speech(o.optString("title") + ".\n\n" + sb);
+        readable(t, o.optString("title") + ".");
         done = button("DONE", v -> today(), "done");
         para("▼ pages down", FADE, 9);
         scroll.scrollTo(0, 0);
@@ -336,7 +336,7 @@ public class BibleActivity extends ToolActivity {
         t.setText(txt);
         t.setPadding(0, (int) (4 * d), 0, (int) (8 * d));
         body.addView(t);
-        chunks = speech(ref.replace(":", ", verse ").replace("-", " to ") + ".\n\n" + txt);
+        readable(t, ref.replace(":", ", verse ").replace("-", " to ") + ".");
         final boolean plan = reading >= 0;
         done = button(plan ? "DONE · TICK IT OFF" : "DONE", v -> finishReading(plan), "done");
         para(plan ? "▼ pages down · DONE ticks this reading" : "▼ pages down", FADE, 9);
@@ -434,18 +434,26 @@ public class BibleActivity extends ToolActivity {
     }
 
     // ---------------------------------------------------------------- listen: read aloud in the phone's voice
+    /** A stretch of the passage to say, and where it starts in the text on screen. */
+    static final class Piece {
+        final int at;
+        final String say;
+        Piece(int at, String say) { this.at = at; this.say = say; }
+    }
+
     private android.speech.tts.TextToSpeech tts;
     private boolean ttsReady, listening;
-    private List<String> chunks = new ArrayList<>();
-    private int at;
-    private TextView listenRight, listenLeft;
+    private List<Piece> chunks = new ArrayList<>();
+    private int at, gen;                      // the piece being said; which go of listening this is
+    private TextView listenRight, listenLeft, readText;
 
-    /** Every page starts quiet: leaving one stops the voice. */
+    /** Every page starts quiet: leaving one stops the voice, and nothing from it can carry on. */
     @Override
     protected void top(String title, String sub) {
         hush();
         at = 0;
-        listenRight = listenLeft = null;
+        gen++;
+        listenRight = listenLeft = readText = null;
         chunks = new ArrayList<>();
         super.top(title, sub);
     }
@@ -457,27 +465,63 @@ public class BibleActivity extends ToolActivity {
         return r;
     }
 
-    /** The passage as the voice should hear it: no verse numbers, "Chapter 3." for the heads, in short pieces. */
-    private static List<String> speech(CharSequence shown) {
-        String s = shown.toString().replaceAll("\\d+\u00A0", "").replaceAll("CHAPTER (\\d+)", "Chapter $1.");
-        List<String> out = new ArrayList<>();
-        for (String p : s.split("\n\\s*\n")) {
-            p = p.replace('\n', ' ').trim();
-            while (p.length() > 1200) {                                  // long ones split at a sentence
-                int cut = Math.max(p.lastIndexOf(". ", 1200), Math.max(p.lastIndexOf("; ", 1200), p.lastIndexOf(", ", 1200)));
-                if (cut < 200) cut = 1200;
-                out.add(p.substring(0, cut + 1).trim());
-                p = p.substring(cut + 1).trim();
+    private void readable(TextView t, String intro) {
+        readText = t;
+        chunks = speech(intro, t.getText());
+    }
+
+    /**
+     * The passage as the voice should hear it: no verse numbers, "Chapter 3." for the heads. The short
+     * paragraphs ("He said:") are joined into pieces of a few hundred letters, so the voice runs on
+     * instead of stopping and starting at each one.
+     */
+    static List<Piece> speech(String intro, CharSequence shown) {
+        List<Piece> out = new ArrayList<>();
+        out.add(new Piece(0, intro));
+        String s = shown.toString();
+        Matcher m = Pattern.compile("\n\\s*\n").matcher(s);
+        int from = 0, bufAt = -1;
+        StringBuilder buf = new StringBuilder();
+        while (true) {
+            boolean more = m.find();
+            int end = more ? m.start() : s.length();
+            String p = s.substring(from, end).replaceAll("\\d+\u00A0", "").replaceAll("CHAPTER (\\d+)", "Chapter $1.")
+                    .replace('\n', ' ').trim();
+            if (!p.isEmpty()) {
+                if (!p.matches(".*[.!?;:,”’\"')]$")) p += ".";            // a heading or a line with no stop: pause a little
+                if (bufAt < 0) bufAt = from;
+                buf.append(buf.length() > 0 ? " " : "").append(p);
+                while (buf.length() > 1500) {                             // too long for one go: split at a sentence
+                    int cut = Math.max(buf.lastIndexOf(". ", 1200), buf.lastIndexOf("; ", 1200));
+                    if (cut < 300) cut = 1200;
+                    out.add(new Piece(bufAt, buf.substring(0, cut + 1).trim()));
+                    buf.delete(0, cut + 1);
+                }
+                if (buf.length() > 600) { out.add(new Piece(bufAt, buf.toString().trim())); buf.setLength(0); bufAt = -1; }
             }
-            if (!p.isEmpty()) out.add(p);
+            if (!more) break;
+            from = m.end();
         }
+        if (buf.length() > 0) out.add(new Piece(bufAt, buf.toString().trim()));
         return out;
     }
 
+    /** Where the page is scrolled to: start reading from there (from the top, the reference first). */
+    private int startPiece() {
+        if (readText == null || readText.getLayout() == null) return 0;
+        int y = scroll.getScrollY() - readText.getTop();
+        if (y <= 0) return 0;
+        android.text.Layout l = readText.getLayout();
+        int off = l.getLineStart(l.getLineForVertical(y));
+        int k = 1;
+        for (int i = 1; i < chunks.size(); i++) if (chunks.get(i).at <= off) k = i;
+        return k;
+    }
+
     private void listen() {
-        if (chunks.isEmpty()) return;
+        if (chunks.size() < 2) return;
+        if (at <= 0 || at >= chunks.size()) at = startPiece();      // a fresh start: from what's on screen
         listening = true;
-        if (at >= chunks.size()) at = 0;
         mark();
         if (!ttsReady) { voice(); return; }
         say();
@@ -505,32 +549,49 @@ public class BibleActivity extends ToolActivity {
             }
             tts.setSpeechRate(0.95f);
             tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
-                public void onStart(String id) {}
+                public void onStart(String id) { h.post(() -> heard(id, false)); }
                 public void onError(String id) {}
-                public void onDone(final String id) {
-                    h.post(() -> {
-                        if (!listening || !id.equals("b" + at)) return;
-                        at++;
-                        if (at >= chunks.size()) { listening = false; mark(); return; }
-                        say();
-                    });
-                }
+                public void onDone(String id) { h.post(() -> heard(id, true)); }
             });
             ttsReady = true;
             if (listening) say();
         }));
     }
 
+    /** The voice says where it's up to: keep the count, and turn the page when it reads off the bottom. */
+    private void heard(String id, boolean done) {
+        int c = id.indexOf(':');
+        if (c < 0 || !listening || Integer.parseInt(id.substring(0, c)) != gen) return;    // from an old page: ignore
+        int i = Integer.parseInt(id.substring(c + 1));
+        if (done) {
+            if (i == chunks.size() - 1) { at = chunks.size(); listening = false; mark(); }
+            return;
+        }
+        at = i;
+        mark();
+        if (readText != null && readText.getLayout() != null && i > 0) {
+            android.text.Layout l = readText.getLayout();
+            int y = readText.getTop() + l.getLineTop(l.getLineForOffset(Math.min(chunks.get(i).at, readText.length())));
+            if (y < scroll.getScrollY() || y > scroll.getScrollY() + scroll.getHeight() * 0.8f)
+                scroll.scrollTo(0, Math.max(0, y - (int) (24 * d)));
+        }
+    }
+
+    /** Hands the voice the whole rest of the passage at once, so there's no wait between pieces. */
     private void say() {
         if (tts == null || at >= chunks.size()) return;
+        gen++;
         mark();
-        tts.speak(chunks.get(at), android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "b" + at);
+        for (int i = at; i < chunks.size(); i++)
+            tts.speak(chunks.get(i).say, i == at ? android.speech.tts.TextToSpeech.QUEUE_FLUSH : android.speech.tts.TextToSpeech.QUEUE_ADD,
+                    null, gen + ":" + i);
     }
 
     private void hush() {
         boolean was = listening;
         listening = false;
-        if (tts != null && was) tts.stop();
+        gen++;
+        if (tts != null) tts.stop();
         if (listenLeft != null) mark();
         if (!was) at = 0;
     }
