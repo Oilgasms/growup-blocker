@@ -103,6 +103,67 @@ public class SmsActivity extends Activity {
             if (!dr.isEmpty()) { input.setText(dr); input.setSelection(dr.length()); }
         }
         setContentView(root);
+        if (chat()) {                                            // keyboard up: fold the header to one line
+            final View rootV = root;
+            rootV.getViewTreeObserver().addOnGlobalLayoutListener(new android.view.ViewTreeObserver.OnGlobalLayoutListener() {
+                public void onGlobalLayout() {
+                    boolean up = rootV.getRootView().getHeight() - rootV.getHeight() > (int) (160 * d);
+                    if (up != keys) { keys = up; fold(); }
+                }
+            });
+        }
+    }
+
+    private boolean keys;
+
+    /** Show the slim line or the full header, whichever suits the keyboard. */
+    private void fold() {
+        if (top == null || top.getChildCount() == 0 || !"slim".equals(top.getChildAt(0).getTag())) return;
+        for (int i = 0; i < top.getChildCount(); i++) {
+            View v = top.getChildAt(i);
+            boolean slim = "slim".equals(v.getTag());
+            v.setVisibility(slim == keys ? View.VISIBLE : View.GONE);
+        }
+        if (keys) scroll.post(new Runnable() { public void run() { scroll.fullScroll(View.FOCUS_DOWN); } });
+    }
+
+    /** "← MUM ............ call ↗": the whole header while the keyboard is up. */
+    private View slim(String name) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setTag("slim");
+        LinearLayout r = new LinearLayout(this);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        TextView back = text(12, FADE);
+        back.setText("←");
+        back.setPadding(0, (int) (2 * d), (int) (10 * d), (int) (4 * d));
+        back.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { onBackPressed(); } });
+        r.addView(back);
+        TextView n = text(14, INK);
+        n.setTypeface(Fonts.name(this));
+        n.setSingleLine(true);
+        n.setEllipsize(TextUtils.TruncateAt.END);
+        n.setText(name.toUpperCase(Locale.US));
+        r.addView(n, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        if (!group() && address != null) {
+            TextView call = text(9.5f, FADE);
+            call.setText("call ↗");
+            call.setPadding((int) (8 * d), (int) (2 * d), 0, (int) (4 * d));
+            call.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    boolean can = Phone.canCall(SmsActivity.this);
+                    try {
+                        startActivity(new Intent(can ? Intent.ACTION_CALL : Intent.ACTION_DIAL,
+                                android.net.Uri.parse("tel:" + android.net.Uri.encode(address))));
+                    } catch (Exception ignored) {}
+                }
+            });
+            r.addView(call);
+        }
+        box.addView(r);
+        box.addView(rule());
+        box.setVisibility(View.GONE);
+        return box;
     }
 
     private boolean chat() { return thread >= 0 || address != null; }
@@ -314,6 +375,8 @@ public class SmsActivity extends Activity {
         String name = group() ? Sms.groupName(this, people) : Sms.name(this, address);
         top.addView(header(name, msgs.size()));
         top.addView(rule());
+        top.addView(slim(name), 0);                             // while typing: just this line
+        fold();
 
         String day = "";
         for (int i = 0; i < msgs.size(); i++) {

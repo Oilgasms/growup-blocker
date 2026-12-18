@@ -99,6 +99,16 @@ public class SettingsActivity extends Activity {
         });
         col.addView(save);
 
+        // KEEP RUNNING: Android puts apps to sleep; LISTEN needs AntennaPod and Spotify awake.
+        col.addView(gap());
+        col.addView(head("KEEP RUNNING"));
+        col.addView(note("Android puts apps to sleep when it thinks you aren't using them. AntennaPod and Spotify "
+                + "need to stay awake for LISTEN and the podcast screen to work. \"allow\" opens that app's page: "
+                + "tap Battery (or App battery usage) and choose Unrestricted."));
+        keepBox = new LinearLayout(this);
+        keepBox.setOrientation(LinearLayout.VERTICAL);
+        col.addView(keepBox);
+
         // SECTIONS: tick what shows. Changes apply when you go back to the home screen.
         col.addView(gap());
         col.addView(head("SECTIONS"));
@@ -299,5 +309,45 @@ public class SettingsActivity extends Activity {
         t.setTextColor(color);
         t.setTypeface(Typeface.MONOSPACE);
         return t;
+    }
+
+    private LinearLayout keepBox;
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        renderKeep();
+    }
+
+    /** AntennaPod ........ kept awake  /  Spotify ........ ▸ allow */
+    private void renderKeep() {
+        if (keepBox == null) return;
+        keepBox.removeAllViews();
+        String[][] apps = {{"AntennaPod", Podcasts.PKG}, {"Spotify", Spotify.PKG}};
+        android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+        float d = getResources().getDisplayMetrics().density;
+        for (final String[] a : apps) {
+            if (getPackageManager().getLaunchIntentForPackage(a[1]) == null) continue;
+            boolean awake = pm != null && pm.isIgnoringBatteryOptimizations(a[1]);
+            TextView t = new TextView(this);
+            t.setTextColor(awake ? 0xFF111111 : 0xFFC81E2E);
+            t.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+            t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            t.setText(a[0] + "  ·  " + (awake ? "✓ kept awake" : "▸ allow"));
+            t.setPadding(0, (int) (8 * d), 0, (int) (8 * d));
+            t.setFocusable(true);
+            t.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    try {
+                        startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                android.net.Uri.parse("package:" + a[1])));
+                    } catch (Exception e) {
+                        try { startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); }
+                        catch (Exception ignored) {}
+                    }
+                }
+            });
+            keepBox.addView(t);
+        }
     }
 }

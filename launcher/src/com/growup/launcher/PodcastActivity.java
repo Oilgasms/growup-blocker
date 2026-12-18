@@ -100,6 +100,10 @@ public class PodcastActivity extends Activity {
 
         stack.push(new String[]{"home", "", "Podcasts"});
         if (getIntent().getBooleanExtra("player", false)) stack.push(new String[]{"player", "", "Playing"});
+        String screen = getIntent().getStringExtra("screen");     // from LISTEN: straight to one screen
+        if ("search".equals(screen)) stack.push(new String[]{"search", "", "search"});
+        else if ("queue".equals(screen)) stack.push(new String[]{"list", "queue", "up next"});
+        else if ("subs".equals(screen)) stack.push(new String[]{"subs", "subscriptions", "subscriptions"});
         message("asking AntennaPod…");
         connect();
     }

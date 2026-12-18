@@ -228,6 +228,82 @@ final class Podcasts {
         }
     }
 
+    /** Still connected to AntennaPod's library (or its playing session). */
+    boolean alive() { return (mb != null && mb.isConnected()) || (!browsing && ctl != null); }
+
+    // ---------------------------------------------------------------- the launcher's own line to AntennaPod
+    /**
+     * The launcher keeps one connection open while it runs: it keeps AntennaPod's service awake (so the
+     * podcast screen and LISTEN don't find it asleep) and feeds LISTEN's newest episodes.
+     */
+    private static Podcasts shared;
+    private static boolean sharedReady, sharedAsking;
+    private static String sharedWhy;
+
+    static Podcasts shared() { return sharedReady ? shared : null; }
+    static String sharedWhy() { return sharedAsking ? null : sharedWhy; }
+
+    /** Connect (again) if not connected; then runs done on the main thread. */
+    static void keep(Context c, final Runnable done) {
+        if (!installed(c) || sharedAsking) return;
+        if (shared != null && sharedReady && shared.alive()) return;
+        if (shared != null) shared.disconnect();
+        sharedAsking = true;
+        sharedReady = false;
+        shared = new Podcasts(c);
+        shared.connect(new Ready() {
+            public void ready() { sharedAsking = false; sharedReady = true; sharedWhy = null; if (done != null) done.run(); }
+            public void failed(String why) { sharedAsking = false; sharedReady = false; sharedWhy = why; if (done != null) done.run(); }
+        });
+    }
+
+    /** A cover printed like the roll, into iv (small, cached). */
+    private static final android.util.LruCache<String, android.graphics.Bitmap> COVERS = new android.util.LruCache<>(40);
+    private static final java.util.concurrent.ExecutorService WORK = java.util.concurrent.Executors.newSingleThreadExecutor();
+
+    static void cover(final Context c, final android.widget.ImageView iv, android.media.MediaDescription ds, final int cells) {
+        final android.net.Uri u = ds.getIconUri();
+        final android.graphics.Bitmap icon = ds.getIconBitmap();
+        final String key = (u != null ? u.toString() : String.valueOf(ds.getMediaId())) + "@" + cells;
+        android.graphics.Bitmap have = COVERS.get(key);
+        if (have != null) { iv.setImageBitmap(have); return; }
+        iv.setImageBitmap(NowPlaying.blank(cells, 3));
+        if (u == null && icon == null) return;
+        final boolean colour = Sections.on(c, "rollcolour");
+        final Handler main = new Handler(Looper.getMainLooper());
+        WORK.execute(new Runnable() {
+            public void run() {
+                try {
+                    android.graphics.Bitmap src = icon;
+                    if (src == null) {
+                        String s = u.toString();
+                        if (s.startsWith("http")) {
+                            java.io.File dir = new java.io.File(c.getCacheDir(), "podcovers");
+                            dir.mkdirs();
+                            java.io.File f = new java.io.File(dir, Integer.toHexString(s.hashCode()) + ".img");
+                            if (!f.exists()) {
+                                byte[] b = Films.bytes(s);
+                                java.io.FileOutputStream o = new java.io.FileOutputStream(f);
+                                o.write(b);
+                                o.close();
+                            }
+                            android.graphics.BitmapFactory.Options op = new android.graphics.BitmapFactory.Options();
+                            op.inSampleSize = 4;
+                            src = android.graphics.BitmapFactory.decodeFile(f.getPath(), op);
+                        } else {
+                            java.io.InputStream in = c.getContentResolver().openInputStream(u);
+                            if (in != null) try { src = android.graphics.BitmapFactory.decodeStream(in); } finally { in.close(); }
+                        }
+                    }
+                    if (src == null) return;
+                    final android.graphics.Bitmap out = colour ? Roll.autochrome(src, cells, 3) : NowPlaying.print(src, null, cells, 3, 0.6f, 0.9f);
+                    COVERS.put(key, out);
+                    main.post(new Runnable() { public void run() { iv.setImageBitmap(out); } });
+                } catch (Exception ignored) {}
+            }
+        });
+    }
+
     /** False when only the playing episode is reachable (AntennaPod wouldn't open its library). */
     boolean browsing() { return browsing; }
 

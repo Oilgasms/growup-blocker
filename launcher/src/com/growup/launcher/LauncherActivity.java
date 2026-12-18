@@ -109,7 +109,7 @@ public class LauncherActivity extends Activity {
     private InboxList inboxList;
     private SnapScroll homeScroll;
     private LinearLayout cityBox;
-    private LinearLayout playPage;
+    private LinearLayout playPage, listenPage, listenDial, podBox;
     private View deskPage;
     private TextView homeHint, playTime, playLeft;
     private NowPlaying.DotBar playBar;
@@ -246,6 +246,9 @@ public class LauncherActivity extends Activity {
             });
         }
         ReaderActivity.prefetchAll(getApplicationContext());     // workout · bible · news open at once
+        Podcasts.keep(getApplicationContext(), new Runnable() {  // keep AntennaPod awake, and feed LISTEN
+            public void run() { renderPods(); }
+        });
         if (!webWarm) {                                           // load the web engine once, while idle,
             webWarm = true;                                       // so the first page doesn't wait for it
             handler.postDelayed(new Runnable() {
@@ -495,6 +498,27 @@ public class LauncherActivity extends Activity {
         pad(playPage);
         playPage.setVisibility(View.GONE);
 
+        // Then LISTEN: a dial between MUSIC (Spotify) and PODCASTS (AntennaPod).
+        listenPage = column();
+        listenPage.addView(hint("↑ home"));
+        listenPage.addView(masthead("Listen"));
+        listenPage.addView(redRule());
+        listenDial = new LinearLayout(this);
+        listenDial.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        dlp.topMargin = (int) (6 * d);
+        dlp.bottomMargin = (int) (8 * d);
+        listenPage.addView(listenDial, dlp);
+        spotifyBox = new LinearLayout(this);                  // MUSIC: search, last plays, playlists
+        spotifyBox.setOrientation(LinearLayout.VERTICAL);
+        listenPage.addView(spotifyBox);
+        podBox = new LinearLayout(this);                      // PODCASTS: search, newest, more
+        podBox.setOrientation(LinearLayout.VERTICAL);
+        listenPage.addView(podBox);
+        listenPage.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
+        listenPage.addView(hint("today ↓"));
+        pad(listenPage);
+
         // Scroll down once: TODAY - workout, bible reading, news brief, and how the week's gone.
         LinearLayout today = column();
         today.addView(hint("↑ home"));
@@ -531,9 +555,6 @@ public class LauncherActivity extends Activity {
         timerView = timerRow();                               // alarms and timers live in the Clock app now,
         alarmBox = new LinearLayout(this);                    // not on the desk (kept, unshown, for old hooks)
         alarmBox.setOrientation(LinearLayout.VERTICAL);
-        spotifyBox = new LinearLayout(this);                  // "play …" on Spotify
-        spotifyBox.setOrientation(LinearLayout.VERTICAL);
-        desk.addView(spotifyBox);
         focusRowView = focusRow();                            // focus and screen time are off the desk now
         quickView = new LinearLayout(this);                   // PHONE: wifi · sound · bt · data · ink
         ((LinearLayout) quickView).setOrientation(LinearLayout.VERTICAL);
@@ -558,7 +579,7 @@ public class LauncherActivity extends Activity {
         pad(desk);
         deskPage = desk;
 
-        homeScroll = new SnapScroll(this, home, playPage, today, desk);
+        homeScroll = new SnapScroll(this, home, playPage, listenPage, today, desk);
         return homeScroll;
     }
 
@@ -929,7 +950,7 @@ public class LauncherActivity extends Activity {
         refreshTodos();
         timerView.setVisibility(Sections.on(this, "timers") ? View.VISIBLE : View.GONE);
         renderAlarm();
-        renderSpotify();
+        renderListen();
         quickView.setVisibility(Sections.on(this, "quick") ? View.VISIBLE : View.GONE);
         funHead.setVisibility(Sections.on(this, "nhl") || Sections.on(this, "standings") || Sections.on(this, "leaders")
                 || Sections.on(this, "f1") || Sections.on(this, "films") ? View.VISIBLE : View.GONE);
@@ -1030,7 +1051,8 @@ public class LauncherActivity extends Activity {
     private void showPlayPage(boolean show) {
         if (homeScroll == null || playPage == null) return;
         homeScroll.setShown(playPage, show);
-        homeHint.setText((show ? "now playing ↓" : "today ↓").toUpperCase(Locale.US));
+        homeHint.setText((show ? "now playing ↓" : listenPage != null && listenPage.getVisibility() != View.GONE
+                ? "listen ↓" : "today ↓").toUpperCase(Locale.US));
         handler.removeCallbacks(playTick);
         if (show) handler.postDelayed(playTick, 1000);
     }
@@ -3885,12 +3907,160 @@ public class LauncherActivity extends Activity {
 
     // ---------------------------------------------------------------- SPOTIFY
     /** DESK: "▸ play on Spotify…" (opens the box to type in) and your last plays, one press each. */
+    // ---------------------------------------------------------------- LISTEN
+    private boolean musicOn() { return Sections.on(this, "spotify") && Spotify.installed(this); }
+    private boolean podsOn() { return Podcasts.installed(this); }
+
+    /** The dial: [ MUSIC | PODCASTS ], then whichever is turned to. */
+    private void renderListen() {
+        if (listenPage == null) return;
+        boolean m = musicOn(), pc = podsOn();
+        if (homeScroll != null) homeScroll.setShown(listenPage, m || pc);
+        if (!m && !pc) return;
+        Object focusTag = focusedTag();
+        String dial = getSharedPreferences(ReaderActivity.PREFS, MODE_PRIVATE).getString("listen_dial", m ? "music" : "pods");
+        if (!m) dial = "pods";
+        if (!pc) dial = "music";
+        listenDial.removeAllViews();
+        listenDial.setVisibility(m && pc ? View.VISIBLE : View.GONE);
+        for (final String[] k : new String[][]{{"music", "MUSIC"}, {"pods", "PODCASTS"}}) {
+            boolean on = k[0].equals(dial);
+            TextView c = make(12, on ? PAPER : INK);
+            c.setTypeface(Fonts.monoBold(this));
+            c.setGravity(Gravity.CENTER);
+            c.setText(k[1]);
+            int v = (int) (8 * d);
+            c.setPadding(0, v, 0, v);
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(on ? INK : PAPER);
+            bg.setStroke((int) (2 * d), INK);
+            c.setBackground(bg);
+            c.setFocusable(true);
+            c.setTag("listen:" + k[0]);
+            c.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View x) {
+                    getSharedPreferences(ReaderActivity.PREFS, MODE_PRIVATE).edit().putString("listen_dial", k[0]).apply();
+                    renderListen();
+                }
+            });
+            c.setOnFocusChangeListener(new View.OnFocusChangeListener() {     // focused: underlined
+                public void onFocusChange(View x, boolean has) {
+                    TextView tv = (TextView) x;
+                    tv.setPaintFlags(has ? tv.getPaintFlags() | android.graphics.Paint.UNDERLINE_TEXT_FLAG
+                            : tv.getPaintFlags() & ~android.graphics.Paint.UNDERLINE_TEXT_FLAG);
+                }
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            lp.setMargins((int) (1 * d), 0, (int) (1 * d), 0);
+            listenDial.addView(c, lp);
+        }
+        spotifyBox.setVisibility(dial.equals("music") ? View.VISIBLE : View.GONE);
+        podBox.setVisibility(dial.equals("pods") ? View.VISIBLE : View.GONE);
+        if (dial.equals("music")) renderSpotify(); else renderPods();
+        restoreFocus(focusTag);
+    }
+
+    /** PODCASTS: search, the newest few (OK plays), up next and subscriptions. */
+    private void renderPods() {
+        if (podBox == null || podBox.getVisibility() == View.GONE) return;
+        Object focusTag = focusedTag();
+        podBox.removeAllViews();
+        TextView box = make(12.5f, INK);
+        box.setText("▸ search podcasts…");
+        int v = (int) (8 * d);
+        box.setPadding((int) (10 * d), v, (int) (10 * d), v);
+        box.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View x) { startActivity(new Intent(LauncherActivity.this, PodcastActivity.class).putExtra("screen", "search")); }
+        });
+        podBox.addView(new FrameBox(this, dpad(box, INK, "pods:search"), d));
+        final Podcasts pods = Podcasts.shared();
+        if (pods == null || !pods.browsing()) {
+            String why = Podcasts.sharedWhy();
+            TextView t = make(11, FADE);
+            t.setText(why == null ? "asking AntennaPod…" : "AntennaPod is asleep  ▸ wake it");
+            t.setPadding(0, (int) (12 * d), 0, (int) (8 * d));
+            if (why != null) t.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View x) { launchPackage(Podcasts.PKG); }
+            });
+            podBox.addView(dpad(t, FADE, "pods:wake"));
+        } else {
+            podBox.addView(sectionLabel("NEWEST"));
+            final LinearLayout list = new LinearLayout(this);
+            list.setOrientation(LinearLayout.VERTICAL);
+            podBox.addView(list);
+            pods.list("episodes", new Podcasts.Items() {
+                public void got(List<android.media.browse.MediaBrowser.MediaItem> items) {
+                    Object ft = focusedTag();
+                    list.removeAllViews();
+                    if (items.isEmpty()) list.addView(row("nothing new", ""));
+                    for (int i = 0; i < Math.min(4, items.size()); i++) list.addView(podRow(pods, items.get(i)));
+                    restoreFocus(ft);
+                }
+            });
+        }
+        podBox.addView(sectionLabel("MORE"));
+        for (final String[] m : new String[][]{{"up next (queue)", "queue"}, {"subscriptions", "subs"}, {"all podcasts", ""}}) {
+            TextView l = make(11.5f, INK);
+            l.setText(m[0]);
+            TextView r = make(10, FADE);
+            r.setText("›");
+            LinearLayout row = leaderRow(l, r, 5);
+            row.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View x) {
+                    Intent i = new Intent(LauncherActivity.this, PodcastActivity.class);
+                    if (!m[1].isEmpty()) i.putExtra("screen", m[1]);
+                    startActivity(i);
+                }
+            });
+            podBox.addView(dpad(row, INK, "pods:" + m[0]));
+        }
+        restoreFocus(focusTag);
+    }
+
+    /** A printed cover, the episode in bold, the show underneath; OK plays it in AntennaPod. */
+    private View podRow(final Podcasts pods, final android.media.browse.MediaBrowser.MediaItem it) {
+        android.media.MediaDescription ds = it.getDescription();
+        LinearLayout r = new LinearLayout(this);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(0, (int) (4 * d), 0, (int) (4 * d));
+        int side = (int) (30 * d);
+        android.widget.ImageView iv = new android.widget.ImageView(this);
+        iv.setScaleType(android.widget.ImageView.ScaleType.FIT_XY);
+        GradientDrawable frame = new GradientDrawable();
+        frame.setStroke(Math.max(1, (int) d), INK);
+        iv.setForeground(frame);
+        Podcasts.cover(this, iv, ds, 20);
+        r.addView(iv, new LinearLayout.LayoutParams(side, side));
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        cp.leftMargin = (int) (8 * d);
+        r.addView(col, cp);
+        TextView t = make(11, INK);
+        t.setTypeface(Fonts.monoBold(this));
+        t.setSingleLine(true);
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        t.setText(ds.getTitle());
+        col.addView(t);
+        TextView s2 = make(9.5f, FADE);
+        s2.setSingleLine(true);
+        s2.setEllipsize(TextUtils.TruncateAt.END);
+        s2.setText(ds.getSubtitle() == null ? "" : ds.getSubtitle());
+        col.addView(s2);
+        r.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View x) {
+                if (pods.play(it)) Toast.makeText(LauncherActivity.this, "▶ " + it.getDescription().getTitle(), Toast.LENGTH_SHORT).show();
+                else startActivity(new Intent(LauncherActivity.this, PodcastActivity.class));
+            }
+        });
+        return dpad(r, INK, "pods:ep:" + it.getMediaId());
+    }
+
     private void renderSpotify() {
         if (spotifyBox == null) return;
         Object focusTag = focusedTag();
         spotifyBox.removeAllViews();
         if (!Sections.on(this, "spotify") || !Spotify.installed(this)) return;
-        spotifyBox.addView(groupHead("MUSIC", "Spotify"));
         if (SpotifyApi.connected(this)) { renderSpotifyApi(); restoreFocus(focusTag); return; }
         TextView box = make(12.5f, INK);
         box.setText("▸ play on Spotify…");
@@ -3899,7 +4069,7 @@ public class LauncherActivity extends Activity {
         box.setOnClickListener(new View.OnClickListener() { public void onClick(View x) { showSpotify(); } });
         spotifyBox.addView(new FrameBox(this, dpad(box, INK, "spotify:box"), d));
         List<String[]> again = Spotify.recent(this);
-        for (int i = 0; i < Math.min(4, again.size()); i++) {
+        for (int i = 0; i < Math.min(3, again.size()); i++) {
             final String[] r = again.get(i);
             TextView l = make(11.5f, INK);
             l.setText("▶ " + r[0]);
@@ -3949,7 +4119,7 @@ public class LauncherActivity extends Activity {
         }
         List<SpotifyApi.Item> pls = SpotifyApi.savedPlaylists(this);
         if (!pls.isEmpty()) spotifyBox.addView(sectionLabel("YOUR PLAYLISTS"));
-        for (int i = 0; i < Math.min(4, pls.size()); i++) {
+        for (int i = 0; i < Math.min(3, pls.size()); i++) {
             final SpotifyApi.Item it = pls.get(i);
             TextView l = make(11.5f, INK);
             l.setText("▶ " + it.name);
