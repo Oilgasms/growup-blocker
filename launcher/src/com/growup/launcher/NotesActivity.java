@@ -90,7 +90,7 @@ public class NotesActivity extends ToolActivity {
         open = null;
         pad = null;
         List<File> fs = all(this);
-        top("Notes", fs.isEmpty() ? "nothing written yet" : fs.size() + (fs.size() == 1 ? " note" : " notes") + " · newest first");
+        top("Notes", fs.isEmpty() ? "none" : fs.size() + (fs.size() == 1 ? " note" : " notes"));
         View first = row("+ new note", "▸", true, v -> edit(new File(dir(this), "n" + System.currentTimeMillis() + ".txt")), "new");
         SimpleDateFormat today = new SimpleDateFormat("h:mma", Locale.US), older = new SimpleDateFormat("d MMM", Locale.US);
         if (!fs.isEmpty()) label("ALL NOTES");
@@ -100,7 +100,7 @@ public class NotesActivity extends ToolActivity {
             LinearLayout r = row(title(read(f)), when, false, v -> edit(f), "note:" + f.getName());
             r.setOnLongClickListener(v -> { bin(f); return true; });
         }
-        para("Hold a note to throw it away.", FADE, 10);
+        para("hold to delete", FADE, 9);
         first.requestFocus();
     }
 

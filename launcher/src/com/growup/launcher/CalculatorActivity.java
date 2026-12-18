@@ -46,7 +46,7 @@ public class CalculatorActivity extends ToolActivity {
         super.onCreate(b);
         String t = prefs(this).getString("tape", "");
         if (!t.isEmpty()) tape.addAll(Arrays.asList(t.split("\n")));
-        top("Calculator", "the tape keeps every line · hold C to tear it off");
+        top("Calculator", "hold C to clear");
         tapeBox = new LinearLayout(this);
         tapeBox.setOrientation(LinearLayout.VERTICAL);
         body.addView(tapeBox, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -100,7 +100,7 @@ public class CalculatorActivity extends ToolActivity {
         t.setTextColor(new android.content.res.ColorStateList(new int[][]{{android.R.attr.state_focused}, {android.R.attr.state_pressed}, {}},
                 new int[]{a, a, z}));
         t.setOnClickListener(v -> press(k));
-        if (k.equals("C")) t.setOnLongClickListener(v -> { tape.clear(); acc = null; op = 0; entry = ""; paint(); toast("Torn off"); return true; });
+        if (k.equals("C")) t.setOnLongClickListener(v -> { tape.clear(); acc = null; op = 0; entry = ""; paint(); toast("Cleared"); return true; });
         return t;
     }
 

@@ -119,7 +119,6 @@ public class ChessActivity extends ToolActivity {
             prefs(this).edit().putString("user", u).putLong("at", 0).apply();
             home();
         }, "save");
-        para("Only your public games are read (api.chess.com). It stays on this phone.", FADE, 9.5f);
         e.requestFocus();
     }
 

@@ -232,7 +232,7 @@ public class BibleActivity extends ToolActivity {
             View row = row((read ? "✓ " : "□ ") + r[i], read ? "read" : "read ▸", !read, v -> open(n), "r:" + i);
             if (!read && first == null) first = row;
         }
-        if (Integer.bitCount(t) >= r.length && r.length > 0) para("All four read. Well done.", INK, 10);
+        if (Integer.bitCount(t) >= r.length && r.length > 0) para("✓ all four read", INK, 10);
         JSONObject sy = synced(this, day);
         JSONArray cs = sy == null ? null : sy.optJSONArray("carson");
         label("D. A. CARSON");
@@ -251,7 +251,7 @@ public class BibleActivity extends ToolActivity {
         if (!isToday()) row("back to today", "", true, v -> { day = Calendar.getInstance(); today(); }, "now");
         label("ANYWHERE");
         row("pick a book", "66 ▸", false, v -> bookList(), "books");
-        para("World English Bible · public domain · on this phone · read aloud by Winfred W. Henson (eBible.org)", FADE, 9);
+        para("World English Bible · read by Winfred W. Henson (eBible.org)", FADE, 9);
         if (isToday()) BibleAudio.prefetch(this, r);
         View f = first != null ? first : body.findViewWithTag("next");
         if (f != null) f.requestFocus();

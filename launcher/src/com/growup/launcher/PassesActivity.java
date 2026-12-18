@@ -71,7 +71,7 @@ public class PassesActivity extends ToolActivity {
     private boolean showing;
 
     private void home() {
-        top("Passes", "gym · library · tickets");
+        top("Passes", "");
         final JSONArray a = all(this);
         for (int i = 0; i < a.length(); i++) {
             final int idx = i;
@@ -85,9 +85,8 @@ public class PassesActivity extends ToolActivity {
         }
         row("+ add a pass", "", true, new View.OnClickListener() { public void onClick(View v) { add(); } }, "add");
         if (a.length() == 0)
-            para("Add your gym card, library card or a boarding pass: from a photo or screenshot of its code, "
-                    + "or by typing the number under a barcode.", FADE, 10);
-        else para("hold a pass to delete it", FADE, 9);
+            para("From a photo or screenshot of the code, or type the number.", FADE, 10);
+        else para("hold to delete", FADE, 9);
     }
 
     private void askDelete(final int idx) {
@@ -104,7 +103,7 @@ public class PassesActivity extends ToolActivity {
 
     // ---------------------------------------------------------------- add
     private void add() {
-        top("Add a pass", "name it, then give it the code");
+        top("Add a pass", "");
         final EditText name = field("name (e.g. gym card)", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         button("FROM A PHOTO OR SCREENSHOT", v -> {
             pendingName = name.getText().toString().trim();
@@ -119,8 +118,6 @@ public class PassesActivity extends ToolActivity {
             if (n.isEmpty()) { toast("Type the number first"); return; }
             store(name.getText().toString().trim(), guessFormat(n), n);
         }, "number");
-        para("Boarding passes, tickets and QR codes come from a photo or screenshot. A card with a plain "
-                + "barcode can also be typed.", FADE, 9.5f);
         name.requestFocus();
     }
 

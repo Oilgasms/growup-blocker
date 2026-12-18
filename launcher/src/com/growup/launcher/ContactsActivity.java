@@ -99,7 +99,7 @@ public class ContactsActivity extends ToolActivity {
         if (checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) home();
         else {
             top("Contacts", "needs permission");
-            para("Contacts needs to read your contacts. Allow it in the phone's settings for this launcher.", INK, 11);
+            para("Needs contacts access.", INK, 11);
         }
     }
 
@@ -154,7 +154,7 @@ public class ContactsActivity extends ToolActivity {
     private void home() {
         screen = 0;
         load();
-        top("Contacts", all.size() + " people · type to find");
+        top("Contacts", all.size() + " people");
         find = new EditText(this);
         find.setSingleLine(true);
         find.setTypeface(Fonts.mono(this));
@@ -219,7 +219,7 @@ public class ContactsActivity extends ToolActivity {
                 if (++n >= 40) break;
             }
             if (n == 0) para("Nobody called " + q + ".", FADE, 10);
-            para("OK opens · hold calls straight away", FADE, 9);
+            para("hold to call", FADE, 9);
         }
         label("NEW");
         row("+ add a contact", "", true, v -> {
@@ -342,7 +342,7 @@ public class ContactsActivity extends ToolActivity {
             call.setLayoutParams(a);
             text.setLayoutParams(t);
             body.addView(two, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            if (phones.size() > 1) para("OK on a number calls it · hold to text it", FADE, 9);
+            if (phones.size() > 1) para("hold to text", FADE, 9);
             call.requestFocus();
         }
         if (!also.isEmpty()) {

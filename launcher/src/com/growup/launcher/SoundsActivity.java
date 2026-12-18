@@ -20,8 +20,8 @@ import java.util.Random;
  * (SoundsService) until the sleep timer fades it out. Rain can be mixed in under any of them.
  */
 public class SoundsActivity extends ToolActivity {
-    static final String[] ABOUT = {"crackle", "on the window", "waves", "yukon wind", "quiet night", "clickety-clack", "plain hum"};
-    static final String[] SUBS = {"crackling", "rain on the window", "waves on the beach", "yukon wind", "a quiet night", "clickety-clack", "plain hum"};
+    static final String[] ABOUT = {"", "", "", "", "", "", ""};
+    static final String[] SUBS = {"fireplace", "rain", "ocean", "snowstorm", "northern lights", "night train", "fan"};
     static final int[] SLEEPS = {15, 30, 45, 60, 0};
     private int screen;                       // 0 the list, 1 a scene
     private String scene;
@@ -38,7 +38,7 @@ public class SoundsActivity extends ToolActivity {
 
     static String status(Context c) {
         String p = SoundsService.playing;
-        return p != null ? "▶ " + p : "to sleep to";
+        return p != null ? "▶ " + p : "off";
     }
 
     private int sleepMin() { return prefs(this).getInt("sleep", 45); }
@@ -93,9 +93,9 @@ public class SoundsActivity extends ToolActivity {
 
     private String subLine() {
         String p = SoundsService.playing;
-        if (p == null) return "to fall asleep to · sleep " + sleepName(sleepMin());
+        if (p == null) return "sleep " + sleepName(sleepMin());
         int i = index(p);
-        return (screen == 1 ? SUBS[i] : "▶ " + p) + (mix() && i != 1 ? " + rain" : "") + " · " + SoundsService.left();
+        return (screen == 1 ? "▶" : "▶ " + p) + (mix() && i != 1 ? " + rain" : "") + " · " + SoundsService.left();
     }
 
     private static int index(String s) {
@@ -118,7 +118,7 @@ public class SoundsActivity extends ToolActivity {
             if (first == null) first = r;
         }
         label("MIX IN");
-        row("+ rain under it", mix() ? "on" : "off", false, v -> {
+        row("+ rain", mix() ? "on" : "off", false, v -> {
             prefs(this).edit().putBoolean("mix", !mix()).apply();
             if (SoundsService.playing != null) restart(SoundsService.playing);
             list();
@@ -126,7 +126,6 @@ public class SoundsActivity extends ToolActivity {
         }, "mix");
         label("SLEEP");
         row("sleep timer", sleepName(sleepMin()) + " ▸", false, v -> { nextSleep(); list(); focus("sleep"); }, "sleep");
-        para("It fades out over the last minute. It keeps playing with the screen off; stop it here or from the notification.", FADE, 10);
         if (first != null) first.requestFocus();
     }
 
@@ -162,7 +161,7 @@ public class SoundsActivity extends ToolActivity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         int i = index(s);
         String title = s.substring(0, 1).toUpperCase() + s.substring(1);
-        top(title, SUBS[i] + (mix() && i != 1 ? " + rain" : "") + " · " + sleepName(sleepMin()));
+        top(title, (mix() && i != 1 ? "+ rain · " : "") + "sleep " + sleepName(sleepMin()));
         Scene v = new Scene(this, i);
         body.addView(v, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         LinearLayout lr = row("loudness", dots(level(s)) + "  ◂ ▸", false, x -> setLevel(level(scene) % 4 + 1), "level");

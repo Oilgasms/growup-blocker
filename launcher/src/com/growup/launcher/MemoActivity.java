@@ -200,7 +200,7 @@ public class MemoActivity extends ToolActivity {
                     v -> { if (f.equals(playing)) stopPlay(); else play(f); }, "memo:" + f.getName());
             r.setOnLongClickListener(v -> { ask(f); return true; });
         }
-        if (!mine.isEmpty()) para("OK plays · hold one to delete it", FADE, 9);
+        if (!mine.isEmpty()) para("hold to delete", FADE, 9);
     }
 
     private void ask(final File f) {

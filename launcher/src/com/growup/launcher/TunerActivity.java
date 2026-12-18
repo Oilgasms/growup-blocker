@@ -77,7 +77,7 @@ public class TunerActivity extends ToolActivity {
         tuningRow.setOnClickListener(v -> use(tuning + 1));
         body.addView(dpad(tuningRow, "tuning"), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         use(getSharedPreferences("tuner", MODE_PRIVATE).getInt("tuning", 0));
-        para("◂ ▸ or OK changes the tuning. Hold the phone near the guitar; within ±3 cents the string goes straight: in tune.", FADE, 9.5f);
+        para("◂ ▸ tuning", FADE, 9.5f);
         tuningRow.requestFocus();
     }
 

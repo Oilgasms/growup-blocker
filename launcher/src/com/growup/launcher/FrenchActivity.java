@@ -155,10 +155,9 @@ public class FrenchActivity extends ToolActivity {
         List<Lesson> ls = lessons(this);
         int done = lessonsDone(this), phrases = 0;
         for (int i = 0; i < Math.min(done, ls.size()); i++) phrases += ls.get(i).phrases.size();
-        top("Français", "day " + Math.max(1, prefs(this).getInt("days", 0)) + " · " + phrases + " phrases · 5 min a day");
+        top("Français", "day " + Math.max(1, prefs(this).getInt("days", 0)) + " · " + phrases + " phrases");
         if (voiceProblem != null) {
-            para("The phone has " + voiceProblem + ". French here is mostly listening, so add it first: "
-                    + "Google Speech Services → Install voice data → French.", INK, 10);
+            para("No French voice: Google Speech Services → Install voice data → French.", INK, 10);
             button("GET THE FRENCH VOICE", v -> getVoice(), "voice");
         }
         label("LESSONS");
@@ -189,8 +188,7 @@ public class FrenchActivity extends ToolActivity {
             toast("Search: Coffee Break French");
             startActivity(i);
         }, "pod");
-        para("Lots of easy listening is how it sinks in: try Coffee Break French in AntennaPod.", FADE, 9);
-        if (lessonToday(this) && due == 0 && done > 0) para("✓ Done for today. À demain !", INK, 11);
+        if (lessonToday(this) && due == 0 && done > 0) para("✓ done for today", INK, 11);
         if (focus == null) focus = body.findViewWithTag("l:" + Math.min(done, ls.size() - 1));
         if (focus != null) focus.requestFocus();
     }
@@ -301,7 +299,6 @@ public class FrenchActivity extends ToolActivity {
             if (first == null) first = b;
         }
         if (!voice) para("(no French voice: here it is written) " + p.fr, FADE, 10);
-        para("sound only · no text until you answer", FADE, 9);
         say(p.fr);
         first.requestFocus();
     }
@@ -374,7 +371,6 @@ public class FrenchActivity extends ToolActivity {
         hint.setText("out loud, then OK");
         card.addView(hint, full());
         card.setOnClickListener(v -> back(p));
-        para("saying it yourself is what makes it stick", FADE, 9).setGravity(Gravity.CENTER);
         card.requestFocus();
     }
 
@@ -412,8 +408,8 @@ public class FrenchActivity extends ToolActivity {
         got.setLayoutParams(g);
         body.addView(two, full());
         int lvl = level(p);
-        para("got it: back in " + GAPS[Math.min(lvl, GAPS.length - 1)] + (GAPS[Math.min(lvl, GAPS.length - 1)] == 1 ? " day" : " days")
-                + " · again: in a few minutes", FADE, 9).setGravity(Gravity.CENTER);
+        para("back in " + GAPS[Math.min(lvl, GAPS.length - 1)] + (GAPS[Math.min(lvl, GAPS.length - 1)] == 1 ? " day" : " days")
+                + "", FADE, 9).setGravity(Gravity.CENTER);
         say(p.fr);
         got.requestFocus();
     }

@@ -273,7 +273,7 @@ public class AlmanacActivity extends ToolActivity {
             up = u == null ? "" : "updated " + shortDay(u);
         }
         String s = up + (note.isEmpty() ? "" : (up.isEmpty() ? "" : " · ") + note);
-        return s.isEmpty() ? "everything, from Yukon and the phone" : s;
+        return s;
     }
 
     private void render() {
@@ -336,10 +336,9 @@ public class AlmanacActivity extends ToolActivity {
         top("Almanac", subLine());
         if (A == null) {
             para(url(this) == null
-                    ? "Put the link to your town’s almanac in Settings (the Yukon repo, like name/yukon). "
-                    + "It’s written twice a day with the rest of the town."
-                    : error == null ? "Fetching the almanac…"
-                    : "Couldn’t get the almanac: " + error + ".\n\nTried " + url(this), FADE, 10.5f);
+                    ? "Add the Yukon repo in Settings."
+                    : error == null ? "Fetching…"
+                    : "Couldn’t fetch: " + error + "\n" + url(this), FADE, 10.5f);
             if (url(this) != null && error != null) button("TRY AGAIN", new View.OnClickListener() {
                 public void onClick(View v) { refetch(); }
             }, "again");
@@ -347,7 +346,7 @@ public class AlmanacActivity extends ToolActivity {
                 public void onClick(View v) { startActivity(new Intent(AlmanacActivity.this, SettingsActivity.class)); }
             }, "settings");
         } else {
-            label("THE BODY");
+            label("BODY");
             JSONArray lifts = arr("lifts"), runs = arr("runs"), rides = arr("rides"), com = arr("commute"), sp = arr("sports"), wt = arr("weight");
             sparkRow("lifts", spark(weeks(arr("sessions"), 0, 1, 12), true), lifts.length() + " lifts ▸", open("lifts"), "page:lifts");
             float km = 0;
@@ -362,7 +361,7 @@ public class AlmanacActivity extends ToolActivity {
                 sparkRow("weight", spark(w, false), num(w[w.length - 1]) + " lb ▸", open("weight"), "page:weight");
             }
         }
-        label("THE MIND");
+        label("MIND");
         if (!ScreenTime.allowed(this)) {
             sparkRow("screen time", null, "allow ▸", new View.OnClickListener() {
                 public void onClick(View v) { startActivity(new Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS)); }
@@ -378,10 +377,9 @@ public class AlmanacActivity extends ToolActivity {
             sparkRow("bible", spark(bw, true), Math.round(bw[11]) + " this wk ▸", open("bible"), "page:bible");
             sparkRow("books", spark(months(bo, 0, 2, 6), true), bo.length() + " read ▸", open("books"), "page:books");
             sparkRow("films", spark(months(fi, 0, -1, 6), true), fi.length() + " films ▸", open("films"), "page:films");
-            label("THE WEEK");
+            label("WEEK");
             float[] act = activeDays(14);
             sparkRow("active days", spark(act, true), Math.round(sum(act)) + " of 14 ▸", open("active"), "page:active");
-            para("one line each: the little chart is the trend, OK opens it, ◂ ▸ step through the big ones.", FADE, 9f);
         }
     }
 
@@ -410,7 +408,7 @@ public class AlmanacActivity extends ToolActivity {
 
     private void lifts() {
         JSONArray L = arr("lifts");
-        top("Lifts", L.length() + " lifts · heaviest set each session");
+        top("Lifts", L.length() + " lifts");
         for (int i = 0; i < L.length(); i++) {
             JSONObject o = L.optJSONObject(i);
             JSONArray s = o.optJSONArray("sets");
@@ -423,7 +421,6 @@ public class AlmanacActivity extends ToolActivity {
             sparkRow(liftTitle(o.optString("name")), spark(w, false), num(last.optDouble(1, 0)) + "×" + last.optInt(2),
                     new View.OnClickListener() { public void onClick(View v) { liftIx = ix; go("lift", null); } }, "lift:" + i);
         }
-        para("every lift done five times or more, most-done first.", FADE, 9f);
     }
 
     private void lift() {
@@ -439,7 +436,7 @@ public class AlmanacActivity extends ToolActivity {
                 return day(date(r.optString(0))) + " · " + num(r.optDouble(1, 0)) + " lb × " + r.optInt(2);
             }
         });
-        label("EVERY SESSION");
+        label("SESSIONS");
         for (int i = s.length() - 1; i >= 0; i--) {
             JSONArray r = at(s, i);
             row(day(date(r.optString(0))), num(r.optDouble(1, 0)) + " lb × " + r.optInt(2), r.optDouble(1, 0) >= best, null, null);
@@ -459,11 +456,12 @@ public class AlmanacActivity extends ToolActivity {
             LocalDate d = date(r.optString(0));
             if (d != null && d.getYear() == today.getYear() && d.getMonthValue() == today.getMonthValue()) month += k;
         }
-        top(title, a.length() + " " + key + " · " + Math.round(km) + " km, from Strava");
+        top(title, a.length() + " " + key + " · " + Math.round(km) + " km");
         stats(Math.round(km) + "", "km", a.length() + "", key, num(longest), "longest", num(month), "this month");
-        label("KM, WEEK BY WEEK");
-        bars(weeks(a, 0, 1, 16), weekLabels(16));
-        label("EVERY ONE");
+        label("KM BY WEEK");
+        float[] wk16 = weeks(a, 0, 1, 16);
+        bars(key, wk16, weekLabels(16), weekly(wk16, "km"));
+        label(key.toUpperCase(Locale.US));
         for (int i = a.length() - 1; i >= 0; i--) {
             JSONArray r = at(a, i);
             double k = r.optDouble(1, 0);
@@ -496,21 +494,21 @@ public class AlmanacActivity extends ToolActivity {
                 idx.add(i);
             }
         }
-        top("Commute", c.length() + " days · " + Math.round(km) + " km by bike");
+        top("Commute", c.length() + " days · " + Math.round(km) + " km");
         stats(Math.round(km) + "", "km", c.length() + "", "days", coldest < 99 ? Math.round(coldest) + "°" : "–", "coldest", wk + "", "this wk");
-        label("DAYS, WEEK BY WEEK");
-        bars(weeks(c, 0, -1, 16), weekLabels(16));
+        label("DAYS BY WEEK");
+        float[] cw = weeks(c, 0, -1, 16);
+        bars("commute", cw, weekLabels(16), weekly(cw, "days"));
         if (temps.length() > 1) {
-            label("THE MORNING TEMPERATURE");
+            label("MORNING TEMP");
             line("commute", temps, 0, 1, new Caption() {
                 public String at(int i) {
                     JSONArray r = AlmanacActivity.at(c, idx.get(i));
                     return day(date(r.optString(0))) + " · " + deg(r, 2) + " in, " + deg(r, 3) + " home";
                 }
             });
-            para("coldest ride in: " + Math.round(coldest) + "° on " + coldDay, FADE, 9.5f);
         }
-        label("EVERY DAY");
+        label("DAYS");
         for (int i = c.length() - 1; i >= 0; i--) {
             JSONArray r = at(c, i);
             row(day(date(r.optString(0))), num(r.optDouble(1, 0)) + " km" + (r.isNull(2) ? "" : " · " + deg(r, 2) + " / " + deg(r, 3)), false, null, null);
@@ -534,15 +532,16 @@ public class AlmanacActivity extends ToolActivity {
         }
         top("Sports", s.length() + " games · " + by.size() + " kinds");
         stats(s.length() + "", "games", by.size() + "", "kinds", month + "", "this month", "", "");
-        label("GAMES, WEEK BY WEEK");
-        bars(weeks(s, 0, -1, 16), weekLabels(16));
+        label("GAMES BY WEEK");
+        float[] sw = weeks(s, 0, -1, 16);
+        bars("sports", sw, weekLabels(16), weekly(sw, "games"));
         label("BY SPORT");
         List<Map.Entry<String, Integer>> e = new ArrayList<Map.Entry<String, Integer>>(by.entrySet());
         Collections.sort(e, new java.util.Comparator<Map.Entry<String, Integer>>() {
             public int compare(Map.Entry<String, Integer> a, Map.Entry<String, Integer> b) { return b.getValue() - a.getValue(); }
         });
         for (Map.Entry<String, Integer> x : e) row(x.getKey(), x.getValue() + "", false, null, null);
-        label("EVERY GAME");
+        label("GAMES");
         for (int i = s.length() - 1; i >= 0; i--) row(day(date(at(s, i).optString(0))), at(s, i).optString(1), false, null, null);
     }
 
@@ -560,24 +559,26 @@ public class AlmanacActivity extends ToolActivity {
         line("weight", w, 0, 1, new Caption() {
             public String at(int i) { JSONArray r = AlmanacActivity.at(w, i); return day(date(r.optString(0))) + " · " + num(r.optDouble(1, 0)) + " lb"; }
         });
-        label("EVERY WEIGH-IN");
+        label("WEIGH-INS");
         for (int i = w.length() - 1; i >= 0; i--) row(day(date(at(w, i).optString(0))), num(at(w, i).optDouble(1, 0)) + " lb", false, null, null);
     }
 
     // --- screen time
 
     private void screen() {
-        top("Screen time", "last two weeks · on this phone");
+        top("Screen time", "14 days");
         if (!ScreenTime.allowed(this)) {
-            para("Turn on Usage access for GrowUp Launcher to see this. It’s read on the phone; nothing leaves it.", FADE, 10.5f);
+            para("Needs Usage access.", FADE, 10.5f);
             button("ALLOW ▸", new View.OnClickListener() {
                 public void onClick(View v) { startActivity(new Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS)); }
             }, "allow");
             return;
         }
         if (st == null) { para("reading…", FADE, 10.5f); return; }
-        long[] dd = st.days;
-        int n = dd.length;
+        final long[] dd = st.days;
+        final int n = dd.length;
+        Integer ci = cursors.get("screen");
+        final int sel = ci == null || ci >= n ? n - 1 : ci;
         long wk = 0, prev = 0;
         int seen = 0;
         for (int i = n - 7; i < n; i++) wk += dd[i];
@@ -585,29 +586,32 @@ public class AlmanacActivity extends ToolActivity {
         for (int i = n - 8; i < n - 1; i++) if (dd[i] > 0) seen++;
         long avg = seen == 0 ? 0 : (wk - dd[n - 1]) / seen;
         String vs = prev == 0 ? "–" : (wk >= prev ? "+" : "−") + Math.round(Math.abs(wk - prev) * 100.0 / prev) + "%";
-        stats(ScreenTime.format(dd[n - 1]).replace(" ", ""), "today", ScreenTime.format(avg).replace(" ", ""), "a day",
-                vs, "vs last wk", st.pickups < 0 ? "–" : st.pickups + "", "unlocks");
+        int pk = st.pickups == null ? -1 : st.pickups[sel];
+        stats(ScreenTime.format(dd[sel]).replace(" ", ""), sel == n - 1 ? "today" : DOW[today.minusDays(n - 1 - sel).getDayOfWeek().getValue() - 1],
+                ScreenTime.format(avg).replace(" ", ""), "a day", vs, "vs last wk", pk < 0 ? "–" : pk + "", "unlocks");
         label("MINUTES A DAY");
         String[] l = new String[n];
         for (int i = 0; i < n; i++) l[i] = DOW[today.minusDays(n - 1 - i).getDayOfWeek().getValue() - 1].substring(0, 1);
-        bars(minutes(), l);
-        label("WHERE IT WENT, THIS WEEK");
+        final Chart c = bars("screen", minutes(), l, new Caption() {
+            public String at(int i) { return day(today.minusDays(n - 1 - i)) + " · " + ScreenTime.format(dd[i]); }
+        });
+        c.onMove = new Runnable() { public void run() { cursors.put("screen", c.cur); render(); } };
+        label("APPS · " + (sel == n - 1 ? "TODAY" : day(today.minusDays(n - 1 - sel)).toUpperCase(Locale.US)));
         List<Map.Entry<String, long[]>> apps = new ArrayList<Map.Entry<String, long[]>>(st.apps.entrySet());
-        final Map<String, Long> tot = new HashMap<String, Long>();
-        for (Map.Entry<String, long[]> e : apps) { long t = 0; for (long x : e.getValue()) t += x; tot.put(e.getKey(), t); }
         Collections.sort(apps, new java.util.Comparator<Map.Entry<String, long[]>>() {
-            public int compare(Map.Entry<String, long[]> a, Map.Entry<String, long[]> b) { return Long.compare(tot.get(b.getKey()), tot.get(a.getKey())); }
+            public int compare(Map.Entry<String, long[]> a, Map.Entry<String, long[]> b) { return Long.compare(b.getValue()[sel], a.getValue()[sel]); }
         });
         int shown = 0;
         for (Map.Entry<String, long[]> e : apps) {
-            if (shown >= 10 || tot.get(e.getKey()) < 60000) break;
-            float[] v = new float[7];
-            for (int i = 0; i < 7; i++) v[i] = e.getValue()[i];
+            long t = e.getValue()[sel];
+            if (shown >= 12 || t < 60000) break;
+            float[] v = new float[n];
+            for (int i = 0; i < n; i++) v[i] = e.getValue()[i];
             String name = st.labels.containsKey(e.getKey()) ? st.labels.get(e.getKey()) : e.getKey();
-            sparkRow(name, spark(v, true), ScreenTime.format(tot.get(e.getKey())), null, null);
+            sparkRow(name, spark(v, true), ScreenTime.format(t), null, null);
             shown++;
         }
-        para("counted on this phone; nothing leaves it. Android keeps about a week or two of detail.", FADE, 9f);
+        if (shown == 0) para("nothing", FADE, 10f);
     }
 
     // --- the mind
@@ -622,11 +626,11 @@ public class AlmanacActivity extends ToolActivity {
             long ago = d == null ? -1 : ChronoUnit.DAYS.between(d, today);
             if (ago >= 0 && ago < 14) last14[(int) (13 - ago)] += at(b, i).optInt(1);
         }
-        top("Bible", total + " chapters ticked off");
+        top("Bible", total + " chapters");
         stats(total + "", "chapters", Math.round(w[11]) + "", "this wk", num(sum(last14) / 14f), "a day", b.length() + "", "days read");
-        label("CHAPTERS, WEEK BY WEEK");
-        bars(w, weekLabels(12));
-        label("DAY BY DAY");
+        label("CHAPTERS BY WEEK");
+        bars("bible", w, weekLabels(12), weekly(w, "chapters"));
+        label("DAYS");
         for (int i = b.length() - 1; i >= 0; i--) {
             int c = at(b, i).optInt(1);
             row(day(date(at(b, i).optString(0))), c + (c == 1 ? " chapter" : " chapters"), false, null, null);
@@ -646,9 +650,10 @@ public class AlmanacActivity extends ToolActivity {
         }
         top("Books", b.length() + " read · " + pages + " pages");
         stats(b.length() + "", "read", pages + "", "pages", rated == 0 ? "–" : num(st / rated), "stars", year + "", "this year");
-        label("PAGES, MONTH BY MONTH");
-        bars(months(b, 0, 2, 6), monthLabels(6));
-        label("EVERY BOOK");
+        label("PAGES BY MONTH");
+        float[] bm = months(b, 0, 2, 6);
+        bars("books", bm, monthLabels(6), monthly(bm, "pages"));
+        label("BOOKS");
         for (int i = b.length() - 1; i >= 0; i--) {
             JSONArray r = at(b, i);
             String right = shortDay(date(r.optString(0))) + (r.optInt(2) > 0 ? " · " + r.optInt(2) + " p" : "") + (r.isNull(3) ? "" : " · " + stars(r.optDouble(3, 0)));
@@ -667,11 +672,12 @@ public class AlmanacActivity extends ToolActivity {
             LocalDate d = date(r.optString(0));
             if (d != null && d.getYear() == today.getYear() && d.getMonthValue() == today.getMonthValue()) month++;
         }
-        top("Films", f.length() + " films, from Letterboxd");
+        top("Films", f.length() + " films");
         stats(f.length() + "", "films", month + "", "this month", rated == 0 ? "–" : num(st / rated), "stars", re + "", "rewatches");
-        label("FILMS, MONTH BY MONTH");
-        bars(months(f, 0, -1, 6), monthLabels(6));
-        label("EVERY FILM");
+        label("FILMS BY MONTH");
+        float[] fm = months(f, 0, -1, 6);
+        bars("films", fm, monthLabels(6), monthly(fm, "films"));
+        label("FILMS");
         for (int i = f.length() - 1; i >= 0; i--) {
             JSONArray r = at(f, i);
             row(r.optString(1) + (r.optInt(2) > 0 ? " (" + r.optInt(2) + ")" : ""),
@@ -695,13 +701,12 @@ public class AlmanacActivity extends ToolActivity {
         float[] f14 = activeDays(14);
         int wk = 0;
         for (LocalDate d = monday(today); !d.isAfter(today); d = d.plusDays(1)) if (s.contains(d)) wk++;
-        top("Active days", "a lift, a ride, a run or a game");
+        top("Active days", "16 weeks");
         stats(wk + "", "this wk", Math.round(sum(f14)) + "", "of 14", streak + "", "in a row", best + "", "best run");
-        label("SIXTEEN WEEKS");
+        label("16 WEEKS");
         Chart c = new Chart(this, d, Chart.GRID);
         c.v = g;
         body.addView(c, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (7 * 13 * d + 4 * d)));
-        para("one column a week, monday at the top.", FADE, 9f);
     }
 
     // ------------------------------------------------------------------ printing helpers
@@ -760,14 +765,44 @@ public class AlmanacActivity extends ToolActivity {
         body.addView(r);
     }
 
-    private void bars(float[] v, String[] labels) {
-        if (v == null) return;
-        Chart c = new Chart(this, d, Chart.BARS);
+    /** Bars; ◂ ▸ (or a finger) pick one and the caption under it says what it is. */
+    private Chart bars(final String key, float[] v, String[] labels, final Caption cap) {
+        if (v == null) return null;
+        final Chart c = new Chart(this, d, Chart.BARS);
         c.v = v;
         c.labels = labels;
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (92 * d));
+        Integer cur = cursors.get(key);
+        c.cur = cur == null || cur >= v.length ? v.length - 1 : cur;
+        c.setFocusable(true);
+        c.setTag("chart:" + key);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (96 * d));
         lp.topMargin = (int) (8 * d);
         body.addView(c, lp);
+        final TextView t = text(9.5f, INK, true);
+        t.setGravity(Gravity.END);
+        t.setPadding(0, (int) (3 * d), 0, 0);
+        t.setText(cap.at(c.cur));
+        c.onMove = new Runnable() { public void run() { cursors.put(key, c.cur); t.setText(cap.at(c.cur)); } };
+        body.addView(t, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return c;
+    }
+
+    private Caption weekly(final float[] v, final String unit) {
+        return new Caption() {
+            public String at(int i) {
+                LocalDate m = monday(today).minusWeeks(v.length - 1 - i);
+                return "week of " + shortDay(m) + " · " + num(v[i]) + " " + unit;
+            }
+        };
+    }
+
+    private Caption monthly(final float[] v, final String unit) {
+        return new Caption() {
+            public String at(int i) {
+                LocalDate m = today.minusMonths(v.length - 1 - i);
+                return MON[m.getMonthValue() - 1] + " " + m.getYear() + " · " + num(v[i]) + " " + unit;
+            }
+        };
     }
 
     /** A line through rows[i][di] (a date) and rows[i][vi]; ◂ ▸ walk a cursor along it, the caption says where. */
@@ -852,7 +887,7 @@ public class AlmanacActivity extends ToolActivity {
         final int mode;
         float[] v, xs;
         String[] labels;
-        int cur;
+        int cur = -1;
         Runnable onMove;
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final float d;
@@ -866,12 +901,34 @@ public class AlmanacActivity extends ToolActivity {
         }
 
         @Override public boolean onKeyDown(int code, KeyEvent e) {
-            if (mode == LINE && v != null && (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT)) {
-                int to = Math.max(0, Math.min(v.length - 1, cur + (code == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 1)));
-                if (to != cur) { cur = to; invalidate(); if (onMove != null) onMove.run(); }
+            if (mode != GRID && v != null && (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT)) {
+                move(cur + (code == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 1));
                 return true;
             }
             return super.onKeyDown(code, e);
+        }
+
+        private void move(int to) {
+            to = Math.max(0, Math.min(v.length - 1, to));
+            if (to != cur) { cur = to; invalidate(); if (onMove != null) onMove.run(); }
+        }
+
+        /** A finger on the chart picks the nearest bar or point; dragging walks along it. */
+        @Override public boolean onTouchEvent(android.view.MotionEvent e) {
+            if (mode == GRID || v == null || v.length == 0) return super.onTouchEvent(e);
+            if (e.getAction() == android.view.MotionEvent.ACTION_DOWN && getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+            float x = e.getX();
+            int best = 0;
+            if (mode == BARS) best = (int) (x / (getWidth() / (float) v.length));
+            else {
+                float left = 28 * d, right = getWidth() - 6 * d, x0 = xs[0], x1 = Math.max(xs[v.length - 1], x0 + 1), bd = Float.MAX_VALUE;
+                for (int i = 0; i < v.length; i++) {
+                    float dx = Math.abs(left + (xs[i] - x0) / (x1 - x0) * (right - left) - x);
+                    if (dx < bd) { bd = dx; best = i; }
+                }
+            }
+            move(best);
+            return true;
         }
 
         @Override protected void onFocusChanged(boolean f, int dir, android.graphics.Rect r) { super.onFocusChanged(f, dir, r); invalidate(); }
@@ -896,7 +953,7 @@ public class AlmanacActivity extends ToolActivity {
                     c.drawRect(x, base - d, x + bw, base, p);
                 } else {
                     float y = base - Math.max(3 * d, v[i] / max * (base - top));
-                    if (i == n - 1) {
+                    if (i == (cur >= 0 ? cur : n - 1)) {
                         p.setStyle(Paint.Style.FILL);
                         c.drawRect(x, y, x + bw, base, p);
                     } else {
@@ -920,6 +977,16 @@ public class AlmanacActivity extends ToolActivity {
             p.setColor(INK);
             p.setStyle(Paint.Style.FILL);
             c.drawRect(0, base, w, base + d, p);
+            if (cur >= 0) {                                  // a tick under the picked bar
+                float cx = cur * slot + slot / 2;
+                c.drawRect(cx - bw / 2, base + 2 * d, cx + bw / 2, base + 3.5f * d, p);
+            }
+            if (isFocused()) {
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(1.5f * d);
+                c.drawRect(new RectF(d, d, getWidth() - d, getHeight() - d), p);
+                p.setStyle(Paint.Style.FILL);
+            }
         }
 
         private void line(Canvas c) {

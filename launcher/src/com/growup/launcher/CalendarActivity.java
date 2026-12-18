@@ -106,7 +106,7 @@ public class CalendarActivity extends ToolActivity {
         if (allowed(this)) agenda();
         else {
             top("Calendar", "needs permission");
-            para("Calendar needs to read the calendars on the phone. Allow it in the phone's settings for this launcher.", INK, 11);
+            para("Needs calendar access.", INK, 11);
         }
     }
 
@@ -119,7 +119,7 @@ public class CalendarActivity extends ToolActivity {
     private void agenda() {
         screen = 0;
         List<Ev> evs = upcoming(this, weeks * 7);
-        top("Calendar", evs.size() + " things · next " + weeks + " weeks");
+        top("Calendar", evs.size() + " events · " + weeks + " weeks");
         SimpleDateFormat day = new SimpleDateFormat("EEE d MMM", Locale.US);
         String last = "";
         View first = null;

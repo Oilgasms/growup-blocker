@@ -69,7 +69,7 @@ public class PhotosActivity extends ToolActivity {
         if (Roll.allowed(this)) load();
         else {
             top("Photos", "needs permission");
-            para("Photos needs to see the pictures on the phone. Allow it in the phone's settings for this launcher.", INK, 11);
+            para("Needs photo access.", INK, 11);
         }
     }
 
@@ -120,7 +120,7 @@ public class PhotosActivity extends ToolActivity {
         at = -1;
         big = null;
         final int g = ++gen;
-        top("Photos", items.size() + " on the phone · newest first");
+        top("Photos", items.size() + " photos");
         if (items.isEmpty()) { para("No photos yet.", FADE, 11); return; }
         if (focus >= shown) shown = (focus / PAGE + 1) * PAGE;
         int end = Math.min(shown, items.size());

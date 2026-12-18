@@ -91,14 +91,14 @@ final class ScreenTime {
         return out;
     }
 
-    /** Time on screen for each of the last n days (oldest first, today last), the apps over the last
-     *  seven, and how many times the phone was unlocked today. Android keeps about a week or two of
+    /** Time on screen for each of the last n days (oldest first, today last), each app by day, and
+     *  unlocks by day. Android keeps about a week or two of
      *  detail, so the oldest days can read as nothing. */
     static final class History {
         long[] days;
-        final Map<String, long[]> apps = new HashMap<String, long[]>();   // last 7 days, today last
+        final Map<String, long[]> apps = new HashMap<String, long[]>();   // per app, per day, today last
         final Map<String, String> labels = new HashMap<String, String>();
-        int pickups = -1;
+        int[] pickups;                                                    // unlocks per day (Android 9+), or null
     }
 
     static History history(Context c, int n) {
@@ -116,7 +116,7 @@ final class ScreenTime {
         long now = System.currentTimeMillis();
         mid[n] = now;
         Map<String, Long> open = new HashMap<String, Long>();
-        int pick = 0;
+        int[] pick = new int[n];
         try {
             UsageStatsManager um = (UsageStatsManager) c.getSystemService(Context.USAGE_STATS_SERVICE);
             UsageEvents ev = um.queryEvents(mid[0], now);
@@ -135,15 +135,15 @@ final class ScreenTime {
                 } else if (t == 16) {
                     for (Map.Entry<String, Long> o : open.entrySet()) spread(h, mid, o.getKey(), o.getValue(), ts);
                     open.clear();
-                } else if (t == 18 /* KEYGUARD_HIDDEN: an unlock */ && ts >= mid[n - 1]) {
-                    pick++;
+                } else if (t == 18 /* KEYGUARD_HIDDEN: an unlock */) {
+                    for (int i = n - 1; i >= 0; i--) if (ts >= mid[i]) { pick[i]++; break; }
                 }
             }
             for (Map.Entry<String, Long> o : open.entrySet()) spread(h, mid, o.getKey(), o.getValue(), now);
         } catch (Exception ignored) {
             return h;
         }
-        h.pickups = android.os.Build.VERSION.SDK_INT >= 28 ? pick : -1;
+        h.pickups = android.os.Build.VERSION.SDK_INT >= 28 ? pick : null;
         PackageManager pm = c.getPackageManager();
         for (String k : h.apps.keySet()) {
             String label;
@@ -160,11 +160,9 @@ final class ScreenTime {
             long a = Math.max(s, mid[i]), b = Math.min(e, mid[i + 1]);
             if (b <= a) continue;
             h.days[i] += b - a;
-            if (i >= n - 7) {
-                long[] w = h.apps.get(p);
-                if (w == null) { w = new long[7]; h.apps.put(p, w); }
-                w[i - (n - 7)] += b - a;
-            }
+            long[] w = h.apps.get(p);
+            if (w == null) { w = new long[n]; h.apps.put(p, w); }
+            w[i] += b - a;
         }
     }
 
