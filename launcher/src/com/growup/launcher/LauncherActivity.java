@@ -112,7 +112,7 @@ public class LauncherActivity extends Activity {
     private LinearLayout playPage, listenPage, listenDial, podBox;
     private View deskPage;
     private TextView todayDate, todayUp, listenUp;
-    private LinearLayout stravaBox, emailBox, frenchBox;
+    private LinearLayout stravaBox, emailBox, frenchBox, chessBox;
     private FlipClock clockFlip;
     private TextView homeHint, playTime, playLeft;
     private NowPlaying.DotBar playBar;
@@ -555,23 +555,25 @@ public class LauncherActivity extends Activity {
         stravaBox.setOrientation(LinearLayout.VERTICAL);
         frenchBox = new LinearLayout(this);                   // FRENCH ▸ leçon 3 · 8 cards
         frenchBox.setOrientation(LinearLayout.VERTICAL);
+        chessBox = new LinearLayout(this);                    // CHESS ▸ your move ×2
+        chessBox.setOrientation(LinearLayout.VERTICAL);
         shortcutBox.setOrientation(LinearLayout.VERTICAL);
         today.addView(shortcutBox);
         mixtapeBox = new LinearLayout(this);                  // Sundays: the week's mixtape
         mixtapeBox.setOrientation(LinearLayout.VERTICAL);
-        today.addView(mixtapeBox);
+        // mixtapeBox now lives in TOOLS (a sheet), not on TODAY
         todoBox = new LinearLayout(this);                     // TO DO ▸ 3 left
         todoBox.setOrientation(LinearLayout.VERTICAL);
-        today.addView(todoBox);
+        // todoBox now lives in TOOLS (a sheet), not on TODAY
         hockeyBox = new LinearLayout(this);                   // HOCKEY ▸ scores, standings, leaders
         hockeyBox.setOrientation(LinearLayout.VERTICAL);
-        today.addView(hockeyBox);
+        // hockeyBox now lives in TOOLS (a sheet), not on TODAY
         f1Box = new LinearLayout(this);                       // F1 ▸ next race, last podium, drivers
         f1Box.setOrientation(LinearLayout.VERTICAL);
-        today.addView(f1Box);
+        // f1Box now lives in TOOLS (a sheet), not on TODAY
         filmsBox = new LinearLayout(this);                    // FILMS ▸ what friends watched on Letterboxd
         filmsBox.setOrientation(LinearLayout.VERTICAL);
-        today.addView(filmsBox);
+        // filmsBox now lives in TOOLS (a sheet), not on TODAY
         timerView = timerRow();                               // alarms and timers live in the Clock app now,
         alarmBox = new LinearLayout(this);                    // focus and screen time are gone (kept, unshown, for old hooks)
         alarmBox.setOrientation(LinearLayout.VERTICAL);
@@ -952,12 +954,11 @@ public class LauncherActivity extends Activity {
         shortcutBox.removeAllViews();
         for (int i = 0; i < Config.SHORTCUTS.length; i++) {
             shortcutBox.addView(readLine(Config.SHORTCUTS[i]));
-            if (Config.SHORTCUTS[i].target.equals("read:workout")) shortcutBox.addView(stravaBox);
         }
-        if (stravaBox.getParent() == null) shortcutBox.addView(stravaBox);
-        shortcutBox.addView(frenchBox);
-        renderStrava();
+        shortcutBox.addView(frenchBox);                       // TODAY: workout, bible, french, chess
+        shortcutBox.addView(chessBox);
         renderFrench();
+        renderChess();
         if (todayDate != null) todayDate.setText(todayLine());
         renderHockey();
         renderF1();
@@ -2059,36 +2060,123 @@ public class LauncherActivity extends Activity {
         }).start();
     }
 
-    /** APPS page: the built-in TOOLS, each with what's live in it on the right. */
+    /** APPS page: TOOLS. The folding TODAY lines that moved here open as a sheet; the rest are pages or apps. */
     private void renderTools() {
         if (toolsBox == null) return;
         toolsBox.removeAllViews();
         if (!Sections.on(this, "tools")) return;
         toolsBox.addView(sectionLabel("TOOLS"));
-        BibleActivity.syncIfStale(getApplicationContext(), new Runnable() {
-            public void run() { handler.post(new Runnable() { public void run() { renderTools(); } }); }
-        });
         ChessActivity.refreshIfStale(getApplicationContext(), new Runnable() {
-            public void run() { handler.post(new Runnable() { public void run() { renderTools(); } }); }
+            public void run() { handler.post(new Runnable() { public void run() { renderChess(); } }); }
         });
-        tool("bible", BibleActivity.status(this), BibleActivity.class);
-        tool("passes", PassesActivity.count(this) == 0 ? "add one" : String.valueOf(PassesActivity.count(this)), PassesActivity.class);
-        tool("memo", MemoActivity.status(this), MemoActivity.class);
-        tool("chess", ChessActivity.status(this), ChessActivity.class);
-        tool("tuner", "e a d g b e", TunerActivity.class);
-        tool("french", FrenchActivity.status(this), FrenchActivity.class);
+        BibleActivity.syncIfStale(getApplicationContext(), null);
+        if (Sections.on(this, "f1")) { renderF1(); tool("f1", summaryOf(f1Box), sheetOpener("F1", f1Box, "f1")); }
+        if (Sections.on(this, "nhl") || Sections.on(this, "standings") || Sections.on(this, "leaders")) {
+            renderHockey(); tool("hockey", summaryOf(hockeyBox), sheetOpener("Hockey", hockeyBox, "hockey"));
+        }
+        if (Sections.on(this, "todo")) { refreshTodos(); tool("to do", summaryOf(todoBox), sheetOpener("To do", todoBox, "todo")); }
+        if (Sections.on(this, "films") && Films.setUp(this)) { renderFilms(); tool("films", summaryOf(filmsBox), sheetOpener("Films", filmsBox, "films")); }
+        tool("tuner", "e a d g b e", activity(TunerActivity.class));
+        tool("memo", MemoActivity.status(this), activity(MemoActivity.class));
+        tool("passes", PassesActivity.count(this) == 0 ? "add one" : String.valueOf(PassesActivity.count(this)), activity(PassesActivity.class));
+        final Intent strava = getPackageManager().getLaunchIntentForPackage("com.strava");
+        tool("strava", strava != null ? "open ↗" : "get it ↗", new Runnable() {
+            public void run() { go(strava != null ? strava : new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=com.strava"))); }
+        });
+        appTool("wealthsimple", "wealthsimple");
+        appTool("signal", "signal");
+        appTool("camera", "camera");
     }
 
-    private void tool(String name, String info, final Class<?> cls) {
+    private Runnable activity(final Class<?> cls) {
+        return new Runnable() { public void run() { go(new Intent(LauncherActivity.this, cls)); } };
+    }
+
+    /** A TOOLS row for an installed app found by its name; left out if it isn't installed. */
+    private void appTool(String name, String label) {
+        String pkg = null;
+        if (label.equals("camera")) {
+            ResolveInfo ri = getPackageManager().resolveActivity(new Intent(android.provider.MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA), 0);
+            if (ri != null && ri.activityInfo != null && !"android".equals(ri.activityInfo.packageName)) pkg = ri.activityInfo.packageName;
+        }
+        if (pkg == null) {
+            Intent main = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+            for (ResolveInfo ri : getPackageManager().queryIntentActivities(main, 0))
+                if (ri.loadLabel(getPackageManager()).toString().toLowerCase(Locale.US).startsWith(label)) { pkg = ri.activityInfo.packageName; break; }
+        }
+        if (pkg == null) return;
+        final String p = pkg;
+        tool(name, "open ↗", new Runnable() { public void run() { launchPackage(p); } });
+    }
+
+    /** The summary at the end of a folding line's head ("W 3–2 @ CGY · next sat"). */
+    private static String summaryOf(LinearLayout box) {
+        if (box == null || box.getChildCount() == 0 || !(box.getChildAt(0) instanceof ViewGroup)) return "";
+        ViewGroup head = (ViewGroup) box.getChildAt(0);
+        View last = head.getChildAt(head.getChildCount() - 1);
+        return last instanceof TextView ? ((TextView) last).getText().toString() : "";
+    }
+
+    /** Opens a folding line (hockey, F1, films, to do) unfolded, in a full-screen receipt sheet. */
+    private Runnable sheetOpener(final String title, final LinearLayout box, final String kind) {
+        return new Runnable() {
+            public void run() {
+                final SharedPreferences p = kind.equals("hockey") ? Hockey.prefs(LauncherActivity.this)
+                        : kind.equals("f1") ? F1.prefs(LauncherActivity.this)
+                        : kind.equals("films") ? Films.prefs(LauncherActivity.this)
+                        : getSharedPreferences(ReaderActivity.PREFS, MODE_PRIVATE);
+                final String key = kind.equals("todo") ? "todo_open" : "open";
+                p.edit().putBoolean(key, true).apply();
+                rerender(kind);
+                LinearLayout col = column();
+                final android.app.Dialog dlg = openSheet(col);
+                col.addView(sheetTitle(title));
+                if (box.getParent() != null) ((ViewGroup) box.getParent()).removeView(box);
+                col.addView(box);
+                dlg.setOnDismissListener(new android.content.DialogInterface.OnDismissListener() {
+                    public void onDismiss(android.content.DialogInterface di) {
+                        if (box.getParent() != null) ((ViewGroup) box.getParent()).removeView(box);
+                        p.edit().putBoolean(key, false).apply();
+                        rerender(kind);
+                        renderTools();
+                        restorePlace();
+                    }
+                });
+                showSheet(dlg, col);
+            }
+        };
+    }
+
+    private void rerender(String kind) {
+        if (kind.equals("hockey")) renderHockey();
+        else if (kind.equals("f1")) renderF1();
+        else if (kind.equals("films")) renderFilms();
+        else refreshTodos();
+    }
+
+    /** "f1 ........ next: Australian GP" with a seat for the raccoon, who brings that tool's prop. */
+    private void tool(String name, String info, final Runnable open) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        int v = (int) (3 * d);
+        row.setPadding(0, v, 0, v);
+        View seat = new View(this);
+        seat.setTag(Raccoon.SEAT);
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams((int) (30 * d), (int) (26 * d));
+        cp.rightMargin = (int) (6 * d);
+        row.addView(seat, cp);
         TextView l = make(13, INK);
         l.setText(name);
         TextView r = make(11.5f, FADE);
         r.setGravity(Gravity.END);
-        r.setText(info);
-        LinearLayout row = leaderRow(l, r, 6);
-        row.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View x) { go(new Intent(LauncherActivity.this, cls)); }
-        });
+        r.setSingleLine(true);
+        r.setEllipsize(TextUtils.TruncateAt.END);
+        r.setMaxWidth((int) (getResources().getDisplayMetrics().widthPixels * 0.5f));
+        r.setText(info == null ? "" : info);
+        LinearLayout lr = leaderRow(l, r, 3);
+        row.addView(lr, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        row.setOnClickListener(new View.OnClickListener() { public void onClick(View x) { open.run(); } });
         toolsBox.addView(dpad(row, INK, "tool:" + name));
     }
 
@@ -3503,6 +3591,20 @@ public class LauncherActivity extends Activity {
         restoreFocus(focusTag);
     }
 
+    /** CHESS ▸ ---- your move ×2 */
+    private void renderChess() {
+        if (chessBox == null) return;
+        Object focusTag = focusedTag();
+        chessBox.removeAllViews();
+        if (!Sections.on(this, "chess")) return;
+        LinearLayout head = lineHead("chess", "CHESS ▸", ChessActivity.status(this), null);
+        head.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View x) { go(new Intent(LauncherActivity.this, ChessActivity.class)); }
+        });
+        chessBox.addView(dpad(head, INK, "chess:fold"));
+        restoreFocus(focusTag);
+    }
+
     /** "FRI · 18 DEC" (and the countdown in December). */
     private String todayLine() {
         Calendar c = Calendar.getInstance();
@@ -3949,6 +4051,8 @@ public class LauncherActivity extends Activity {
         String t = s.target == null ? "" : s.target.trim();
         if (t.isEmpty()) {
             Toast.makeText(this, "Set a target for \"" + s.label + "\" in Config", Toast.LENGTH_LONG).show();
+        } else if (t.equals("read:bible")) {                  // the offline Bible: it ticks itself when all four are read
+            go(new Intent(this, BibleActivity.class));
         } else if (t.startsWith("read:")) {
             Streaks.mark(this, t);
             Intent r = new Intent(this, ReaderActivity.class);

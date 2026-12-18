@@ -300,6 +300,23 @@ final class Raccoon extends View implements ViewTreeObserver.OnPreDrawListener,
         if (tag.equals("f1:fold")) return "f1";
         if (tag.equals("films:fold")) return "films";
         if (tag.equals("french:fold")) return "french";
+        if (tag.equals("chess:fold")) return "chess";
+        if (tag.startsWith("tool:")) {                    // TOOLS on the APPS page: each brings its own prop
+            switch (tag.substring(5)) {
+                case "f1": return "f1";
+                case "hockey": return "hockey";
+                case "to do": return "todo";
+                case "films": return "films";
+                case "tuner": return "guitar";
+                case "memo": return "mixtape";
+                case "passes": return "pass";
+                case "strava": return Math.random() < 0.5 ? "bike" : "run";
+                case "wealthsimple": return "coin";
+                case "signal": return "chat";
+                case "camera": return "camera";
+                case "contacts": return "book";
+            }
+        }
         if (tag.equals("strava:fold")) return Math.random() < 0.5 ? "bike" : "run";   // a runner or a cyclist, at random
         return "";
     }
@@ -666,6 +683,27 @@ final class Raccoon extends View implements ViewTreeObserver.OnPreDrawListener,
             case "french": return new Acc[]{                  // a beret, tipped one way then the other
                     a(10, -2, "......K...", "..KKKKKKK.", "KKKKKKKKKK"),
                     a(10, -2, "...K......", ".KKKKKKK..", "KKKKKKKKKK")};
+            case "chess": return new Acc[]{                   // a pawn, hopped forward
+                    a(16, 4, "..K..", ".KWK.", "..K..", ".KWK.", ".KWK.", "KKKKK"),
+                    a(16, 2, "..K..", ".KWK.", "..K..", ".KWK.", ".KWK.", "KKKKK")};
+            case "guitar": return new Acc[]{                  // a little guitar, strummed (a note pops up)
+                    a(11, 5, "........KK", ".......K..", "......K...", ".KKK.K....", "KWWWK.....", "KWKWK.....", "KWWWK.....", ".KKK......"),
+                    a(11, 5, "........KK", "..K....K..", "..KK..K...", ".KKK.K....", "KWWWK.....", "KWKWK.....", "KWWWK.....", ".KKK......")};
+            case "pass": return new Acc[]{                    // a card, held up to the scanner
+                    a(15, 6, "KKKKKKK", "KWWWWWK", "KWKWKKK", "KWWWWWK", "KKKKKKK"),
+                    a(15, 4, "KKKKKKK", "KWWWWWK", "KWKWKKK", "KWWWWWK", "KKKKKKK")};
+            case "coin": return new Acc[]{                    // a coin, flipping
+                    a(16, -2, ".KKK.", "KWWWK", "KWKWK", "KWWWK", ".KKK."),
+                    a(16, -4, "..K..", "..K..", "..K..", "..K..", "..K..")};
+            case "chat": return new Acc[]{                    // a speech bubble, typing dots
+                    a(14, -8, ".KKKKKKK.", "KWWWWWWWK", "KWKWWWWWK", "KWWWWWWWK", ".KKKKKKK.", "..K......"),
+                    a(14, -8, ".KKKKKKK.", "KWWWWWWWK", "KWKWKWKWK", "KWWWWWWWK", ".KKKKKKK.", "..K......")};
+            case "camera": return new Acc[]{                  // a camera, and the flash
+                    a(14, 5, "..........", ".KK.......", "KKKKKKKK..", "KWWKKWWK..", "KWKWWKWK..", "KWWKKWWK..", "KKKKKKKK.."),
+                    a(14, 5, ".......K.K", ".KK.....K.", "KKKKKKKK.K", "KWWKKWWK..", "KWKWWKWK..", "KWWKKWWK..", "KKKKKKKK..")};
+            case "book": return new Acc[]{                    // the little black book, flipping
+                    a(16, 7, "KKKKKKK", "KWWWWWK", "KWKKKWK", "KWWWWWK", "KKKKKKK"),
+                    a(16, 7, "KKKKKKK", "KWWKWWK", "KWKKKWK", "KWWKWWK", "KKKKKKK")};
             case "mixtape": return new Acc[]{
                     a(15, 7, "KKKKKKK", "KWKWKWK", "KKKKKKK"), a(15, 7, "KKKKKKK", "KKWKWKK", "KKKKKKK")};
             case "run": return new Acc[]{

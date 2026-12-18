@@ -3,7 +3,8 @@
 A phone home screen printed like a thermal receipt, for an e-ink screen and a d-pad.
 
 1. **One page, one job.** HOME is the time and people. NOW PLAYING and LISTEN are audio.
-   TODAY is your day, as one list. Anything new fits one of these, or replaces something.
+   TODAY is your daily practice, four lines: workout, bible, french, chess. Everything you check rather
+   than practise (hockey, F1, films, to do) and the handy apps live in TOOLS on the APPS page.
 2. **Ink on paper.** The launcher prints in black, with one grey for small print. Colour is kept
    for the few places it means something: unread (red) and drafts (blue) in Messages, routes and
    pins on maps, and the optional Thermo-Autochrome roll and raccoon.
