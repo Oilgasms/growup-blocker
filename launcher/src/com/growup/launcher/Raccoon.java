@@ -319,6 +319,7 @@ final class Raccoon extends View implements ViewTreeObserver.OnPreDrawListener,
                 case "calendar": return "cal";
                 case "notes": return "todo";
                 case "photos": return "camera";
+                case "sounds": return "sleep";
             }
         }
         if (tag.equals("strava:fold")) return Math.random() < 0.5 ? "bike" : "run";   // a runner or a cyclist, at random
@@ -708,6 +709,11 @@ final class Raccoon extends View implements ViewTreeObserver.OnPreDrawListener,
             case "book": return new Acc[]{                    // the little black book, flipping
                     a(16, 7, "KKKKKKK", "KWWWWWK", "KWKKKWK", "KWWWWWK", "KKKKKKK"),
                     a(16, 7, "KKKKKKK", "KWWKWWK", "KWKKKWK", "KWWKWWK", "KKKKKKK")};
+            case "sleep": return new Acc[]{                   // a nightcap, and a z drifting up
+                    a(10, -6, "............KKKK", "..............K.", ".............K..", "............KKKK",
+                            "...KKKKK........", ".KKWWWWWKK......", "KKKKKKKKKKKW...."),
+                    a(10, -7, ".............KKKK", "...............K.", "..............K..", ".............KKKK", ".................",
+                            "...KKKKK.........", ".KKWWWWWKK.......", "KKKKKKKKKKKW.....")};
             case "calc": return new Acc[]{                    // an adding machine, the tape curling out
                     a(15, 3, "...W...", "...W...", "KKKKKKK", "KWWWWWK", "KKKKKKK", "KWKWKWK", "KKKKKKK"),
                     a(15, 1, "...W...", "...WK..", "...W...", "...W...", "KKKKKKK", "KWWWWWK", "KKKKKKK", "KWKWKWK", "KKKKKKK")};
