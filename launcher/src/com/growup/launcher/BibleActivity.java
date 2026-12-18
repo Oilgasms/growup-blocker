@@ -477,7 +477,7 @@ public class BibleActivity extends ToolActivity {
      */
     static List<Piece> speech(String intro, CharSequence shown) {
         List<Piece> out = new ArrayList<>();
-        out.add(new Piece(0, intro));
+        out.add(new Piece(0, plain(intro)));
         String s = shown.toString();
         Matcher m = Pattern.compile("\n\\s*\n").matcher(s);
         int from = 0, bufAt = -1;
@@ -485,8 +485,8 @@ public class BibleActivity extends ToolActivity {
         while (true) {
             boolean more = m.find();
             int end = more ? m.start() : s.length();
-            String p = s.substring(from, end).replaceAll("\\d+\u00A0", "").replaceAll("CHAPTER (\\d+)", "Chapter $1.")
-                    .replace('\n', ' ').trim();
+            String p = plain(s.substring(from, end).replaceAll("\\d+\u00A0", "").replaceAll("CHAPTER (\\d+)", "Chapter $1.")
+                    .replace('\n', ' '));
             if (!p.isEmpty()) {
                 if (!p.matches(".*[.!?;:,”’\"')]$")) p += ".";            // a heading or a line with no stop: pause a little
                 if (bufAt < 0) bufAt = from;
@@ -507,6 +507,21 @@ public class BibleActivity extends ToolActivity {
         }
         if (buf.length() > 0) out.add(new Piece(bufAt, buf.toString().trim()));
         return out;
+    }
+
+    /**
+     * Only plain letters and ordinary punctuation reach the voice: curly quotes go (an apostrophe inside
+     * a word stays, as a straight one), dashes become a comma's pause, anything else odd becomes a space.
+     */
+    static String plain(String s) {
+        return s.replaceAll("(?<=\\p{L})[’‘](?=\\p{L})", "'")
+                .replaceAll("[“”„«»‘’\"]", "")
+                .replaceAll("\\s*[—–―‒]+\\s*", ", ")
+                .replaceAll("[^\\p{L}\\p{N}\\s.,;:!?'()-]", " ")
+                .replaceAll("\\s+([.,;:!?])", "$1")
+                .replaceAll(",\\s*([.,;:!?])", "$1")
+                .replaceAll("\\s{2,}", " ")
+                .trim();
     }
 
     /** Where the page is scrolled to: start reading from there (from the top, the reference first). */
@@ -545,7 +560,9 @@ public class BibleActivity extends ToolActivity {
                 tts = null; listening = false; mark();
                 return;
             }
-            if (tts.setLanguage(Locale.getDefault()) < 0 && tts.setLanguage(Locale.US) < 0) {
+            android.speech.tts.Voice v = tts.getDefaultVoice();             // the very voice the settings sample plays
+            if (v != null && "en".equals(v.getLocale().getLanguage())) tts.setVoice(v);
+            else if (tts.setLanguage(Locale.getDefault()) < 0 && tts.setLanguage(Locale.US) < 0) {
                 toast("The voice has no English: add it in its settings");
                 listening = false; mark();
                 return;
@@ -556,6 +573,8 @@ public class BibleActivity extends ToolActivity {
                 public void onDone(String id) { h.post(() -> heard(id, true)); }
             });
             ttsReady = true;
+            android.speech.tts.Voice now = tts.getVoice();
+            if (now != null) toast("Voice: " + now.getName());
             if (listening) say();
         }));
     }
