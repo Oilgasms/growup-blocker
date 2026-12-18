@@ -289,7 +289,7 @@ final class Raccoon extends View implements ViewTreeObserver.OnPreDrawListener,
         }
     }
 
-    /** Which prop a TODAY line hands the raccoon: dumbbell, Bible, pencil, stick, flag, popcorn, shoes or bike. */
+    /** Which prop a TODAY line hands the raccoon: dumbbell, Bible, pencil, stick, flags, popcorn, shoes or bike. */
     private static String lineKind(Context c, String tag) {
         if (tag.equals("today:read:workout")) return "workout";
         if (tag.equals("today:read:bible")) return "bible";
@@ -684,9 +684,9 @@ final class Raccoon extends View implements ViewTreeObserver.OnPreDrawListener,
             case "films": return new Acc[]{
                     a(16, 7, "W.W.W.", "RWRWRW", "RWRWRW", ".RWRW.", ".RWRW."),
                     a(16, 6, ".W.W.W", "RWRWRW", "RWRWRW", ".RWRW.", ".RWRW.")};
-            case "french": return new Acc[]{                  // a beret, tipped one way then the other
-                    a(10, -2, "......K...", "..KKKKKKK.", "KKKKKKKKKK"),
-                    a(10, -2, "...K......", ".KKKKKKK..", "KKKKKKKKKK")};
+            case "french": return new Acc[]{                  // the fleurdelisé, waving: cross and four fleurs
+                    a(17, -9, "KKKKKWKKKK", "KKWKKWKKWK", "KKKKKWKKKK", "KWWWWWWWWW", "KKKKKWKKKK", "KKWKKWKKWK", "KKKKKWKKKK", "K", "K"),
+                    a(17, -9, "KKKKKW....", "KKWKKWKKKK", "KKKKKWKKWK", "KWWWWWKKKK", "KKKKKWWWWW", "KKWKKWKKKK", "KKKKKWKKWK", "K.....KKKK", "K")};
             case "chess": return new Acc[]{                   // a pawn, hopped forward
                     a(16, 4, "..K..", ".KWK.", "..K..", ".KWK.", ".KWK.", "KKKKK"),
                     a(16, 2, "..K..", ".KWK.", "..K..", ".KWK.", ".KWK.", "KKKKK")};
