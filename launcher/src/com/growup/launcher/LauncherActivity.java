@@ -112,6 +112,8 @@ public class LauncherActivity extends Activity {
     private LinearLayout playPage, listenPage, listenDial, podBox;
     private View deskPage;
     private TextView todayDate, todayUp;
+    private LinearLayout stravaBox, emailBox;
+    private FlipClock clockFlip;
     private TextView homeHint, playTime, playLeft;
     private NowPlaying.DotBar playBar;
     private MediaController watched;
@@ -246,7 +248,15 @@ public class LauncherActivity extends Activity {
                 public void run() { handler.post(new Runnable() { public void run() { renderFilms(); } }); }
             });
         }
-        ReaderActivity.prefetchAll(getApplicationContext());     // workout · bible · news open at once
+        ReaderActivity.prefetchAll(getApplicationContext());     // workout · bible open at once
+        if (Sections.on(this, "strava") && Strava.connected(this)) {
+            final Context sc = getApplicationContext();
+            new Thread(new Runnable() {
+                public void run() {
+                    if (Strava.refresh(sc, false)) handler.post(new Runnable() { public void run() { renderStrava(); } });
+                }
+            }).start();
+        }
         Podcasts.keep(getApplicationContext(), new Runnable() {  // keep AntennaPod awake, and feed LISTEN
             public void run() { renderPods(); }
         });
@@ -390,22 +400,35 @@ public class LauncherActivity extends Activity {
         dateView.setLetterSpacing(0.28f);
         col.addView(dateView);
 
-        clockView = make(48 * HOME_K, INK);
-        clockView.setTypeface(Fonts.display(this));
-        clockView.setGravity(Gravity.CENTER);
-        clockView.setPadding(0, (int) (2 * d), 0, 0);
-        clockView.setOnClickListener(new View.OnClickListener() {
+        clockView = make(48 * HOME_K, INK);                   // (kept for old hooks; the flip cards show the time)
+        clockFlip = new FlipClock(this, 76);
+        final android.widget.FrameLayout clockBox = new android.widget.FrameLayout(this);
+        clockBox.setPadding((int) (8 * d), (int) (6 * d), (int) (8 * d), (int) (6 * d));
+        clockBox.addView(clockFlip, new android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        clockBox.setOnClickListener(new View.OnClickListener() {
             public void onClick(View x) { openClock(); }
         });
-        clockView.setOnLongClickListener(new View.OnLongClickListener() {
+        clockBox.setOnLongClickListener(new View.OnLongClickListener() {
             public boolean onLongClick(View x) {
                 if (!Sections.on(LauncherActivity.this, "torch") && !torchOn) return false;
                 setTorch(!torchOn);
                 return true;
             }
         });
-        dpad(clockView, INK, "clock");
-        col.addView(clockView);
+        clockBox.setFocusable(true);                          // black cards: focus is an outline, not a fill
+        clockBox.setTag("clock");
+        StateListDrawable cbg = new StateListDrawable();
+        android.graphics.drawable.GradientDrawable ring = new android.graphics.drawable.GradientDrawable();
+        ring.setStroke(Math.max(2, (int) (2 * d)), INK);
+        cbg.addState(new int[]{android.R.attr.state_pressed}, ring);
+        cbg.addState(new int[]{android.R.attr.state_focused}, ring);
+        cbg.addState(new int[]{}, new ColorDrawable(0));
+        clockBox.setBackground(cbg);
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        clp.topMargin = (int) (6 * d);
+        clp.bottomMargin = (int) (6 * d);
+        col.addView(clockBox, clp);
 
         glanceView = make(9.5f * HOME_K, BLUE);
         glanceView.setLetterSpacing(0.2f);
@@ -461,6 +484,11 @@ public class LauncherActivity extends Activity {
         homeAppsBox = new LinearLayout(this);
         homeAppsBox.setOrientation(LinearLayout.VERTICAL);
         col.addView(homeAppsBox, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        emailBox = new LinearLayout(this);                    // [ email  3 ]: one press, unread count in red
+        emailBox.setOrientation(LinearLayout.VERTICAL);
+        col.addView(emailBox, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         mediaBox = new LinearLayout(this);
@@ -533,7 +561,9 @@ public class LauncherActivity extends Activity {
         date.setPadding(0, (int) (2 * d), 0, (int) (6 * d));
         today.addView(date, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         todayDate = date;
-        shortcutBox = new LinearLayout(this);                 // workout, bible, news
+        shortcutBox = new LinearLayout(this);                 // workout, STRAVA, bible
+        stravaBox = new LinearLayout(this);
+        stravaBox.setOrientation(LinearLayout.VERTICAL);
         shortcutBox.setOrientation(LinearLayout.VERTICAL);
         today.addView(shortcutBox);
         mixtapeBox = new LinearLayout(this);                  // Sundays: the week's mixtape
@@ -904,6 +934,7 @@ public class LauncherActivity extends Activity {
         Object focusTag = focusedTag();
         Date now = new Date();
         clockView.setText(new SimpleDateFormat(Config.CLOCK_24H ? "HH:mm" : "h:mm", Locale.US).format(now));
+        clockFlip.setTime(clockView.getText().toString());
         dateView.setText(kicker(now));
         refreshGlance();
         long fu = Focus.until(this);
@@ -922,12 +953,18 @@ public class LauncherActivity extends Activity {
             first = false;
             homeAppsBox.addView(homeAppRow(a.label, pkg));
         }
+        renderEmailButton();
 
         if (Sections.on(this, "media")) refreshMedia();
         else { mediaBox.removeAllViews(); showPlayPage(false); }
 
         shortcutBox.removeAllViews();
-        for (int i = 0; i < Config.SHORTCUTS.length; i++) shortcutBox.addView(readLine(Config.SHORTCUTS[i]));
+        for (int i = 0; i < Config.SHORTCUTS.length; i++) {
+            shortcutBox.addView(readLine(Config.SHORTCUTS[i]));
+            if (Config.SHORTCUTS[i].target.equals("read:workout")) shortcutBox.addView(stravaBox);
+        }
+        if (stravaBox.getParent() == null) shortcutBox.addView(stravaBox);
+        renderStrava();
         if (todayDate != null) todayDate.setText(todayLine());
         renderHockey();
         renderF1();
@@ -3366,6 +3403,127 @@ public class LauncherActivity extends Activity {
 
     private static boolean items0(Context c) { return Todos.load(c).isEmpty(); }
 
+    // ---------------------------------------------------------------- email button (home)
+    private void renderEmailButton() {
+        if (emailBox == null) return;
+        Object focusTag = focusedTag();
+        emailBox.removeAllViews();
+        if (!Sections.on(this, "emailbtn")) return;
+        int n = emailUnread();
+        LinearLayout b = new LinearLayout(this);
+        b.setOrientation(LinearLayout.HORIZONTAL);
+        b.setGravity(Gravity.CENTER);
+        int pv = (int) (10 * d);
+        b.setPadding(pv, pv, pv, pv);
+        TextView t = make(13 * HOME_K, INK);
+        t.setTypeface(Fonts.monoBold(this));
+        t.setText("email");
+        b.addView(t);
+        if (n > 0) {
+            TextView c = make(12 * HOME_K, RED);
+            c.setTypeface(Fonts.monoBold(this));
+            c.setText("  " + n);
+            b.addView(c);
+        }
+        b.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View x) { openEmail(); }
+        });
+        dpad(b, INK, "home:email");
+        android.graphics.drawable.GradientDrawable box = new android.graphics.drawable.GradientDrawable();
+        box.setStroke(Math.max(2, (int) (2 * d)), INK);
+        StateListDrawable bg = new StateListDrawable();             // a printed box; filled black when selected
+        bg.addState(new int[]{android.R.attr.state_pressed}, new ColorDrawable(INK));
+        bg.addState(new int[]{android.R.attr.state_focused}, new ColorDrawable(INK));
+        bg.addState(new int[]{}, box);
+        b.setBackground(bg);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = (int) (12 * d);
+        emailBox.addView(b, lp);
+        restoreFocus(focusTag);
+    }
+
+    /** Unread mail: notifications from the mail apps (yours, and the usual ones). */
+    private int emailUnread() {
+        java.util.Set<String> pk = new java.util.HashSet<String>(java.util.Arrays.asList(Config.EMAIL_APPS));
+        try {
+            android.content.pm.ResolveInfo ri = getPackageManager().resolveActivity(
+                    new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_EMAIL), 0);
+            if (ri != null && ri.activityInfo != null) pk.add(ri.activityInfo.packageName);
+        } catch (Exception ignored) {}
+        int n = 0;
+        for (String p : pk) {
+            int c = NotifService.count(p);
+            n += c > 1 ? c - 1 : c;                               // leave out the "3 new emails" summary
+        }
+        return n;
+    }
+
+    // ---------------------------------------------------------------- STRAVA (TODAY, under workout)
+    private void renderStrava() {
+        if (stravaBox == null) return;
+        Object focusTag = focusedTag();
+        stravaBox.removeAllViews();
+        if (!Sections.on(this, "strava")) return;
+        final SharedPreferences p = Strava.prefs(this);
+        final boolean on = Strava.connected(this);
+        final boolean open = on && p.getBoolean("open", false);
+        double[] wk = Strava.week(this);
+        double tot = 0;
+        for (double k : wk) tot += k;
+        List<Strava.Act> acts = Strava.acts(this);
+        String sum = !on ? "connect it" : acts.isEmpty() && p.getLong("at", 0) == 0 ? "once you're online"
+                : tot > 0 ? Strava.km(tot) + " this week" : "rest week so far";
+        LinearLayout head = lineHead("strava", open ? "STRAVA ▾" : "STRAVA ▸", sum, null);
+        head.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View x) {
+                if (!on) { startActivity(new Intent(LauncherActivity.this, StravaActivity.class)); return; }
+                p.edit().putBoolean("open", !open).apply();
+                renderStrava();
+                if (!open) Anim.lines(stravaBox, 1);
+            }
+        });
+        head.setOnLongClickListener(new View.OnLongClickListener() {
+            public boolean onLongClick(View x) {
+                if (!on) { startActivity(new Intent(LauncherActivity.this, StravaActivity.class)); return true; }
+                Toast.makeText(LauncherActivity.this, "Updating Strava…", Toast.LENGTH_SHORT).show();
+                final Context ac = getApplicationContext();
+                new Thread(new Runnable() {
+                    public void run() {
+                        Strava.refresh(ac, true);
+                        handler.post(new Runnable() { public void run() { renderStrava(); } });
+                    }
+                }).start();
+                return true;
+            }
+        });
+        stravaBox.addView(dpad(head, INK, "strava:fold"));
+        if (!open) { restoreFocus(focusTag); return; }
+
+        stravaBox.addView(new Strava.WeekBars(this, wk), new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        for (int i = 0; i < Math.min(3, acts.size()); i++) {
+            Strava.Act a = acts.get(i);
+            String day = new SimpleDateFormat("EEE", Locale.US).format(new Date(a.at)).toLowerCase(Locale.US);
+            String left = day + "  " + Strava.word(a) + (a.metres >= 100 ? " · " + Strava.km(a.metres / 1000.0) : "");
+            String pace = Strava.pace(a);
+            stravaBox.addView(row(left, Strava.time(a.seconds) + (pace.isEmpty() ? "" : " · " + pace)));
+        }
+        if (acts.isEmpty()) stravaBox.addView(row("nothing in the last two weeks", ""));
+        TextView go = make(11, RED);
+        go.setTypeface(Fonts.monoBold(this));
+        go.setText("▸ open Strava");
+        go.setPadding(0, (int) (8 * d), 0, (int) (8 * d));
+        go.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View x) {
+                Intent i = getPackageManager().getLaunchIntentForPackage(Strava.PKG);
+                if (i != null) go(i);
+                else go(new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.strava.com/dashboard")));
+            }
+        });
+        stravaBox.addView(dpad(go, RED, "strava:app"));
+        restoreFocus(focusTag);
+    }
+
     /** "FRI · 18 DEC" (and the countdown in December). */
     private String todayLine() {
         Calendar c = Calendar.getInstance();
@@ -3376,16 +3534,18 @@ public class LauncherActivity extends Activity {
         return s;
     }
 
-    /** A TODAY line: its raccoon, NAME ▸, a dashed lead, then a blue summary (with DONE · in red once done). */
+    /** A TODAY line: a seat for the raccoon, NAME ▸, a dashed lead, then a blue summary (with DONE · in red once done). */
     private LinearLayout lineHead(String kind, String label, String summary, String stamp) {
         LinearLayout head = new LinearLayout(this);
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.setPadding(0, (int) (4 * d), 0, (int) (4 * d));
         head.setMinimumHeight((int) (42 * d));
-        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        cp.rightMargin = (int) (8 * d);
-        head.addView(new LineCoon(this, kind), cp);
+        View seat = new View(this);                           // where the raccoon sits when you're on this line
+        seat.setTag(Raccoon.SEAT);
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams((int) (30 * d), (int) (26 * d));
+        cp.rightMargin = (int) (6 * d);
+        head.addView(seat, cp);
         TextView t = make(9.5f, INK);
         t.setTypeface(Fonts.monoBold(this));
         t.setLetterSpacing(0.3f);

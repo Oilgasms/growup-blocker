@@ -95,7 +95,6 @@ final class Config {
     static final Shortcut[] SHORTCUTS = {
         new Shortcut("workout",       "read:workout"),
         new Shortcut("bible reading", "read:bible"),
-        new Shortcut("news brief",    "read:news"),
     };
 
     /**

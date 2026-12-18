@@ -23,6 +23,10 @@ import java.util.Calendar;
 final class Raccoon extends View implements ViewTreeObserver.OnPreDrawListener,
         ViewTreeObserver.OnGlobalFocusChangeListener, ViewTreeObserver.OnTouchModeChangeListener {
 
+    /** Tag of the empty spot at the start of a TODAY line where the raccoon sits. */
+    static final String SEAT = "coonseat";
+    private static final long ACT = 2400, BEAT = 340;
+
     // K ink, G grey fur, L light fur, W white, R red.
     static final String[] WALK1 = {
             "............K...K....",
@@ -158,6 +162,7 @@ final class Raccoon extends View implements ViewTreeObserver.OnPreDrawListener,
 
     /** Lying down: the blink frame without legs, drawn 2 pixels lower. */
     static final String[] SLEEP = java.util.Arrays.copyOf(BLINK, BLINK.length - 2);
+    static final String[] BIKE = java.util.Arrays.copyOf(WALK1, WALK1.length - 2);       // legs tucked onto the pedals
     static final String[] FOX_SLEEP = java.util.Arrays.copyOf(FOX_BLINK, FOX_BLINK.length - 2);
 
     /** In ReaderActivity.PREFS: comma-separated names; a waiting message from one turns it into a fox. */
@@ -200,6 +205,8 @@ final class Raccoon extends View implements ViewTreeObserver.OnPreDrawListener,
 
     // mood, worked out when the selection changes (not every frame)
     private Acc hat, prop;
+    private Acc[] acting;                      // a TODAY line's prop, two frames: acted out on arriving
+    private String actKind = "";
     private boolean celebrate, bedtime, fox;
 
     Raccoon(Activity a) {
@@ -262,6 +269,8 @@ final class Raccoon extends View implements ViewTreeObserver.OnPreDrawListener,
         String tag = tagOf(f);
         prop = null;
         celebrate = false;
+        actKind = lineKind(c, tag);
+        acting = lineProps(actKind);
         if (tag.startsWith("media:")) {
             MediaController mc = Media.current(c);
             if (mc != null && Media.isPlaying(mc)) prop = NOTE1;
@@ -278,6 +287,20 @@ final class Raccoon extends View implements ViewTreeObserver.OnPreDrawListener,
         } else if (tag.startsWith("today:")) {
             celebrate = Streaks.doneToday(c, tag.substring("today:".length()));
         }
+    }
+
+    /** Which prop a TODAY line hands the raccoon: dumbbell, Bible, pencil, stick, flag, popcorn, shoes or bike. */
+    private static String lineKind(Context c, String tag) {
+        if (tag.equals("today:read:workout")) return "workout";
+        if (tag.equals("today:read:bible")) return "bible";
+        if (tag.equals("today:read:news")) return "news";
+        if (tag.equals("today:mixtape")) return "mixtape";
+        if (tag.equals("todo:fold")) return "todo";
+        if (tag.equals("nhl:fold")) return "hockey";
+        if (tag.equals("f1:fold")) return "f1";
+        if (tag.equals("films:fold")) return "films";
+        if (tag.equals("strava:fold")) return Strava.lastWasRide(c) ? "bike" : "run";
+        return "";
     }
 
     private static String tagOf(View v) {
@@ -299,11 +322,18 @@ final class Raccoon extends View implements ViewTreeObserver.OnPreDrawListener,
         if (isInTouchMode() || !Sections.on(getContext(), "raccoon")) return false;
         View f = act.getCurrentFocus();
         if (f == null || f == this || !f.isShown()) return false;
-        if (f instanceof android.view.ViewGroup && f.findViewWithTag(LineCoon.TAG) != null) return false;   // a TODAY line has its own
-        f.getLocationInWindow(tmp);
+        View seat = f instanceof android.view.ViewGroup ? f.findViewWithTag(SEAT) : null;
         getLocationInWindow(me);
-        float tx = tmp[0] - me[0] - w + 4 * density,      // tucks 4dp into the highlight
-                ty = tmp[1] - me[1] + (f.getHeight() - h) / 2f;
+        float tx, ty;
+        if (seat != null) {                                // a TODAY line keeps a seat for it, inside the line
+            seat.getLocationInWindow(tmp);
+            tx = tmp[0] - me[0] + (seat.getWidth() - w) / 2f;
+            ty = tmp[1] - me[1] + (seat.getHeight() - h) / 2f;
+        } else {
+            f.getLocationInWindow(tmp);
+            tx = tmp[0] - me[0] - w + 4 * density;         // tucks 4dp into the highlight
+            ty = tmp[1] - me[1] + (f.getHeight() - h) / 2f;
+        }
         if (tx < 0) tx = 0;
         if (ty < -h || ty > getHeight()) return false;     // scrolled out of sight
         out[0] = tx;
@@ -354,6 +384,19 @@ final class Raccoon extends View implements ViewTreeObserver.OnPreDrawListener,
         if (!moving && asleep()) {
             Acc cap = bedtime ? NIGHTCAP : hat;
             paint(c, paint, fox ? FOX_SLEEP : SLEEP, cap, zTick ? Z1 : Z2, ox, oy + 2 * px, px, palette(getContext()));
+            return;
+        }
+        if (acting != null) {                              // a TODAY line: hold its prop, and act it out on arriving
+            boolean act = !moving && now - arrived < ACT;
+            int beat = act ? (int) (((now - arrived) / BEAT) % 2) : 0;
+            if (act) postInvalidateDelayed(BEAT / 2);
+            String[] fr = actKind.equals("bike") ? BIKE : actKind.equals("run") && beat == 1 ? WALK2
+                    : moving ? frame : (blinking ? BLINK : WALK1);
+            if (moving && !actKind.equals("bike")) {
+                paint(c, paint, frame, hat, null, ox, oy + hop, px, palette(getContext()));
+                return;
+            }
+            paint(c, paint, fr, hat, acting[beat], ox, oy + hop, px, palette(getContext()));
             return;
         }
         Acc extra = prop;
@@ -590,5 +633,44 @@ final class Raccoon extends View implements ViewTreeObserver.OnPreDrawListener,
                 tick();
             }
         }, 1500);
+    }
+
+    // ---------------------------------------------------------------- the props, two frames each
+    private static Acc a(int x, int y, String... rows) { return new Acc(x, y, rows); }
+
+    private static final String[] BELL = {"K.........K", "KK.......KK", "KKKKKKKKKKK", "KK.......KK", "K.........K"};
+
+    static Acc[] lineProps(String kind) {
+        if (kind == null) return null;
+        switch (kind) {
+            case "workout": return new Acc[]{a(10, -4, BELL), a(10, -7, BELL)};
+            case "bible": return new Acc[]{
+                    a(16, 8, "KKKKKKKK.", "KWWWKWWWK", "KWGWKWGWK", "KWWWKWWWK", "KKKKKKKKK"),
+                    a(16, 8, "KKKKKKKK.", "KWWWKKWWK", "KWGWKKGWK", "KWWWKKWWK", "KKKKKKKKK")};
+            case "news": return new Acc[]{
+                    a(15, 6, "KKKKKKKK", "KWRRRRWK", "KWWWWWWK", "KWGGWGGK", "KWGGWGGK", "KKKKKKKK"),
+                    a(15, 5, "KKKKKKKK", "KWRRRRWK", "KWWWWWWK", "KWGGWGGK", "KWGGWGGK", "KKKKKKKK")};
+            case "todo": return new Acc[]{
+                    a(17, 5, "....K", "...KR", "..KW.", ".KW..", "KK..."),
+                    a(18, 6, "....K", "...KR", "..KW.", ".KW..", "KK...")};
+            case "hockey": return new Acc[]{
+                    a(16, 8, "K...........", ".K..........", "..K.........", "...K........", "....K.......", ".....K......", ".....KKRRK...KK"),
+                    a(16, 8, "K...........", ".K..........", "..K.........", "...K........", "....K.......", ".....K......", ".....KKRRK.KK..")};
+            case "f1": return new Acc[]{
+                    a(17, -6, "K.KWKW", "KKWKWK", "K.KWKW", "KWKWK.", "K.....", "K....."),
+                    a(17, -6, "K.KWK.", "KKWKWK", "K.KWKW", "K.KWKW", "K.....", "K.....")};
+            case "films": return new Acc[]{
+                    a(16, 7, "W.W.W.", "RWRWRW", "RWRWRW", ".RWRW.", ".RWRW."),
+                    a(16, 6, ".W.W.W", "RWRWRW", "RWRWRW", ".RWRW.", ".RWRW.")};
+            case "mixtape": return new Acc[]{
+                    a(15, 7, "KKKKKKK", "KWKWKWK", "KKKKKKK"), a(15, 7, "KKKKKKK", "KKWKWKK", "KKKKKKK")};
+            case "run": return new Acc[]{
+                    a(-6, 9, ".KKK..................", "......................", "KKK...................", "......................", "......................", "...........RR.....RR..", "...........RRW....RRW.", "...........KKKK...KKKK"),
+                    a(-6, 9, "KKK..................", ".....................", ".KKK.................", ".....................", ".....................", "............RR...RR..", "............RRW..RRW.", "............KKKK.KKKK")};
+            case "bike": return new Acc[]{
+                    a(-1, 3, ".R..................", "..RR................", "....RRR.............", ".......RRRR.........", "...........RRRRRRRR.", "....................", "....................", "....................", "................KK..", "...............K....", "..............K.....", "......K......KK.....", "..KKK..K....K..KKK..", ".K.K.K.K...K..KKK.K.", "K..K..K.K.K..K..K..K", "KKKKKKKKKK...KKKKKKK", "K..K..K..KK..K..K..K", ".K.K.K........K.K.K.", "..KKK..........KKK.."),
+                    a(-1, 4, ".RR..RR.............", "...RR..R............", "........RRR.........", "...........RRRRRRRR.", "....................", "....................", "....................", "................KK..", "...............K....", "..............K.....", "......K......KK.....", "..KKK..K....K..KKK..", ".K...K.K...K..KK..K.", "K.K.K.K.K.K..K.KKK.K", "K..KKKKKKK...K..K..K", "K.K.K.K..KK..K.K.K.K", ".K...K........K...K.", "..KKK..........KKK..")};
+            default: return null;
+        }
     }
 }
