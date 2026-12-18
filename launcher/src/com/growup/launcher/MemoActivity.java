@@ -17,6 +17,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 
 import java.io.File;
 import java.text.SimpleDateFormat;
@@ -28,7 +29,8 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * MEMO: hold OK (or hold the tape) to record, let go to stop. The cassette's reels turn while it records
+ * MEMO: a switch for TASK or SONG IDEA. A task: hold OK (or hold the tape) to record, let go to stop, and
+ * it goes on TO DO. A song idea: press OK once to start and once to stop; it stays on the tape only. The cassette's reels turn while it records
  * or plays. Each memo also lands on TO DO as "▶ memo 0:07 · thu 4:12pm", and pressing that plays it.
  */
 public class MemoActivity extends ToolActivity {
@@ -41,7 +43,10 @@ public class MemoActivity extends ToolActivity {
     private File recFile, playing;
     private long recStart;
     private boolean okDown;
-    private String fromTodo;                              // opened from a TO DO line: offer to tick it
+    private String fromTodo;
+    private boolean song;                                 // the switch: false = task, true = song idea
+    private LinearLayout modeSwitch;
+    private TextView taskSide, songSide;                              // opened from a TO DO line: offer to tick it
 
     static File dir(Context c) {
         File d = new File(c.getFilesDir(), "memos");
@@ -50,13 +55,15 @@ public class MemoActivity extends ToolActivity {
     }
 
     static List<File> memos(Context c) {
-        File[] f = dir(c).listFiles((x, n) -> n.endsWith(".m4a"));
+        File[] f = dir(c).listFiles((x, n) -> n.endsWith(".m4a") && !n.startsWith("rec.tmp"));
         List<File> out = new ArrayList<>(f == null ? new ArrayList<File>() : Arrays.asList(f));
         out.sort(Comparator.comparingLong(MemoActivity::when).reversed());
         return out;
     }
 
-    /** memo_<millis>_<seconds>.m4a */
+    static boolean isSong(File f) { return f.getName().startsWith("song_"); }
+
+    /** memo_<millis>_<seconds>.m4a, or song_… for a song idea */
     static long when(File f) {
         try { return Long.parseLong(f.getName().split("_")[1]); } catch (Exception e) { return f.lastModified(); }
     }
@@ -98,12 +105,40 @@ public class MemoActivity extends ToolActivity {
     }
 
     private void page() {
-        top("Memo", "hold OK to record · let go to stop");
+        top("Memo", "");
+        song = getSharedPreferences("memo", MODE_PRIVATE).getBoolean("song", false);
+        modeSwitch = new LinearLayout(this);
+        int pad = (int) (3 * d);
+        modeSwitch.setPadding(pad, pad, pad, pad);
+        taskSide = side("TASK");
+        songSide = side("♪ SONG IDEA");
+        modeSwitch.addView(taskSide, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        modeSwitch.addView(songSide, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        taskSide.setOnClickListener(v -> setSong(false));
+        songSide.setOnClickListener(v -> setSong(true));
+        modeSwitch.setFocusable(true);
+        modeSwitch.setTag("switch");
+        modeSwitch.setOnClickListener(v -> setSong(!song));
+        android.graphics.drawable.StateListDrawable bg = new android.graphics.drawable.StateListDrawable();
+        android.graphics.drawable.GradientDrawable ring = new android.graphics.drawable.GradientDrawable();
+        ring.setStroke(Math.max(2, (int) (2.5f * d)), INK);
+        android.graphics.drawable.GradientDrawable thin = new android.graphics.drawable.GradientDrawable();
+        thin.setStroke(Math.max(1, (int) d), INK);
+        bg.addState(new int[]{android.R.attr.state_focused}, ring);
+        bg.addState(new int[]{}, thin);
+        modeSwitch.setBackground(bg);
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        sp.bottomMargin = (int) (4 * d);
+        body.addView(modeSwitch, sp);
         tape = new Cassette(this, d);
         tape.setFocusable(true);
         tape.setFocusableInTouchMode(false);
         tape.setTag("tape");
         tape.setOnTouchListener((v, e) -> {
+            if (song) {                                   // one tap starts, one tap stops
+                if (e.getAction() == MotionEvent.ACTION_UP) { if (rec == null) startRec(); else stopRec(); }
+                return true;
+            }
             if (e.getAction() == MotionEvent.ACTION_DOWN) { startRec(); return true; }
             if (e.getAction() == MotionEvent.ACTION_UP || e.getAction() == MotionEvent.ACTION_CANCEL) { stopRec(); return true; }
             return true;
@@ -111,8 +146,36 @@ public class MemoActivity extends ToolActivity {
         LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (170 * d));
         tp.topMargin = (int) (6 * d);
         body.addView(tape, tp);
-        list();
+        setSong(song);
         tape.requestFocus();
+    }
+
+    private TextView side(String s) {
+        TextView t = text(11, INK, true);
+        t.setGravity(android.view.Gravity.CENTER);
+        t.setLetterSpacing(0.12f);
+        t.setText(s);
+        t.setPadding(0, (int) (8 * d), 0, (int) (8 * d));
+        return t;
+    }
+
+    /** The switch: TASK (hold to record, goes on TO DO) or SONG IDEA (press to start and stop, tape only). */
+    private void setSong(boolean s) {
+        if (rec != null) return;                          // not mid-recording
+        song = s;
+        getSharedPreferences("memo", MODE_PRIVATE).edit().putBoolean("song", s).apply();
+        taskSide.setBackgroundColor(s ? 0 : INK);
+        taskSide.setTextColor(s ? INK : PAPER);
+        songSide.setBackgroundColor(s ? INK : 0);
+        songSide.setTextColor(s ? PAPER : INK);
+        tape.song = s;
+        tape.invalidate();
+        sub(idle());
+        list();
+    }
+
+    private String idle() {
+        return song ? "press OK to record · OK again to stop" : "hold OK to record · let go to stop · goes on TO DO";
     }
 
     private void list() {
@@ -127,14 +190,17 @@ public class MemoActivity extends ToolActivity {
                 finish();
             }, "tick");
         }
-        label("TAPES");
-        if (m.isEmpty()) para("Nothing yet. Hold OK and talk; it goes on your TO DO too.", FADE, 10);
-        for (final File f : m) {
-            LinearLayout r = row(stamp(when(f)), (f.equals(playing) ? "▶ " : "") + len(secs(f)), f.equals(playing),
+        List<File> mine = new java.util.ArrayList<>();
+        for (File f : m) if (isSong(f) == song) mine.add(f);
+        label(song ? "SONG IDEAS" : "TASKS");
+        if (mine.isEmpty()) para(song ? "Nothing yet. Press OK, play or hum it, press OK again."
+                : "Nothing yet. Hold OK and talk; it goes on your TO DO too.", FADE, 10);
+        for (final File f : mine) {
+            LinearLayout r = row((isSong(f) ? "♪ " : "") + stamp(when(f)), (f.equals(playing) ? "▶ " : "") + len(secs(f)), f.equals(playing),
                     v -> { if (f.equals(playing)) stopPlay(); else play(f); }, "memo:" + f.getName());
             r.setOnLongClickListener(v -> { ask(f); return true; });
         }
-        if (!m.isEmpty()) para("OK plays · hold a tape to delete it", FADE, 9);
+        if (!mine.isEmpty()) para("OK plays · hold one to delete it", FADE, 9);
     }
 
     private void ask(final File f) {
@@ -157,7 +223,15 @@ public class MemoActivity extends ToolActivity {
     // ---------------------------------------------------------------- record
     @Override
     public boolean onKeyDown(int code, KeyEvent e) {
+        if (modeSwitch != null && modeSwitch.isFocused()) {
+            if (code == KeyEvent.KEYCODE_DPAD_LEFT) { setSong(false); return true; }
+            if (code == KeyEvent.KEYCODE_DPAD_RIGHT) { setSong(true); return true; }
+        }
         if ((code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER) && tape != null && tape.isFocused()) {
+            if (song) {
+                if (e.getRepeatCount() == 0) { if (rec == null) startRec(); else stopRec(); }
+                return true;
+            }
             if (e.getRepeatCount() == 0 && !okDown) { okDown = true; startRec(); }
             return true;
         }
@@ -195,7 +269,7 @@ public class MemoActivity extends ToolActivity {
             rec.prepare();
             rec.start();
             tape.go(Cassette.REC, recStart);
-            sub("recording · let go to stop");
+            sub(song ? "recording · press OK to stop" : "recording · let go to stop");
         } catch (Exception ex) {
             if (rec != null) rec.release();
             rec = null;
@@ -210,22 +284,22 @@ public class MemoActivity extends ToolActivity {
         rec.release();
         rec = null;
         tape.go(Cassette.STOP, 0);
-        sub("hold OK to record · let go to stop");
+        sub(idle());
         if (ms < 1000) {
             recFile.delete();
-            toast("Hold it down while you talk");
+            toast(song ? "Too short to keep" : "Hold it down while you talk");
             return;
         }
         int s = (int) Math.max(1, Math.round(ms / 1000.0));
-        File f = new File(dir(this), "memo_" + recStart + "_" + s + ".m4a");
+        File f = new File(dir(this), (song ? "song_" : "memo_") + recStart + "_" + s + ".m4a");
         recFile.renameTo(f);
-        Todos.add(this, todoText(f));
+        if (!song) Todos.add(this, todoText(f));          // song ideas stay on the tape
         list();
     }
 
     @Override
     public void onRequestPermissionsResult(int req, String[] p, int[] r) {
-        if (req == ASK && r.length > 0 && r[0] == PackageManager.PERMISSION_GRANTED) toast("Ready: hold OK to record");
+        if (req == ASK && r.length > 0 && r[0] == PackageManager.PERMISSION_GRANTED) toast(song ? "Ready: press OK to record" : "Ready: hold OK to record");
         else if (req == ASK) toast("Memo needs the microphone");
     }
 
@@ -253,7 +327,7 @@ public class MemoActivity extends ToolActivity {
         if (playing != null) {
             playing = null;
             if (tape != null) tape.go(Cassette.STOP, 0);
-            sub("hold OK to record · let go to stop");
+            sub(idle());
             list();
         }
     }
@@ -275,6 +349,7 @@ public class MemoActivity extends ToolActivity {
                 txt = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final float d;
         private int mode;
+        boolean song;
         private long since;
         private float angle;
         private final Runnable tick = new Runnable() {
@@ -327,7 +402,7 @@ public class MemoActivity extends ToolActivity {
             txt.setTextSize(10 * d);
             txt.setTextAlign(Paint.Align.LEFT);
             txt.setColor(INK);
-            String title = mode == REC ? "REC" : mode == PLAY ? "▶ PLAY" : "MEMO  C-60";
+            String title = mode == REC ? "REC" : mode == PLAY ? "▶ PLAY" : (song ? "SONG IDEAS  C-90" : "TASKS  C-60");
             if (mode == REC) {                                // the one red thing: the recording light
                 txt.setColor(REC_RED);
                 fill.setColor(REC_RED);
@@ -359,7 +434,7 @@ public class MemoActivity extends ToolActivity {
             txt.setTextSize(8 * d);
             txt.setTextAlign(Paint.Align.CENTER);
             txt.setTypeface(Fonts.mono(getContext()));
-            c.drawText(mode == STOP ? (isFocused() ? "hold OK" : "hold to record") : "", body.centerX(), y + bh * 0.73f, txt);
+            c.drawText(mode == STOP ? (song ? (isFocused() ? "press OK" : "tap to record") : (isFocused() ? "hold OK" : "hold to record")) : "", body.centerX(), y + bh * 0.73f, txt);
             txt.setTypeface(Fonts.monoBold(getContext()));
         }
 
