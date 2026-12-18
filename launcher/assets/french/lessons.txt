@@ -1,0 +1,171 @@
+## French for a complete beginner: 24 lessons of 5 phrases, everyday things first.
+## "# title|what it's about", then each phrase as  french|english|sounds like|piece=meaning;piece=meaning
+## Nouns carry le or la (or the gender in brackets) so it's learned with the word.
+
+# bonjour|hello and goodbye
+Bonjour.|Hello.|bohn-ZHOOR|bonjour=hello, good day
+Salut !|Hi!|sa-LEW|salut=hi (with friends)
+Merci.|Thank you.|mair-SEE|merci=thanks
+S'il vous plaît.|Please.|seel voo PLEH|s'il vous plaît=please (polite)
+Au revoir.|Goodbye.|oh ruh-VWAR|au revoir=goodbye
+
+# politesse|being polite
+Enchanté.|Nice to meet you.|ahn-shahn-TAY|enchanté=delighted, nice to meet you
+De rien.|You're welcome.|duh RYAN|de rien=it's nothing
+Excusez-moi.|Excuse me.|ex-kew-zay MWAH|excusez-moi=excuse me (polite)
+Bonne journée !|Have a good day!|bun zhoor-NAY|bonne=good (f);la journée=the day
+Bonne nuit.|Good night.|bun NWEE|la nuit=the night
+
+# je suis…|who you are
+Je m'appelle Paul.|My name is Paul.|zhuh ma-PEL pohl|je m'appelle=my name is (I call myself)
+Je suis canadien.|I'm Canadian.|zhuh swee ka-na-DYAN|je suis=I am;canadien=Canadian (canadienne for a woman)
+Je suis du Canada.|I'm from Canada.|zhuh swee dew ka-na-DA|du Canada=from Canada
+Comment ça va ?|How's it going?|ko-mahn sa VA|comment=how;ça va=it goes
+Ça va bien, merci.|I'm good, thanks.|sa va BYAN, mair-SEE|bien=well, good
+
+# au café|ordering
+Un café, s'il vous plaît.|A coffee, please.|uhn ka-FAY, seel voo PLEH|un café=a coffee (le café)
+Je voudrais un croissant.|I'd like a croissant.|zhuh voo-DRAY uhn krwa-SAHN|je voudrais=I would like;un croissant=a croissant (le)
+De l'eau, s'il vous plaît.|Some water, please.|duh LOH, seel voo PLEH|de l'eau=some water (l'eau is feminine)
+L'addition, s'il vous plaît.|The bill, please.|la-dee-SYOHN, seel voo PLEH|l'addition=the bill (la)
+C'est combien ?|How much is it?|say kohm-BYAN|c'est=it is;combien=how much
+
+# un, deux, trois|numbers 1 to 10
+Un, deux, trois.|One, two, three.|uhn, duh, TRWAH|un=1;deux=2;trois=3
+Quatre, cinq.|Four, five.|KA-truh, SANK|quatre=4;cinq=5
+Six, sept, huit.|Six, seven, eight.|SEES, SET, WEET|six=6;sept=7;huit=8
+Neuf, dix.|Nine, ten.|NUHF, DEES|neuf=9;dix=10
+Deux cafés, s'il vous plaît.|Two coffees, please.|duh ka-FAY, seel voo PLEH|deux cafés=two coffees (the s is silent)
+
+# j'ai, je veux|have and want
+J'ai faim.|I'm hungry.|zhay FAN|j'ai=I have;la faim=hunger
+J'ai soif.|I'm thirsty.|zhay SWAF|la soif=thirst
+Je veux du pain.|I want some bread.|zhuh vuh dew PAN|je veux=I want;du pain=some bread (le pain)
+Je n'ai pas de voiture.|I don't have a car.|zhuh nay pa duh vwa-TEWR|ne… pas=not;la voiture=the car
+Tu veux un café ?|Do you want a coffee?|tew vuh uhn ka-FAY|tu veux=you want (friendly)
+
+# où est… ?|finding your way
+Où est la gare ?|Where is the train station?|oo ay la GAR|où=where;est=is;la gare=the station
+Où sont les toilettes ?|Where are the toilets?|oo sohn lay twa-LET|sont=are;les toilettes=the toilets
+C'est à gauche.|It's on the left.|say ta GOHSH|à gauche=on the left
+C'est à droite.|It's on the right.|say ta DRWAT|à droite=on the right
+Tout droit.|Straight ahead.|too DRWAH|tout droit=straight on
+
+# j'aime|likes
+J'aime la musique.|I love music.|zhem la mew-ZEEK|j'aime=I like, I love;la musique=music
+J'aime jouer de la guitare.|I like playing guitar.|zhem zhoo-AY duh la gee-TAR|jouer de=to play (an instrument);la guitare=guitar
+Je n'aime pas le froid.|I don't like the cold.|zhuh nem pa luh FRWAH|le froid=the cold
+Tu aimes le hockey ?|Do you like hockey?|tew em luh o-KAY|tu aimes=you like
+J'adore le chocolat.|I love chocolate.|zha-DOR luh sho-ko-LA|j'adore=I really love;le chocolat=chocolate
+
+# je parle…|speaking French
+Je parle un peu français.|I speak a little French.|zhuh parl uhn PUH frahn-SAY|je parle=I speak;un peu=a little;le français=French
+Vous parlez anglais ?|Do you speak English?|voo par-LAY ahn-GLAY|vous parlez=you speak (polite);l'anglais=English (le)
+Je ne comprends pas.|I don't understand.|zhuh nuh kohm-PRAHN pa|je comprends=I understand
+Pouvez-vous répéter ?|Can you repeat that?|poo-vay VOO ray-pay-TAY|pouvez-vous=can you;répéter=to repeat
+Plus lentement, s'il vous plaît.|More slowly, please.|plew lahnt-MAHN, seel voo PLEH|plus=more;lentement=slowly
+
+# la famille|family
+Voici mon ami.|This is my friend.|vwa-SEE mohn a-MEE|voici=here is;mon ami=my friend (m)
+Ma mère s'appelle Anne.|My mother's name is Anne.|ma MAIR sa-PEL AN|ma mère=my mother (la mère)
+Mon père est grand.|My dad is tall.|mohn PAIR ay GRAHN|mon père=my father (le père);grand=tall, big
+J'ai un frère et une sœur.|I have a brother and a sister.|zhay uhn FRAIR ay ewn SUHR|un frère=a brother;une sœur=a sister;et=and
+Vous avez des enfants ?|Do you have children?|voo za-VAY day zahn-FAHN|vous avez=you have (polite);des enfants=children (l'enfant)
+
+# il fait froid|the weather
+Il fait froid.|It's cold.|eel feh FRWAH|il fait=it is (for weather);froid=cold
+Il fait beau.|It's nice out.|eel feh BOH|beau=nice, beautiful
+Il neige.|It's snowing.|eel NEZH|la neige=snow
+Il pleut.|It's raining.|eel PLUH|la pluie=rain
+Il fait moins trente !|It's minus thirty!|eel feh mwan TRAHNT|moins=minus;trente=thirty
+
+# quelle heure ?|time
+Quelle heure est-il ?|What time is it?|kel UHR ay-TEEL|quelle heure=what time (l'heure is feminine)
+Il est huit heures.|It's eight o'clock.|ee lay wee TUHR|huit heures=eight o'clock
+Aujourd'hui.|Today.|oh-zhoor-DWEE|aujourd'hui=today
+Demain matin.|Tomorrow morning.|duh-MAN ma-TAN|demain=tomorrow;le matin=the morning
+À ce soir !|See you tonight!|a suh SWAR|ce soir=this evening (le soir)
+
+# les jours|days of the week
+On est lundi.|It's Monday.|ohn ay luhn-DEE|on est=we are, it is;lundi=Monday
+Mardi, mercredi, jeudi.|Tuesday, Wednesday, Thursday.|mar-DEE, mair-kruh-DEE, zhuh-DEE|mardi=Tuesday;mercredi=Wednesday;jeudi=Thursday
+Vendredi, samedi, dimanche.|Friday, Saturday, Sunday.|vahn-druh-DEE, sam-DEE, dee-MAHNSH|vendredi=Friday;samedi=Saturday;dimanche=Sunday
+À lundi !|See you Monday!|a luhn-DEE|à=see you (on)…
+Le week-end, je fais du vélo.|On the weekend, I bike.|luh wee-KEND, zhuh feh dew vay-LOH|le week-end=the weekend;je fais du vélo=I ride a bike (le vélo)
+
+# je vais|going
+Je vais au magasin.|I'm going to the store.|zhuh vay oh ma-ga-ZAN|je vais=I go;au magasin=to the store (le magasin)
+On y va !|Let's go!|ohn nee VA|on y va=let's go (we go there)
+Tu vas où ?|Where are you going?|tew va OO|tu vas=you go;où=where
+Nous allons à la plage.|We're going to the beach.|noo za-LOHN a la PLAZH|nous allons=we go;la plage=the beach
+Je vais manger.|I'm going to eat.|zhuh vay mahn-ZHAY|je vais + a verb=I'm going to…;manger=to eat
+
+# je fais|doing
+Qu'est-ce que tu fais ?|What are you doing?|kes kuh tew FEH|qu'est-ce que=what;tu fais=you do
+Je fais du sport.|I play sports.|zhuh feh dew SPOR|faire du sport=to do sports (le sport)
+Je fais la cuisine.|I'm cooking.|zhuh feh la kwee-ZEEN|faire la cuisine=to cook (la cuisine=kitchen, cooking)
+Nous faisons une promenade.|We're going for a walk.|noo fuh-ZOHN ewn prom-NAD|nous faisons=we do, we make;une promenade=a walk
+Ça ne fait rien.|It doesn't matter.|sa nuh feh RYAN|ne… rien=nothing
+
+# au restaurant|eating out
+Une table pour deux, s'il vous plaît.|A table for two, please.|ewn TA-bluh poor DUH|une table=a table (la);pour=for
+Qu'est-ce que vous recommandez ?|What do you recommend?|kes kuh voo ruh-ko-mahn-DAY|vous recommandez=you recommend
+Je prends le poulet.|I'll have the chicken.|zhuh prahn luh poo-LAY|je prends=I take, I'll have;le poulet=chicken
+Sans oignons, s'il vous plaît.|No onions, please.|sahn zoh-NYOHN, seel voo PLEH|sans=without;les oignons=onions (l'oignon)
+C'était délicieux !|That was delicious!|say-TAY day-lee-SYUH|c'était=it was;délicieux=delicious
+
+# les courses|shopping
+Je cherche une chemise.|I'm looking for a shirt.|zhuh SHAIRSH ewn shuh-MEEZ|je cherche=I'm looking for;une chemise=a shirt (la)
+Je peux essayer ?|Can I try it on?|zhuh PUH eh-say-YAY|je peux=I can;essayer=to try
+C'est trop cher.|It's too expensive.|say troh SHAIR|trop=too;cher=expensive
+Je le prends.|I'll take it.|zhuh luh PRAHN|le=it;je prends=I take
+Vous acceptez la carte ?|Do you take cards?|voo zak-sep-TAY la KART|vous acceptez=you accept;la carte=the card
+
+# onze à cent|numbers 11 to 100
+Onze, douze, treize.|Eleven, twelve, thirteen.|OHNZ, DOOZ, TREZ|onze=11;douze=12;treize=13
+Quatorze, quinze, seize.|Fourteen, fifteen, sixteen.|ka-TORZ, KANZ, SEZ|quatorze=14;quinze=15;seize=16
+Dix-sept, dix-huit, dix-neuf.|Seventeen, eighteen, nineteen.|dee-SET, dee-ZWEET, deez-NUHF|dix-sept=17 (ten-seven);dix-huit=18;dix-neuf=19
+Vingt, trente, quarante.|Twenty, thirty, forty.|VAN, TRAHNT, ka-RAHNT|vingt=20;trente=30;quarante=40
+Cinquante, cent.|Fifty, a hundred.|san-KAHNT, SAHN|cinquante=50;cent=100
+
+# chez moi|home
+J'habite au Canada.|I live in Canada.|zha-BEET oh ka-na-DA|j'habite=I live;au Canada=in Canada
+Ma maison est petite.|My house is small.|ma meh-ZOHN ay puh-TEET|la maison=the house;petite=small (f)
+Je suis chez moi.|I'm at home.|zhuh swee shay MWAH|chez moi=at my place
+La cuisine est à côté.|The kitchen is next door.|la kwee-ZEEN ay ta koh-TAY|la cuisine=the kitchen;à côté=next door, beside
+Fermez la porte, s'il vous plaît.|Close the door, please.|fair-MAY la PORT, seel voo PLEH|fermez=close (polite);la porte=the door
+
+# ça va pas|feeling unwell
+J'ai mal à la tête.|I have a headache.|zhay MAL a la TET|j'ai mal à=it hurts at, my… hurts;la tête=the head
+Je suis fatigué.|I'm tired.|zhuh swee fa-tee-GAY|fatigué=tired
+Je suis malade.|I'm sick.|zhuh swee ma-LAD|malade=sick
+Ça va mieux.|It's getting better.|sa va MYUH|mieux=better
+Appelez un médecin !|Call a doctor!|a-play uhn mayd-SAN|appelez=call (polite);un médecin=a doctor (le)
+
+# qui, quoi, quand|questions
+Qui est-ce ?|Who is it?|kee ESS|qui=who
+Pourquoi ?|Why?|poor-KWAH|pourquoi=why
+Quand ?|When?|KAHN|quand=when
+Qu'est-ce que c'est ?|What is it?|kes kuh SAY|qu'est-ce que c'est=what is it
+Comment tu t'appelles ?|What's your name?|ko-mahn tew ta-PEL|comment=how;tu t'appelles=you're called
+
+# je suis content|feelings
+Je suis content.|I'm happy.|zhuh swee kohn-TAHN|content=happy, pleased (contente for a woman)
+Je suis désolé.|I'm sorry.|zhuh swee day-zo-LAY|désolé=sorry
+J'ai peur.|I'm scared.|zhay PUHR|la peur=fear
+Je suis en retard.|I'm late.|zhuh swee ahn ruh-TAR|en retard=late
+Pas de problème.|No problem.|pa duh pro-BLEM|pas de=no;le problème=the problem
+
+# hier|yesterday (the past)
+J'ai mangé.|I ate.|zhay mahn-ZHAY|j'ai + mangé=I ate (have + done)
+J'ai bien dormi.|I slept well.|zhay byan dor-MEE|dormi=slept
+Hier, j'ai couru.|Yesterday I ran.|YAIR, zhay koo-REW|hier=yesterday;couru=ran
+Je suis allé au cinéma.|I went to the movies.|zhuh swee za-LAY oh see-nay-MA|je suis allé=I went;le cinéma=the movies
+Tu as vu le match ?|Did you see the game?|tew a VEW luh MATCH|tu as vu=you saw;le match=the game
+
+# ce soir|plans
+Ce soir, je vais lire.|Tonight, I'm going to read.|suh SWAR, zhuh vay LEER|lire=to read
+Demain, on va jouer au hockey.|Tomorrow we're going to play hockey.|duh-MAN, ohn va zhoo-AY oh o-KAY|on va=we're going to;jouer au=to play (a sport)
+Je vais appeler ma mère.|I'm going to call my mom.|zhuh vay a-PLAY ma MAIR|appeler=to call
+Tu viens avec nous ?|Are you coming with us?|tew vyan a-VEK NOO|tu viens=you come;avec nous=with us
+Bonne idée !|Good idea!|bun ee-DAY|une idée=an idea (la)

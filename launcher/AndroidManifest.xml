@@ -154,6 +154,12 @@
             android:configChanges="orientation|screenSize|keyboardHidden|uiMode"
             android:theme="@android:style/Theme.NoTitleBar" />
         <activity
+            android:name=".FrenchActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize|stateHidden"
+            android:configChanges="orientation|screenSize|keyboardHidden|uiMode"
+            android:theme="@android:style/Theme.NoTitleBar" />
+        <activity
             android:name=".TunerActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize|stateHidden"

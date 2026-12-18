@@ -112,7 +112,7 @@ public class LauncherActivity extends Activity {
     private LinearLayout playPage, listenPage, listenDial, podBox;
     private View deskPage;
     private TextView todayDate, todayUp, listenUp;
-    private LinearLayout stravaBox, emailBox;
+    private LinearLayout stravaBox, emailBox, frenchBox;
     private FlipClock clockFlip;
     private TextView homeHint, playTime, playLeft;
     private NowPlaying.DotBar playBar;
@@ -553,6 +553,8 @@ public class LauncherActivity extends Activity {
         shortcutBox = new LinearLayout(this);                 // workout, STRAVA, bible
         stravaBox = new LinearLayout(this);
         stravaBox.setOrientation(LinearLayout.VERTICAL);
+        frenchBox = new LinearLayout(this);                   // FRENCH ▸ leçon 3 · 8 cards
+        frenchBox.setOrientation(LinearLayout.VERTICAL);
         shortcutBox.setOrientation(LinearLayout.VERTICAL);
         today.addView(shortcutBox);
         mixtapeBox = new LinearLayout(this);                  // Sundays: the week's mixtape
@@ -953,7 +955,9 @@ public class LauncherActivity extends Activity {
             if (Config.SHORTCUTS[i].target.equals("read:workout")) shortcutBox.addView(stravaBox);
         }
         if (stravaBox.getParent() == null) shortcutBox.addView(stravaBox);
+        shortcutBox.addView(frenchBox);
         renderStrava();
+        renderFrench();
         if (todayDate != null) todayDate.setText(todayLine());
         renderHockey();
         renderF1();
@@ -2072,6 +2076,7 @@ public class LauncherActivity extends Activity {
         tool("memo", MemoActivity.status(this), MemoActivity.class);
         tool("chess", ChessActivity.status(this), ChessActivity.class);
         tool("tuner", "e a d g b e", TunerActivity.class);
+        tool("french", FrenchActivity.status(this), FrenchActivity.class);
     }
 
     private void tool(String name, String info, final Class<?> cls) {
@@ -3478,6 +3483,23 @@ public class LauncherActivity extends Activity {
             }
         });
         stravaBox.addView(dpad(head, INK, "strava:fold"));
+        restoreFocus(focusTag);
+    }
+
+    // ---------------------------------------------------------------- FRENCH (TODAY, after the readings)
+    /** FRENCH ▸ ---- leçon 3 · 8 cards (DONE · once the lesson and cards are done today). */
+    private void renderFrench() {
+        if (frenchBox == null) return;
+        Object focusTag = focusedTag();
+        frenchBox.removeAllViews();
+        if (!Sections.on(this, "french")) return;
+        boolean done = Streaks.doneToday(this, "french");
+        String st = FrenchActivity.status(this);
+        LinearLayout head = lineHead("french", "FRENCH ▸", done ? "à demain" : st, done ? "DONE" : null);
+        head.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View x) { go(new Intent(LauncherActivity.this, FrenchActivity.class)); }
+        });
+        frenchBox.addView(dpad(head, INK, "french:fold"));
         restoreFocus(focusTag);
     }
 

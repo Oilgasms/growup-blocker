@@ -299,6 +299,7 @@ final class Raccoon extends View implements ViewTreeObserver.OnPreDrawListener,
         if (tag.equals("nhl:fold")) return "hockey";
         if (tag.equals("f1:fold")) return "f1";
         if (tag.equals("films:fold")) return "films";
+        if (tag.equals("french:fold")) return "french";
         if (tag.equals("strava:fold")) return Math.random() < 0.5 ? "bike" : "run";   // a runner or a cyclist, at random
         return "";
     }
@@ -662,6 +663,9 @@ final class Raccoon extends View implements ViewTreeObserver.OnPreDrawListener,
             case "films": return new Acc[]{
                     a(16, 7, "W.W.W.", "RWRWRW", "RWRWRW", ".RWRW.", ".RWRW."),
                     a(16, 6, ".W.W.W", "RWRWRW", "RWRWRW", ".RWRW.", ".RWRW.")};
+            case "french": return new Acc[]{                  // a beret, tipped one way then the other
+                    a(10, -2, "......K...", "..KKKKKKK.", "KKKKKKKKKK"),
+                    a(10, -2, "...K......", ".KKKKKKK..", "KKKKKKKKKK")};
             case "mixtape": return new Acc[]{
                     a(15, 7, "KKKKKKK", "KWKWKWK", "KKKKKKK"), a(15, 7, "KKKKKKK", "KKWKWKK", "KKKKKKK")};
             case "run": return new Acc[]{

@@ -26,3 +26,7 @@ The TOOLS on the APPS page (bible, passes, memo, chess, tuner) are small pages o
 plays, hold deletes what you made, BACK goes up one level. They work with no signal, except chess, which
 reads chess.com. Moving pictures (the cassette's reels, the tuner's needle) move only while they're
 recording, playing or listening, a few frames a second.
+
+French follows how people actually learn a language: sound before spelling, whole phrases rather than
+lone words (nouns always with le or la), saying the answer out loud rather than picking it, spaced
+repeats (1, 3, 7, 16, 35… days), and a little every day. The lessons are in `assets/french/lessons.txt`.
