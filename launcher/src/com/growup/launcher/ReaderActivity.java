@@ -76,13 +76,13 @@ public class ReaderActivity extends Activity {
         }
         // Our own Apps Script pages get today's date; any other link (e.g. a news site) loads as-is.
         String full = url;
-        if (url.contains("script.google.com")) {
+        if (url.contains("script.google")) {
             String today = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
             full = url + (url.contains("?") ? "&" : "?") + "d=" + today;
         }
         this.web = web;
         this.pageUrl = full;
-        if (!url.contains("script.google.com")) { web.loadUrl(full); return; }
+        if (!url.contains("script.google")) { web.loadUrl(full); return; }
         String saved = saved(this, key);
         if (saved != null) {                                      // fetched ahead of time: shows at once
             show(key, saved);
@@ -98,8 +98,10 @@ public class ReaderActivity extends Activity {
                 ui.post(new Runnable() {
                     public void run() {
                         if (isFinishing() || ReaderActivity.this.web == null) return;
-                        if (page != null) show(k, page);
-                        else ReaderActivity.this.web.loadUrl(live);   // couldn't: the page as Google serves it
+                        if (page != null) { show(k, page); return; }
+                        ReaderActivity.this.web.loadUrl(live);        // couldn't: the page as Google serves it
+                        String why = app.getSharedPreferences("reader_cache", MODE_PRIVATE).getString("why_" + k, "");
+                        if (whatLabel != null) whatLabel.setText(why.isEmpty() ? "OLD LOOK" : "OLD LOOK · " + why);
                     }
                 });
             }
@@ -124,11 +126,16 @@ public class ReaderActivity extends Activity {
         r.addView(back);
         r.addView(new android.view.View(this), new android.widget.LinearLayout.LayoutParams(0, 1, 1f));
         android.widget.TextView what = label(9.5f, 0xFF7A7A7A);
+        whatLabel = what;
+        what.setSingleLine(true);
+        what.setEllipsize(android.text.TextUtils.TruncateAt.START);
         what.setLetterSpacing(0.2f);
         what.setText("workout".equals(key) ? "WORKOUT" : "news".equals(key) ? "NEWS" : "bible".equals(key) ? "READING" : "");
         r.addView(what);
         return r;
     }
+
+    private android.widget.TextView whatLabel;
 
     private static final String PRINTING = "<!DOCTYPE html><html><head><meta name='viewport' content='width=device-width'>"
             + "<style>body{margin:0;padding:28px 22px;font:13px monospace;color:#7a7a7a;background:#fff}</style></head>"
@@ -208,7 +215,7 @@ public class ReaderActivity extends Activity {
 
     static void prefetch(final Context c, final String key, boolean force) {
         String url = c.getSharedPreferences(PREFS, MODE_PRIVATE).getString("url_" + key, "").trim();
-        if (!url.contains("script.google.com")) return;
+        if (!url.contains("script.google")) return;
         SharedPreferences p = c.getSharedPreferences("reader_cache", MODE_PRIVATE);
         String day = today();
         if (!force && (day.equals(p.getString("day_" + key, ""))
@@ -220,33 +227,48 @@ public class ReaderActivity extends Activity {
     /** Fetch today's page, take it out of Google's wrapper and save it. Null if that didn't work. Slow. */
     static String fetchPage(Context c, String key) {
         String url = c.getSharedPreferences(PREFS, MODE_PRIVATE).getString("url_" + key, "").trim();
-        if (!url.contains("script.google.com")) return null;
+        if (!url.contains("script.google")) return null;
         SharedPreferences p = c.getSharedPreferences("reader_cache", MODE_PRIVATE);
         String day = today();
         try {
             String full = url + (url.contains("?") ? "&" : "?") + "d=" + day;
             java.net.HttpURLConnection h = (java.net.HttpURLConnection) new java.net.URL(full).openConnection();
             h.setInstanceFollowRedirects(true);
-            h.setConnectTimeout(15000);
-            h.setReadTimeout(60000);
-            if (h.getResponseCode() != 200) return null;
+            h.setConnectTimeout(10000);
+            h.setReadTimeout(25000);
+            h.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) GrowUpLauncher");
+            int code = h.getResponseCode();
+            if (code != 200) { why(c, key, "Google answered " + code); return null; }
             java.io.InputStream in = h.getInputStream();
             java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream();
             byte[] buf = new byte[16384];
             for (int n; (n = in.read(buf)) > 0; ) b.write(buf, 0, n);
             in.close();
             String raw = b.toString("UTF-8");
-            if (!raw.contains("userHtml")) return null;                    // a sign-in page or an error: keep the last
-            String page = unwrap(raw);
-            if (page.length() < 200 || !page.contains("<")) return null;
+            String page;
+            if (raw.contains("userHtml")) page = unwrap(raw);               // Google's wrapper: take the page out
+            else if (raw.contains("accounts.google.com") || raw.contains("ServiceLogin")) {
+                why(c, key, "Google wants a sign-in: set the script's access to Anyone");
+                return null;
+            } else page = raw;                                             // already the bare page
+            if (page.length() < 200 || !page.contains("<")) {
+                why(c, key, "the page came back empty (" + raw.length() + " bytes)");
+                return null;
+            }
             java.io.FileOutputStream o = new java.io.FileOutputStream(file(c, key));
             o.write(page.getBytes("UTF-8"));
             o.close();
-            p.edit().putString("day_" + key, day).apply();
+            p.edit().putString("day_" + key, day).remove("why_" + key).apply();
             return page;
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            why(c, key, e.getClass().getSimpleName() + (e.getMessage() == null ? "" : ": " + e.getMessage()));
             return null;                                                   // offline
         }
+    }
+
+    /** Why the fast copy didn't work, shown small at the top when the page opens the old way. */
+    private static void why(Context c, String key, String reason) {
+        c.getSharedPreferences("reader_cache", MODE_PRIVATE).edit().putString("why_" + key, reason).apply();
     }
 
     // ------------------------------------------------------------------ read it to me
