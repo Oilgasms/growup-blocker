@@ -1,7 +1,9 @@
 package com.growup.launcher;
 
 import android.Manifest;
+import android.content.ContentValues;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.net.Uri;
@@ -149,7 +151,7 @@ final class Sms {
                     t.snippet = q.getString(1);
                     t.lastMine = type != Telephony.Sms.MESSAGE_TYPE_INBOX;
                 }
-                if (type == Telephony.Sms.MESSAGE_TYPE_INBOX && q.getInt(4) == 0) t.unread++;
+                if (type == Telephony.Sms.MESSAGE_TYPE_INBOX && q.getInt(4) == 0 && q.getLong(2) > seen(c, t.id)) t.unread++;
             }
         } catch (Exception ignored) {
         } finally {
@@ -173,7 +175,7 @@ final class Sms {
                         t.snippet = ts == null || ts.trim().isEmpty() ? "▣ picture" : ts;
                     }
                 }
-                if (box == 1 && q.getInt(3) == 0) t.unread++;
+                if (box == 1 && q.getInt(3) == 0 && date > seen(c, t.id)) t.unread++;
             }
         } catch (Exception ignored) {
         } finally {
@@ -207,7 +209,7 @@ final class Sms {
                     t.lastMine = type != Telephony.Sms.MESSAGE_TYPE_INBOX;
                     m.put(id, t);
                 }
-                if (type == Telephony.Sms.MESSAGE_TYPE_INBOX && q.getInt(5) == 0) t.unread++;
+                if (type == Telephony.Sms.MESSAGE_TYPE_INBOX && q.getInt(5) == 0 && q.getLong(3) > seen(c, id)) t.unread++;
             }
         } catch (Exception ignored) {
         } finally {
@@ -218,9 +220,30 @@ final class Sms {
         return out;
     }
 
+    // ---------------------------------------------------------------- read / unread
+    // Only the phone's default texting app may mark texts read, so opening a chat here wouldn't clear
+    // them: the launcher remembers when you last opened each chat, and anything older isn't new.
+    private static SharedPreferences seenPrefs(Context c) { return c.getSharedPreferences("sms_seen", Context.MODE_PRIVATE); }
+
+    static long seen(Context c, long thread) { return seenPrefs(c).getLong(String.valueOf(thread), 0); }
+
+    /** You've opened this chat: everything in it so far is read (and marked read too, where the phone lets us). */
+    static void markSeen(Context c, long thread) {
+        if (thread < 0) return;
+        seenPrefs(c).edit().putLong(String.valueOf(thread), System.currentTimeMillis()).apply();
+        try {
+            ContentValues v = new ContentValues();
+            v.put("read", 1);
+            String[] arg = {String.valueOf(thread)};
+            c.getContentResolver().update(Telephony.Sms.CONTENT_URI, v, "thread_id=? AND read=0", arg);
+            c.getContentResolver().update(MMS, v, "thread_id=? AND read=0", arg);
+        } catch (Exception ignored) {}                          // not the default texting app: the memory above does it
+    }
+
     /** One conversation, oldest first: the last `max` texts. */
     static List<Msg> messages(Context c, long thread, int max) {
         List<Msg> out = new ArrayList<>();
+        long seenAt = seen(c, thread);
         Cursor q = null;
         try {
             q = c.getContentResolver().query(Telephony.Sms.CONTENT_URI,
@@ -234,7 +257,7 @@ final class Sms {
                 m.mine = type != Telephony.Sms.MESSAGE_TYPE_INBOX;
                 m.failed = type == Telephony.Sms.MESSAGE_TYPE_FAILED;
                 m.pending = type == Telephony.Sms.MESSAGE_TYPE_OUTBOX || type == Telephony.Sms.MESSAGE_TYPE_QUEUED;
-                m.unread = !m.mine && q.getInt(3) == 0;
+                m.unread = !m.mine && q.getInt(3) == 0 && m.date > seenAt;
                 m.from = q.getString(4);
                 out.add(m);
             }
@@ -255,7 +278,7 @@ final class Sms {
                 m.mine = box != 1;
                 m.failed = box == 5;
                 m.pending = box == 4;
-                m.unread = !m.mine && q.getInt(3) == 0;
+                m.unread = !m.mine && q.getInt(3) == 0 && m.date > seenAt;
                 parts(c, id, m);
                 if (!m.mine) m.from = mmsFrom(c, id);
                 out.add(m);

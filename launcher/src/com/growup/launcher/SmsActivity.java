@@ -368,6 +368,7 @@ public class SmsActivity extends Activity {
     private void renderChat() {
         if (thread < 0 && address != null) thread = Sms.threadFor(this, address);
         List<Sms.Msg> msgs = thread < 0 ? new java.util.ArrayList<Sms.Msg>() : Sms.messages(this, thread, 150);
+        Sms.markSeen(this, thread);                             // new ones show red this once, then they're read
         boolean grew = shown >= 0 && msgs.size() != shown;
         body.removeAllViews();
         top.removeAllViews();
