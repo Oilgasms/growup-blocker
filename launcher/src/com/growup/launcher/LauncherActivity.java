@@ -2080,6 +2080,10 @@ public class LauncherActivity extends Activity {
         tool("memo", MemoActivity.status(this), activity(MemoActivity.class));
         int people = ContactsActivity.count(this);
         tool("contacts", people < 0 ? "allow ▸" : String.valueOf(people), activity(ContactsActivity.class));
+        tool("calculator", CalculatorActivity.status(this), activity(CalculatorActivity.class));
+        tool("calendar", CalendarActivity.status(this), activity(CalendarActivity.class));
+        tool("notes", NotesActivity.status(this), activity(NotesActivity.class));
+        tool("photos", PhotosActivity.status(this), activity(PhotosActivity.class));
         tool("passes", PassesActivity.count(this) == 0 ? "add one" : String.valueOf(PassesActivity.count(this)), activity(PassesActivity.class));
         final Intent strava = getPackageManager().getLaunchIntentForPackage("com.strava");
         tool("strava", strava != null ? "open ↗" : "get it ↗", new Runnable() {
