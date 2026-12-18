@@ -105,7 +105,7 @@ public class LauncherActivity extends Activity {
     private String torchId;
     private List<ScreenTime.App> screenApps = new ArrayList<ScreenTime.App>();
     private long screenAt;
-    private LinearLayout shortcutBox, homeAppsBox, mediaBox, weatherBody, appsBox, inboxBody;
+    private LinearLayout toolsBox, shortcutBox, homeAppsBox, mediaBox, weatherBody, appsBox, inboxBody;
     private InboxList inboxList;
     private SnapScroll homeScroll;
     private LinearLayout cityBox;
@@ -167,6 +167,9 @@ public class LauncherActivity extends Activity {
         askBox.setOrientation(LinearLayout.VERTICAL);
         appsBox.addView(askBox);
         renderAsk();
+        toolsBox = new LinearLayout(this);
+        toolsBox.setOrientation(LinearLayout.VERTICAL);
+        appsBox.addView(toolsBox);
         usedBox = new LinearLayout(this);
         usedBox.setOrientation(LinearLayout.VERTICAL);
         appsBox.addView(usedBox);
@@ -230,6 +233,7 @@ public class LauncherActivity extends Activity {
         armNightstand();
         applyOverLock();
         refreshHome();
+        renderTools();
         renderWeather();
         restorePlace();
         if ((Sections.on(this, "nhl") || Sections.on(this, "standings") || Sections.on(this, "leaders"))
@@ -2051,6 +2055,35 @@ public class LauncherActivity extends Activity {
         }).start();
     }
 
+    /** APPS page: the built-in TOOLS, each with what's live in it on the right. */
+    private void renderTools() {
+        if (toolsBox == null) return;
+        toolsBox.removeAllViews();
+        if (!Sections.on(this, "tools")) return;
+        toolsBox.addView(sectionLabel("TOOLS"));
+        ChessActivity.refreshIfStale(getApplicationContext(), new Runnable() {
+            public void run() { handler.post(new Runnable() { public void run() { renderTools(); } }); }
+        });
+        tool("bible", BibleActivity.status(this), BibleActivity.class);
+        tool("passes", PassesActivity.count(this) == 0 ? "add one" : String.valueOf(PassesActivity.count(this)), PassesActivity.class);
+        tool("memo", MemoActivity.status(this), MemoActivity.class);
+        tool("chess", ChessActivity.status(this), ChessActivity.class);
+        tool("tuner", "e a d g b e", TunerActivity.class);
+    }
+
+    private void tool(String name, String info, final Class<?> cls) {
+        TextView l = make(13, INK);
+        l.setText(name);
+        TextView r = make(11.5f, FADE);
+        r.setGravity(Gravity.END);
+        r.setText(info);
+        LinearLayout row = leaderRow(l, r, 6);
+        row.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View x) { go(new Intent(LauncherActivity.this, cls)); }
+        });
+        toolsBox.addView(dpad(row, INK, "tool:" + name));
+    }
+
     /** APPS page top: the 4 apps you've used most today, so they're one tap away. */
     private void refreshUsed() {
         if (usedBox == null) return;
@@ -2965,13 +2998,22 @@ public class LauncherActivity extends Activity {
         for (int i = 0; i < items.size(); i++) {
             final int idx = i;
             Todos.Item it = items.get(i);
+            final String text = it.text;
+            final boolean done = it.done, memo = text.startsWith(MemoActivity.TODO_PREFIX);
             TextView t = make(13, it.done ? FADE : INK);
             t.setText(it.text);
             t.setLineSpacing(0, 1.1f);
             if (it.done) t.setPaintFlags(t.getPaintFlags() | Paint.STRIKE_THRU_TEXT_FLAG);
             LinearLayout r = todoLine(it.done ? "■" : "□", it.done ? FADE : INK, t);
             r.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View x) { Todos.toggle(LauncherActivity.this, idx); refreshHome(); }
+                public void onClick(View x) {
+                    if (memo && !done) {                       // a voice memo: OK plays it; DONE on the memo page ticks it
+                        go(new Intent(LauncherActivity.this, MemoActivity.class).putExtra("play", text));
+                        return;
+                    }
+                    Todos.toggle(LauncherActivity.this, idx);
+                    refreshHome();
+                }
             });
             r.setOnLongClickListener(new View.OnLongClickListener() {
                 public boolean onLongClick(View x) {

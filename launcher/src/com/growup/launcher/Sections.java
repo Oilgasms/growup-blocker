@@ -44,6 +44,7 @@ final class Sections {
             {"#INBOX + APPS", ""},
             {"email", "Emails in the inbox"},
             {"calls", "Missed calls in the inbox"},
+            {"tools", "Tools on APPS: bible · passes · memo · chess · tuner"},
             {"used", "Most used today (top of APPS)"},
             {"ask", "Look up + quick math (top of APPS, or press /)"},
             {"ownapps", "Open Phone, Clock, AntennaPod, Messages, Messenger, WhatsApp, K-9 as the launcher's own versions"},

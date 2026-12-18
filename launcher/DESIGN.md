@@ -18,3 +18,11 @@ A phone home screen printed like a thermal receipt, for an e-ink screen and a d-
    the 8-bit raccoon is the one picture.
 6. **One press.** Anything you do daily is one press from its page.
 7. **Fits the screen.** HOME, NOW PLAYING and LISTEN are exactly one screen; only TODAY scrolls.
+
+## Tools
+
+The TOOLS on the APPS page (bible, passes, memo, chess, tuner) are small pages of their own, built on
+`ToolActivity`: `← BACK`, a big title, a line under it, a heavy rule, then dotted-leader rows. OK opens or
+plays, hold deletes what you made, BACK goes up one level. They work with no signal, except chess, which
+reads chess.com. Moving pictures (the cassette's reels, the tuner's needle) move only while they're
+recording, playing or listening, a few frames a second.

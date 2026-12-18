@@ -37,8 +37,10 @@ build_app() {
   local ASSETS=()
   [ -d "$dir/assets" ] && ASSETS=(-A "$dir/assets")
   "$BT/aapt2" link -o "$b/base.apk" -I "$JAR" --manifest "$dir/AndroidManifest.xml" "${ASSETS[@]}" "$b"/compiled/*.flat
-  javac --release 8 -cp "$JAR" -d "$b/classes" -Xlint:-options $(find "$dir/src" -name '*.java')
-  "$BT/d8" --release --min-api 26 --lib "$JAR" --output "$b/dex" $(find "$b/classes" -name '*.class')
+  local LIBS=() CP="$JAR"
+  for l in "$dir"/libs/*.jar; do [ -f "$l" ] && LIBS+=("$l") && CP="$CP:$l"; done   # e.g. ZXing for barcodes
+  javac --release 8 -cp "$CP" -d "$b/classes" -Xlint:-options $(find "$dir/src" -name '*.java')
+  "$BT/d8" --release --min-api 26 --lib "$JAR" --output "$b/dex" $(find "$b/classes" -name '*.class') "${LIBS[@]}"
   cp "$b/base.apk" "$b/unsigned.apk"
   (cd "$b/dex" && zip -q ../unsigned.apk classes.dex)
   "$BT/zipalign" -f 4 "$b/unsigned.apk" "$b/aligned.apk"
