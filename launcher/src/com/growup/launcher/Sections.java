@@ -9,6 +9,7 @@ final class Sections {
     /** {key, what setup calls it}; a key starting with "#" is a heading. */
     static final String[][] ALL = {
             {"#HOME", ""},
+            {"seconds", "Little digital seconds beside the flip clock"},
             {"glance", "Weather line under the clock"},
             {"phone", "Time on the phone today"},
             {"emailbtn", "Email in the home list, under the messages (red * for unread)"},

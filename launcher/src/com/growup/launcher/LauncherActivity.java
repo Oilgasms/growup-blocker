@@ -114,6 +114,19 @@ public class LauncherActivity extends Activity {
     private TextView todayDate, todayUp;
     private LinearLayout stravaBox, emailBox;
     private FlipClock clockFlip;
+
+    /** The little digital seconds beside the flip clock: ticks only while the launcher is on screen. */
+    private final Runnable secondsTick = new Runnable() {
+        public void run() {
+            if (clockFlip == null || !resumed) return;
+            boolean on = Sections.on(LauncherActivity.this, "seconds");
+            clockFlip.showSeconds(on);
+            if (!on) return;
+            long now = System.currentTimeMillis();
+            clockFlip.setSeconds(String.format(Locale.US, "%02d", (now / 1000) % 60));
+            handler.postDelayed(this, 1000 - now % 1000 + 5);
+        }
+    };
     private TextView homeHint, playTime, playLeft;
     private NowPlaying.DotBar playBar;
     private MediaController watched;
@@ -227,6 +240,8 @@ public class LauncherActivity extends Activity {
     protected void onResume() {
         super.onResume();
         resumed = true;
+        handler.removeCallbacks(secondsTick);
+        secondsTick.run();
         armNightstand();
         applyOverLock();
         refreshHome();
@@ -296,6 +311,7 @@ public class LauncherActivity extends Activity {
     protected void onPause() {
         super.onPause();
         resumed = false;
+        handler.removeCallbacks(secondsTick);
         rememberPlace();                                 // another screen opens: come back to here
         handler.removeCallbacks(nightstand);
         try { unregisterReceiver(tick); } catch (RuntimeException ignored) {}
