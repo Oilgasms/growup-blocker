@@ -184,7 +184,7 @@ public class NatureActivity extends ToolActivity {
         top(e.name, pos);
         android.graphics.Bitmap photo = photo("tracks", e.id);
         if (photo != null) {                                        // a real track, in black and white
-            picture(photo);
+            picture(dots(photo));
             para(credit("tracks", e.id + ".jpg", "Photo") + "  Typical size: front " + e.get("front").replace("x", " × ")
                     + " cm, hind " + e.get("hind").replace("x", " × ") + " cm.", FADE, 9);
         } else {                                                   // no photo yet: a drawing, to scale
@@ -217,13 +217,21 @@ public class NatureActivity extends ToolActivity {
     private String picture(String folder, String id, String what) {
         android.graphics.Bitmap b = photo(folder, id);
         if (b == null) return "";
-        picture(b);
+        picture(folder.equals("knots") ? b : dots(b));
         return credit(folder, id + ".jpg", what);
+    }
+
+    /** A photo printed in pixel dots, the same way as the Photos tool. */
+    private static android.graphics.Bitmap dots(android.graphics.Bitmap b) {
+        android.graphics.Bitmap p = NowPlaying.print(b, null, 120, 3, 0.6f, 0.9f);
+        return p != null ? p : b;
     }
 
     private void picture(android.graphics.Bitmap b) {
         android.widget.ImageView iv = new android.widget.ImageView(this);
-        iv.setImageBitmap(b);
+        android.graphics.drawable.BitmapDrawable dr = new android.graphics.drawable.BitmapDrawable(getResources(), b);
+        dr.setFilterBitmap(false);                                  // keep the dots crisp when it's scaled up
+        iv.setImageDrawable(dr);
         iv.setAdjustViewBounds(true);
         iv.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);

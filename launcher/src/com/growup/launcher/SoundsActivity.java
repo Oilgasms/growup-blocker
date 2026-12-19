@@ -13,11 +13,10 @@ import android.view.WindowManager;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import java.util.Random;
 
 /**
  * SOUNDS to fall asleep to: fire, rain, ocean, river, northern lights, night train, library. Each has
- * its scene printed like a receipt, moving (SceneArt); the sound is made live (Synth) and keeps playing in the background
+ * its scene printed in dots, moving (SceneArt); the sound is made live (Synth) and keeps playing in the background
  * (SoundsService) until the sleep timer fades it out. Rain can be mixed in under any of them.
  */
 public class SoundsActivity extends ToolActivity {
@@ -177,16 +176,15 @@ public class SoundsActivity extends ToolActivity {
     }
 
     /**
-     * The scene, printed like a thermal receipt: a 160 x 160 field of brightness (SceneArt) turned into
-     * dots that grow with the dark, each line nudged a little sideways the way a print head wobbles.
-     * The frames are worked out on their own thread, so a slow frame never holds up a key press; on a
-     * slow phone the picture just moves a little less often. It stops when the page is out of sight.
+     * The scene: a 70 x 70 field of brightness (SceneArt), printed as dots wherever it's lit
+     * (Floyd-Steinberg, like the photos), black on white paper. The frames are worked out on their own
+     * thread, so a slow frame never holds up a key press. It stops when the page is out of sight.
      */
     static final class Scene extends View {
-        static final int N = 160;
+        static final int N = 70;
         private final int kind;
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final float[] jit = new float[N];
+        private final float[] e = new float[N * N];
         private final Object lock = new Object();
         private Bitmap shown, spare;                 // the worker draws into spare, then swaps
         private Thread worker;
@@ -196,8 +194,6 @@ public class SoundsActivity extends ToolActivity {
             super(c);
             this.kind = kind;
             p.setColor(INK);
-            Random jr = new Random(7);
-            for (int y = 0; y < N; y++) jit[y] = jr.nextFloat() - 0.5f;
         }
 
         @Override protected void onMeasure(int w, int hh) {
@@ -251,21 +247,23 @@ public class SoundsActivity extends ToolActivity {
             }
         }
 
-        /** The receipt print: lighter than a laser print, with a slight wobble per line. */
+        /** Dots where it's lit, the error passed on to the neighbours (Floyd-Steinberg). */
         private void print(Canvas c, float[] b, int size) {
             c.drawColor(PAPER);
-            float cell = size / (float) N, w = cell * 0.35f;
-            for (int y = 0; y < N; y++) {
-                float cy = (y + 0.5f) * cell, ox = jit[y] * w;
+            for (int i = 0; i < e.length; i++) e[i] = b[i] < 0 ? 0 : b[i] > 1 ? 1 : b[i];
+            float cell = size / (float) N, rad = cell * 0.42f;
+            for (int y = 0; y < N; y++)
                 for (int x = 0; x < N; x++) {
-                    float v = 1 - b[y * N + x];
-                    if (v <= 0) continue;
-                    if (v > 1) v = 1;
-                    v = 0.04f + 0.82f * (float) Math.pow(v, 1.25f);
-                    if (v < 0.06f) continue;
-                    c.drawCircle((x + 0.5f) * cell + ox, cy, cell * 0.66f * (float) Math.sqrt(v), p);
+                    int i = y * N + x;
+                    float n = e[i] > 0.5f ? 1 : 0, err = e[i] - n;
+                    if (n > 0) c.drawCircle((x + 0.5f) * cell, (y + 0.5f) * cell, rad, p);
+                    if (x + 1 < N) e[i + 1] += err * 7 / 16;
+                    if (y + 1 < N) {
+                        if (x > 0) e[i + N - 1] += err * 3 / 16;
+                        e[i + N] += err * 5 / 16;
+                        if (x + 1 < N) e[i + N + 1] += err / 16;
+                    }
                 }
-            }
         }
 
         @Override

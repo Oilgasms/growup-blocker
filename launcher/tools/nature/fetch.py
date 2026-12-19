@@ -6,7 +6,7 @@
 
 GitHub runs it (.github/workflows/nature.yml) whenever sources.txt changes, and commits the results.
 
-Photos become black and white, 640 px wide, contrast stretched, for the e-ink screen.
+Photos become black and white, 500 px wide (a standard Wikimedia thumbnail size), contrast stretched, for the e-ink screen.
 Recordings are trimmed to 30 seconds and faded out (needs ffmpeg). Only free licences are kept;
 each file's author and licence go in CREDITS.txt next to it. Wikimedia rate-limits busy addresses:
 the script waits and retries politely.
@@ -15,18 +15,20 @@ import hashlib, io, json, os, re, subprocess, sys, time, urllib.parse, urllib.re
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ASSETS = os.path.join(HERE, "..", "..", "assets", "nature")
-UA = {"User-Agent": "growup-launcher-build/1.0 (personal app; one-off asset fetch)"}
+UA = {"User-Agent": "GrowUpLauncher-NatureBoy/1.0 (https://github.com/Oilgasms/growup-blocker) python-urllib"}
 FREE = re.compile(r"^(CC0|Public domain|PD|CC BY(-SA)? [0-9.]+)", re.I)
 
 
-def get(url, tries=6):
+def get(url, tries=4):
     for i in range(tries):
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=60) as r:
                 return r.read()
         except urllib.error.HTTPError as e:
             if e.code != 429 or i == tries - 1: raise
-            time.sleep(60 * (i + 1))
+            wait = int(e.headers.get("Retry-After") or 0) or 20 * (i + 1)
+            print("rate-limited, waiting %ds" % wait, flush=True)
+            time.sleep(min(wait, 120))
 
 
 def api(**q):
@@ -46,7 +48,7 @@ def info(names):
     for i in range(0, len(names), 40):
         chunk = names[i:i + 40]
         d = api(action="query", titles="|".join("File:" + n for n in chunk), prop="imageinfo",
-                iiprop="url|extmetadata", iiurlwidth=640, iiextmetadatafilter="LicenseShortName|Artist")
+                iiprop="url|extmetadata", iiurlwidth=500, iiextmetadatafilter="LicenseShortName|Artist")
         norm = {x["to"]: x["from"] for x in d["query"].get("normalized", [])}
         for p in d["query"]["pages"].values():
             ii = (p.get("imageinfo") or [{}])[0]
@@ -71,7 +73,7 @@ def photo(data, dst):
         bg = Image.new("RGBA", im.size, (255, 255, 255, 255))
         im = Image.alpha_composite(bg, im)
     im = im.convert("L")
-    if im.width > 640: im = im.resize((640, round(im.height * 640 / im.width)), Image.LANCZOS)
+    if im.width > 500: im = im.resize((500, round(im.height * 500 / im.width)), Image.LANCZOS)
     im = ImageOps.autocontrast(im, cutoff=1)
     im.save(dst, "JPEG", quality=82, optimize=True)
 
@@ -142,7 +144,7 @@ def main():
             try:
                 data = get(m["thumb"] if kind == "photo" else m["url"])
                 (photo(data, dst) if kind == "photo" else audio(data, dst, os.path.splitext(name)[1]))
-                print("got", fid)
+                print("got", fid, flush=True)
             except Exception as e:
                 print("failed", fid, e); continue
             time.sleep(2)
