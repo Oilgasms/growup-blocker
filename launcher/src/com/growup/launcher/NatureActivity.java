@@ -41,7 +41,7 @@ public class NatureActivity extends ToolActivity {
     }
 
     private final Map<String, List<Entry>> book = new LinkedHashMap<>();
-    private int screen;                          // 0 the parts, 1 a list, 2 one entry
+    private int screen;                          // 0 the parts, 1 a list, 2 one entry, 3 a picture up close
     private String part;
     private int at;
     private MediaPlayer player;
@@ -65,6 +65,7 @@ public class NatureActivity extends ToolActivity {
     @Override
     public void onBackPressed() {
         stopPlaying();
+        if (screen == 3) { setContentView(scroll); open(part, at); return; }
         if (screen == 2) { list(part, at); return; }
         if (screen == 1) { home(); focus("part:" + part); return; }
         super.onBackPressed();
@@ -156,6 +157,7 @@ public class NatureActivity extends ToolActivity {
 
     private void open(String p, int i) {
         stopPlaying();
+        zoomHint = false;
         screen = 2;
         part = p;
         at = i;
@@ -237,17 +239,39 @@ public class NatureActivity extends ToolActivity {
         return out;
     }
 
+    private boolean zoomHint;
+
+    /** A picture full screen, to zoom into and move around (Zoom). Back returns to the page. */
+    private void zoom(android.graphics.Bitmap src, boolean diagram) {
+        stopPlaying();
+        screen = 3;
+        Zoom z = new Zoom(this, src, diagram, 0xFFF3E8CF, INK, Fonts.mono(this));
+        setContentView(z);
+        z.requestFocus();
+    }
+
     private static final java.util.concurrent.ExecutorService PRINTER = java.util.concurrent.Executors.newSingleThreadExecutor();
 
     /** Puts a photo on the page: its space now, the print (guide) a moment later, worked out off the main thread. */
     private void picture(final android.graphics.Bitmap src, final boolean diagram) {
         final android.widget.ImageView iv = new android.widget.ImageView(this);
         iv.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
-        int w = getResources().getDisplayMetrics().widthPixels - body.getPaddingLeft() - body.getPaddingRight();
+        // OK or a tap opens it full screen to zoom; a frame shows when the d-pad is on it
+        int pad = (int) (2 * d);
+        iv.setPadding(pad, pad, pad, pad);
+        iv.setFocusable(true);
+        iv.setClickable(true);
+        iv.setOnFocusChangeListener((v, has) -> v.setBackgroundColor(has ? INK : 0));
+        iv.setOnClickListener(v -> zoom(src, diagram));
+        int w = getResources().getDisplayMetrics().widthPixels - body.getPaddingLeft() - body.getPaddingRight() - 2 * pad;
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
-                Math.max(1, Math.round(src.getHeight() * (float) w / src.getWidth())));
+                Math.max(1, Math.round(src.getHeight() * (float) w / src.getWidth())) + 2 * pad);
         lp.topMargin = (int) (6 * d);
         body.addView(iv, lp);
+        if (!zoomHint) {
+            zoomHint = true;
+            para("OK or tap a picture to look closer.", FADE, 9);
+        }
         PRINTER.execute(() -> {
             final android.graphics.Bitmap p = guide(src, diagram);
             iv.post(() -> {
