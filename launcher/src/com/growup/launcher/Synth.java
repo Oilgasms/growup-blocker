@@ -7,7 +7,7 @@ package com.growup.launcher;
  */
 final class Synth {
     static final int SR = 22050;
-    static final String[] SCENES = {"fireplace", "rain", "ocean", "snowstorm", "northern lights", "night train", "fan"};
+    static final String[] SCENES = {"fire", "rain", "ocean", "river", "northern lights", "night train", "library"};
 
     private final int scene;
     private final boolean mixRain;
@@ -24,7 +24,7 @@ final class Synth {
     private double nextEvent, nextClack, wavePeriod = 7, waveStart;
 
     /** The loudness of each scene at full volume, measured so they all sit at about the same level. */
-    private static final float[] TRIM = {1.6f, 1.75f, 1.27f, 1.3f, 1.6f, 1.0f, 1.3f};
+    private static final float[] TRIM = {1.6f, 1.75f, 1.27f, 1.15f, 1.6f, 1.0f, 1.8f};
     private static final float RAIN_TRIM = 1.75f;
 
     Synth(String sceneName, boolean mixRain) {
@@ -123,10 +123,10 @@ final class Synth {
             case 0: s = fire(t); break;
             case 1: s = rain(t, pink(gauss(), gauss())); break;
             case 2: s = ocean(t); break;
-            case 3: s = storm(t); break;
+            case 3: s = river(t); break;
             case 4: s = lights(t); break;
             case 5: s = train(t); break;
-            default: s = fan(t); break;
+            default: s = library(t); break;
         }
         s *= TRIM[scene];
         if (mixRain) s += 0.55f * RAIN_TRIM * rain(t, rainPink.pink(gauss(), gauss()));
@@ -170,11 +170,16 @@ final class Synth {
                 + bright(gauss()) * 0.05f * Math.max(0, env - 0.3f);
     }
 
-    private float storm(double t) {
-        float g = 0.5f + 0.5f * (float) (Math.sin(2 * Math.PI * t / 5.3) * Math.sin(2 * Math.PI * t / 2.1 + 1));
-        if ((n & 63) == 0) band.set(380 + 260 * Math.sin(2 * Math.PI * t / 4.7) + 120 * Math.sin(2 * Math.PI * t / 1.3), 6);
-        return band.f(gauss()) * 2.6f * 0.45f * (0.4f + 0.6f * g) + brown(gauss()) * 0.35f * (0.5f + 0.5f * g)
-                + pink(gauss(), gauss()) * 0.08f;
+    /** A river over stones: a steady rush, and the bubbles and gulps where it tumbles past the rocks. */
+    private float river(double t) {
+        if (t >= nextEvent) {
+            nextEvent = t + exp(38);
+            start(2, 0.015f + 0.05f * rnd() * rnd(), 25, 250 + 700 * rnd(), 0);
+            if (rnd() < 0.05) start(2, 0.08f + 0.06f * rnd(), 40, 160 + 120 * rnd(), 0);   // a deeper gulp
+        }
+        if ((n & 63) == 0) band.set(900 + 300 * Math.sin(2 * Math.PI * t / 7.3), 0.8);
+        float surge = 0.85f + 0.15f * (float) Math.sin(2 * Math.PI * t / 11 + Math.sin(2 * Math.PI * t / 3.7));
+        return (pink(gauss(), gauss()) * 0.3f + band.f(gauss()) * 0.25f) * surge + brown(gauss()) * 0.22f + bursts() * 0.9f;
     }
 
     private float lights(double t) {
@@ -195,9 +200,18 @@ final class Synth {
         return brown(gauss()) * 0.45f * (1 + 0.1f * (float) Math.sin(2 * Math.PI * t * 0.7)) + pink(gauss(), gauss()) * 0.06f + bursts();
     }
 
-    private float fan(double t) {
-        float air = (pink(gauss(), gauss()) * 0.35f + brown(gauss()) * 0.25f) * (1 + 0.08f * (float) Math.sin(2 * Math.PI * 13 * t));
-        return air + 0.03f * (float) Math.sin(2 * Math.PI * 120 * t) + 0.015f * (float) Math.sin(2 * Math.PI * 240 * t);
+    /** A library at night: the hearth low and crackling, rain soft on the glass, a clock ticking. */
+    private float library(double t) {
+        if (t >= nextEvent) {
+            nextEvent = t + exp(2.5);
+            start(rnd() < 0.7 ? 1 : 0, (float) Math.min(0.6, Math.exp(-3 + 0.7 * gauss())), 2 + 6 * rnd(), 0, 0);
+        }
+        if (t >= nextClack) {                                         // tick ... tock, once a second
+            nextClack = Math.floor(t) + 1;
+            start(1, (((long) t) & 1) == 0 ? 0.11f : 0.08f, 3, 0, 0);
+        }
+        hissY = hissY * 0.6f + bright(gauss());
+        return brown(gauss()) * 0.22f + rainPink.pink(gauss(), gauss()) * 0.16f + hissY * 0.012f + bursts() * 0.8f;
     }
 
     /** Desktop check: java Synth <scene> <seconds> <file.raw> writes raw 16-bit mono, and prints how loud. */
