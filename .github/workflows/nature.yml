@@ -1,0 +1,38 @@
+name: NatureBoy pictures
+
+# Downloads NatureBoy's photos and bird calls from Wikimedia Commons (launcher/tools/nature/sources.txt),
+# turns them black and white, commits them with their credits, then builds the apps again with them in.
+on:
+  push:
+    branches: [main]
+    paths: ['launcher/tools/nature/sources.txt', 'launcher/tools/nature/fetch.py', '.github/workflows/nature.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency: nature
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pillow && sudo apt-get install -y -q ffmpeg
+      - name: Fetch
+        run: python launcher/tools/nature/fetch.py
+      - name: Commit what came in
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add launcher/assets/nature launcher/tools/nature/review || true
+          if git diff --cached --quiet; then echo "nothing new"; exit 0; fi
+          git commit -m "NatureBoy: photos and calls from Wikimedia Commons"
+          git pull --rebase origin main && git push origin HEAD:main
+          gh workflow run build.yml --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}
