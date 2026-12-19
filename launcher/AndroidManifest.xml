@@ -203,6 +203,13 @@
             android:configChanges="orientation|screenSize|keyboardHidden|uiMode"
             android:theme="@android:style/Theme.NoTitleBar" />
         <activity
+            android:name=".NatureActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize|stateHidden"
+            android:configChanges="orientation|screenSize|keyboardHidden|uiMode"
+            android:theme="@android:style/Theme.NoTitleBar" />
+        <activity
             android:name=".SoundsActivity"
             android:exported="false"
             android:launchMode="singleTop"

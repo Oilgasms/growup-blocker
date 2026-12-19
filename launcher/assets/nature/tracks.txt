@@ -1,0 +1,145 @@
+## Yukon animal tracks. "# id|name", then key=value lines.
+## print = family:options (see Prints.java). front / hind = width x length in cm, without claw marks.
+## Sizes are typical adult prints; they vary with the animal and spread wider in mud and snow.
+
+# moose|Moose
+print=hoof:moose
+front=11x14
+hind=10x13
+look=A long split hoof, heart shaped and pointed at the front. In snow or soft mud the dewclaws print behind it.
+trail=Steps about a metre or more apart. In deep snow it drags its feet and leaves long gouges.
+where=Willow flats, river bottoms, old burns and lake edges, all over the Yukon.
+sign=Willow and birch tips bitten off ragged at chest to head height. Piles of oval pellets in winter.
+
+# caribou|Caribou
+print=hoof:caribou
+front=12x11
+hind=11x10
+look=Round and wider than it is long. Two crescent halves, curved in, often splayed. Dewclaws usually show.
+trail=Herds leave deep packed trails that wander over the tundra and along ridges.
+where=Alpine and tundra in summer, lichen forest in winter. Porcupine herd in the north; smaller herds in the south.
+sign=Cratered holes dug through the snow to the lichen beneath.
+
+# sheep|Dall sheep
+print=hoof:sheep
+front=6x7
+hind=5.5x6.5
+look=A small, blocky hoof with straight sides and blunt square tips. Halves often splayed on rock.
+trail=Short neat steps along ledges and steep slopes.
+where=Steep mountain slopes and cliffs near grassy ridges: Kluane, Faro, the Ogilvies.
+sign=Beds scraped into the slope below a ledge; white hair caught on rock.
+
+# grizzly|Grizzly bear
+print=bear:grizzly
+front=14x13
+hind=15x26
+look=Five toes in a nearly straight row, close together. Long claw marks, 5 to 10 cm, well out in front of the toes.
+test=Draw a line under the big outer toe across the top of the palm pad. If more than half the small inner toe sits above the line, it's a grizzly.
+trail=A slow walk; the hind foot lands on or just in front of the front print.
+where=Everywhere from the valleys to above treeline; open country, berry slopes, salmon rivers.
+sign=Big diggings for roots and ground squirrels, turned-over rocks, scat full of berries.
+
+# blackbear|Black bear
+print=bear:black
+front=11x10
+hind=10x18
+look=Five toes in a curved arc, spread apart. Short claw marks close to the toes, or none at all.
+test=Draw a line under the big outer toe across the top of the palm pad. If most of the small inner toe sits below the line, it's a black bear.
+trail=A slow walk, often along trails and roads.
+where=Forest, mostly below treeline.
+sign=Claw marks up the trunks of aspen, torn-up logs and anthills, scat full of berries.
+
+# wolf|Wolf
+print=canid:wolf
+front=10x12
+hind=8.5x11
+look=Four toes and a big triangular heel pad. Claw marks show. The front print is noticeably bigger than the hind.
+trail=Dead straight and purposeful, the hind foot landing right in the front print. Packs walk single file.
+where=Everywhere. Often travels along frozen rivers, lakes and snowmachine trails.
+sign=Scat full of hair and bone; scent marks on stumps where trails cross.
+
+# coyote|Coyote
+print=canid:coyote
+front=5.5x7
+hind=5x6.5
+look=A narrow oval with four toes and claw marks. The two outer toes are small and tucked back.
+trail=A straight trot, like a small wolf.
+where=Southern Yukon, in open country, roadsides and the edges of town.
+
+# fox|Red fox
+print=canid:fox
+front=4.5x5.5
+hind=4x5
+look=Small and furry, so the pads look tiny and far apart. A bar across the heel pad, like a chevron.
+trail=A neat line, one print in front of the next, like a cat.
+where=Everywhere: forest edges, river flats, and in town.
+sign=A musky skunk-like smell at scent posts in late winter.
+
+# lynx|Lynx
+print=felid:lynx
+front=9x9
+hind=8.5x8.5
+look=Big and round, far bigger than the cat that made it, with fuzzy edges from the fur. Four toes, no claw marks.
+trail=A slow, wandering walk, straight through the deep snow. Snowshoe hare trails all around.
+where=Spruce forest, especially where hares are plenty.
+sign=A circle of hare fur in the snow where it caught one.
+
+# wolverine|Wolverine
+print=mustelid:wolverine
+front=11x12
+hind=10x11
+look=Five toes in an arc and a broad, bent palm pad. Often only four toes print. Claw marks show.
+trail=A rocking lope that leaves prints in groups of three or four, on and on for kilometres, straight over ridges.
+where=Mountains and remote forest, all over the Yukon. Rarely seen.
+
+# marten|Marten
+print=mustelid:marten
+front=4.5x5
+hind=4.5x5
+look=Small, five toes, very furry in winter so the pads barely show.
+trail=Bounds in pairs, prints side by side, from tree to tree and down holes in the snow.
+where=Old spruce forest.
+
+# otter|River otter
+print=mustelid:otter
+front=6.5x7
+hind=7.5x8.5
+look=Five round toes splayed wide, a hint of webbing between them, and a long palm pad.
+trail=Bounds, then slides on its belly down banks and along the ice, a smooth trough 20 to 30 cm wide.
+where=Rivers, lakes and the open water below rapids.
+
+# hare|Snowshoe hare
+print=hare
+front=3.5x4.5
+hind=8x13
+look=Two big, furry hind feet and two small round front ones.
+trail=The big hind prints land ahead of the small front ones, in groups of four. It runs toward the big end.
+where=Spruce and willow thickets. Numbers boom and crash every 8 to 11 years, and the lynx follow them.
+sign=Packed runways in the snow, twigs snipped off clean at an angle, round pellets.
+
+# squirrel|Red squirrel
+print=squirrel
+front=2x2.5
+hind=2.5x4
+look=Tiny. Four thin toes on the front feet, five longer ones on the hind.
+trail=Bounds in groups of four, the hind feet ahead, from one spruce to the next.
+where=Spruce forest.
+sign=Middens: big heaps of cone scales under a favourite tree.
+
+# beaver|Beaver
+print=beaver
+front=6x7
+hind=11x16
+look=A huge webbed hind foot with five toes, and a small hand-like front foot. Its tail often drags the prints away.
+trail=Waddles; worn paths up from the water to the trees.
+where=Slow streams, ponds and lakes with aspen, poplar and willow.
+sign=Dams, lodges, gnawed stumps cut to a point.
+
+# porcupine|Porcupine
+print=porcupine
+front=4.5x7
+hind=5x8.5
+look=An oval sole covered in little bumps, like pebbles, with long claws at the front.
+trail=A pigeon-toed waddle. In snow it ploughs a trough with the prints barely showing.
+where=Forest, especially with pine and spruce; often up a tree.
+sign=Bark gnawed off high in the trees, and a pile of droppings at the base of its den.

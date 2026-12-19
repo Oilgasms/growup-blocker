@@ -1,0 +1,114 @@
+## Yukon birds and how they sound. "# id|name|when", then key=value lines.
+## audio = a recording in assets/nature/birds/<id>.(ogg|mp3), credited in CREDITS.txt there.
+
+# raven|Common raven|all year
+audio=raven
+call=A deep, croaking "kraaak", hollow knocks, and a bell-like "bonk". Plays and rolls in the wind.
+look=Big, all black, a wedge-shaped tail and a heavy bill. The Yukon's territorial bird.
+
+# canadajay|Canada jay (whiskeyjack)|all year
+audio=canadajay
+call=Soft whistles, "whee-oo", and quiet chatter. Often silent; it just appears at your lunch.
+look=Fluffy grey, a dark cap, no crest. Comes to camp.
+
+# chickadee|Black-capped chickadee|all year
+call=Its name, "chick-a-dee-dee-dee". In late winter, a clear two-note whistle, "fee-bee", the second note lower.
+look=Black cap and bib, white cheeks.
+
+# borealchickadee|Boreal chickadee|all year
+call=A wheezy, nasal "tsick-a-dee-dee", slower and hoarser than the black-capped.
+look=Brown cap and flanks. Deep spruce forest.
+
+# variedthrush|Varied thrush|summer
+call=One long, buzzy, eerie whistle on a single note. A pause, then another on a different note.
+look=Like a robin with an orange eyebrow and a black band across its chest. Dark wet spruce.
+
+# swainsons|Swainson's thrush|summer
+audio=swainsons
+call=Flute-like notes that spiral upward. Call: a liquid "whit". Sings most at dusk.
+look=Plain brown-olive with a buff eye ring and a spotted chest.
+
+# hermitthrush|Hermit thrush|summer
+call=A clear held note, then a flutey tumble. Each phrase starts on a different pitch.
+look=Brown with a reddish tail that it flicks up slowly.
+
+# whitecrown|White-crowned sparrow|summer
+audio=whitecrown
+call=A clear whistle, then a buzzy jumble: "oh, see me, pretty pretty me".
+look=Bold black and white stripes on the head.
+
+# junco|Dark-eyed junco|spring to fall
+audio=junco
+call=A dry, even, musical trill on one note. Call: a sharp "tick".
+look=Slate grey with a pale bill. White outer tail feathers flash as it flies off.
+
+# lincolns|Lincoln's sparrow|summer
+audio=lincolns
+call=A bubbly, gurgling song that rises in the middle, like a wren.
+look=A fine-streaked buff chest. Willow bogs.
+
+# robin|American robin|spring to fall
+audio=robin
+call=Rich, cheery phrases: "cheerily, cheer-up, cheerio". First singer at dawn.
+look=Grey-brown back, orange breast.
+
+# flycatcher|Olive-sided flycatcher|summer
+audio=flycatcher
+call=A loud whistle: "quick, three beers!" From the very tip of a dead spruce.
+look=Dark sides like an open vest over a white chest.
+
+# warbler|Yellow-rumped warbler|summer
+audio=warbler
+call=A loose, slow, sweet trill. Call: a hard "check".
+look=Yellow rump patch, yellow at the sides.
+
+# kinglet|Ruby-crowned kinglet|summer
+call=Very loud for its size: high thin notes, lower notes, then a rolling "look-at-me, look-at-me".
+look=Tiny, olive, a white eye ring. Flicks its wings.
+
+# loon|Common loon|summer
+audio=loon
+call=A long rising wail across the lake, a quavering laughing tremolo, and the male's yodel.
+look=Black head, checkered back. Big lakes.
+
+# swan|Trumpeter swan|spring and fall
+audio=swan
+call=A deep, honking trumpet, "ho-HO", like a bugle.
+look=All white, black bill. In April, thousands gather at M'Clintock Bay and Marsh Lake.
+
+# crane|Sandhill crane|spring and fall
+call=A loud, rolling "garoo-oo-oo" that carries for kilometres. Big flocks circle high overhead.
+look=Tall and grey with a red forehead. Flies with its neck straight out.
+
+# hornedowl|Great horned owl|all year
+audio=hornedowl
+call=Deep hoots, "hoo, h'HOO, hoo, hoo". Calls most on late winter nights.
+look=Big, with ear tufts and yellow eyes.
+
+# borealowl|Boreal owl|all year
+audio=borealowl
+call=A fast, even run of soft hoots, "poo-poo-poo-poo-poo", rising a little. Late winter nights.
+look=Small, with a square white face edged in black.
+
+# grouse|Ruffed grouse|all year
+audio=grouse
+call=Drumming, made with its wings: thumps that speed up into a whir, "bup... bup... bup-bup-bu-rrrrr". Spring.
+look=Brown or grey, a banded fan tail, a black ruff on the neck.
+
+# ptarmigan|Rock ptarmigan|all year
+audio=ptarmigan
+call=A low, dry croak, like a snore. High alpine ridges.
+look=White in winter, mottled brown in summer, a black stripe through the eye (males).
+
+# willowptarmigan|Willow ptarmigan|all year
+call=Loud and chuckling: "go-back, go-back, go-back". Willow above and near treeline.
+look=White in winter, rusty brown in summer, no eye stripe. Alaska's state bird.
+
+# eagle|Bald eagle|spring to fall
+audio=eagle
+call=Weak, high, squeaky chatter. Surprisingly small voice for the bird.
+look=White head and tail, huge. Rivers and lakes.
+
+# snipe|Wilson's snipe|summer
+call=Winnowing: a hollow, rising "hu-hu-hu-hu-hu" made by its tail feathers as it dives over a bog on spring evenings.
+look=A long straight bill, striped head.

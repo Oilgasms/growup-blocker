@@ -1,0 +1,56 @@
+## Quick knots. "# name|what it's for", then the steps, one per line.
+
+# bowline|a fixed loop that won't slip or jam
+Make a small loop in the rope, the working end lying on top. That's the rabbit hole.
+The end comes up through the hole...
+...goes round behind the standing part (the tree)...
+...and back down the hole the way it came.
+Hold the loop and pull the standing part to tighten. Leave a tail a hand long.
+Undo it by bending the collar back, even after a heavy load.
+
+# clove hitch|a quick hitch round a pole or post
+Wrap the end round the pole.
+Cross over the first wrap and go round again.
+Tuck the end under that second wrap, so both ends leave in opposite directions.
+It can slip if the pull keeps changing: add a half hitch round the standing part.
+
+# taut-line hitch|tent guylines you can tighten
+Take the line round the stake and back up towards the tent.
+Wrap the end twice round the standing part, working back towards the stake, inside the loop.
+Then once more round the standing part, outside those two wraps, and tuck it under.
+Slide the knot up the line to tighten, down to slacken. It holds where you leave it.
+
+# trucker's hitch|cinching a load or a tarp line tight
+Tie a fixed loop partway along the line (a slipped overhand or a butterfly).
+Run the end round the anchor and back up through that loop.
+Pull down hard: the loop works like a pulley, about three times your pull.
+Pinch it, then lock it off below the loop with two half hitches.
+
+# two half hitches|tying a line off to a tree or a ring
+Pass the end round the tree.
+Bring it round the standing part and through: one half hitch.
+Do it again, the same way round, and snug both up together.
+
+# sheet bend|joining two ropes, even different sizes
+Fold the thicker rope into a U (a bight).
+Bring the thin end up through the U from below.
+Take it round behind both legs of the U.
+Tuck it under itself, not through the U.
+Both short ends should finish on the same side.
+
+# figure-eight loop|a strong loop that's easy to check
+Double the rope back on itself to make a long bight.
+With the doubled rope, make a loop and twist it once.
+Pass the end of the bight through that loop: a figure eight, in two strands.
+Pull each strand so they lie side by side without crossing.
+
+# prusik|a grip on a rope that slides when you let go
+Take a loop of thinner cord and lay it behind the main rope.
+Pass the loop through itself round the rope, three times, each turn inside the last.
+Dress the turns neat and parallel, then load it: it grips. Unload it: it slides.
+Use it to haul, to tension a ridge line, or to climb a hanging line.
+
+# square knot|bundles, bandages and a quick tie
+Right over left and under.
+Left over right and under.
+It should lie flat, both ends on the same side. Never trust it to join ropes under load.

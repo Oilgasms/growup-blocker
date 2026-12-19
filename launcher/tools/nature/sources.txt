@@ -1,0 +1,25 @@
+## Photos and recordings for NatureBoy, all from Wikimedia Commons.
+## kind|id|Commons file name. Run fetch.py to download them into assets/nature with credits.
+## Track photos come from Wikidata's "taxon footprint" (P14635); bird calls from "audio" (P51).
+
+photo|moose|Moose track (34316145155).jpg
+photo|grizzly|Bear tracks at Katmai Bay (51618530507).jpg
+photo|wolf|Keating track fall 2007 2 brown odfw (16680086664).jpg
+photo|fox|Footprint of Vulpes vulpes.jpg
+
+audio|raven|Corvus corax - Northern Raven - XC110257.ogg
+audio|canadajay|Perisoreus canadensis - Grey Jay XC254435.mp3
+audio|hornedowl|Bubo virginianus - Great Horned Owl XC156403.mp3
+audio|eagle|Bald Eagle Yellowstone National Park.ogg
+audio|borealowl|Aegolius funereus - Boreal Owl XC103673.mp3
+audio|loon|Common loon tremolo.ogg
+audio|ptarmigan|Ptarmigan (Lagopus mutus) (W1CDR0001418 BD38).ogg
+audio|robin|Yellowstone sound library - American Robin - 001.mp3
+audio|grouse|Yellowstone sound library - Ruffed Grouse - 001.mp3
+audio|junco|Junco hyemalis - Dark-eyed Junco XC142589.ogg
+audio|swainsons|Catharus ustulatus - Swainson's Thrush XC563220.mp3
+audio|flycatcher|Contopus cooperi - Olive-sided Flycatcher XC249357.mp3
+audio|whitecrown|Zonotrichia leucophrys - White-crowned Sparrow - XC99572.ogg
+audio|lincolns|Melospiza lincolnii - Lincoln's Sparrow XC613394.mp3
+audio|swan|Cygnus buccinator - Trumpeter Swan XC413784.mp3
+audio|warbler|Setophaga coronata - Myrtle Warbler XC132865.ogg
