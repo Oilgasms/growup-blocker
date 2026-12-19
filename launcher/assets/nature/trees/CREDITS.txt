@@ -11,3 +11,13 @@ poplar.jpg|Populus balsamifera.jpg|Lynden Gerdes @ USDA-NRCS PLANTS Database / U
 tamarack.jpg|2012-09-27 P1250090 (29) DDumais.jpg|Daniel Dumais|CC BY-SA 4.0
 whitespruce.jpg|Picea glauca Fairbanks.jpg|dmcdevit|CC BY-SA 2.0
 willow.jpg|Salix alaxensis - summer.jpg|Dominique M. Collet, US Fish and Wildlife Service|Public domain
+whitespruce-leaf.jpg|White Spruce, cultivated, Broomfield Colorado.jpg|Kpsudeep|CC BY-SA 4.0
+blackspruce-leaf.jpg|Black spruce cones (Picea mariana). - 52828302993.jpg|Alaska Region U.S. Fish &amp; Wildlife Service|Public domain
+pine-leaf.jpg|Male cone of lodgepole pine.jpg|User:Geographer|CC BY 2.5
+tamarack-leaf.jpg|Tamarack (15274080868).jpg|USFWSmidwest|Public domain
+aspen-leaf.jpg|Quaking Aspen (PSF).png|Pearson Scott Foresman|Public domain
+poplar-leaf.jpg|Hering 22.423.jpg|Klaus Rassinger (Museum Wiesbaden)|CC BY-SA 4.0
+birch-leaf.jpg|Paper Birch Leaf2.jpg|Allyzilla|CC0
+alder-leaf.jpg|Alder mites.jpg|Beeblebrox|CC BY-SA 4.0
+dwarfbirch-leaf.jpg|Betula glandulosa ÖBG 2012-05-28 02.jpg|El Grafo|CC BY-SA 3.0
+juniper-leaf.jpg|Branched juniper twig with shots.jpg|W.carter|CC BY-SA 4.0

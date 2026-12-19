@@ -11,18 +11,18 @@ photo|tracks/moose|Moose track (34316145155).jpg
 photo|tracks/grizzly|Bear tracks at Katmai Bay (51618530507).jpg
 photo|tracks/wolf|Keating track fall 2007 2 brown odfw (16680086664).jpg
 photo|tracks/fox|Footprint of Vulpes vulpes.jpg
-find|tracks/caribou|Rangifer tarandus|caribou
-find|tracks/sheep|Ovis dalli|Dall sheep
-find|tracks/blackbear|Ursus americanus|black bear
-find|tracks/coyote|Canis latrans|coyote
-find|tracks/lynx|Lynx canadensis|lynx
-find|tracks/wolverine|Gulo gulo|wolverine
-find|tracks/marten|Martes americana|marten
-find|tracks/otter|Lontra canadensis|river otter
-find|tracks/hare|Lepus americanus|snowshoe hare
-find|tracks/squirrel|Tamiasciurus hudsonicus|red squirrel
-find|tracks/beaver|Castor canadensis|beaver
-find|tracks/porcupine|Erethizon dorsatum|porcupine
+photo|tracks/caribou|Two caribou tracks clearly stamped in the sand. (83954f49-1dd8-b71c-0748-7b5f030cff08).jpg
+photo|tracks/sheep|File-Sheep, Dall--Four tracks, female and juvenile. Locality- Savage River, Mount McKinley Park, Alaska -Denali National Park (a0a60b80e4514d96885ce82878f55497).jpg
+photo|tracks/blackbear|Black bear (Ursus americanus) track at the Hidden Lakes of the Pasayten Wilderness..jpg
+photo|tracks/coyote|Huellas de coyote.jpg
+photo|tracks/lynx|Lynx track in the snow. (83885f48-1dd8-b71c-0792-ff35af178ffa).jpg
+photo|tracks/wolverine|Wolverine tracks in the snow with a camera lens cover to give scale. (838914ac-1dd8-b71c-0721-202a96e8441e).jpg
+photo|tracks/marten|Pine marten tracks in snow. 41987. slide (ddb0846963174bdba792507b92146e99).jpg
+photo|tracks/otter|River otter tracks in the road (39735768690).jpg
+photo|tracks/hare|Photo of the Week - Snowshoe Hare tracks in snow (VT) (6714464829).jpg
+photo|tracks/squirrel|Red squirrel tracks (15314171953).jpg
+photo|tracks/beaver|Beaver - Apache-Sitgreaves National Forest - December 2017 01.jpg
+photo|tracks/porcupine|Porcupine tracks in sand.jpg
 
 # animals
 photo|animals/moose|A male moose takes a rest in a field during a light rainshower.jpg
@@ -109,18 +109,18 @@ photo|trees/alder|Alnus viridis fruits.jpg
 photo|trees/willow|Salix alaxensis - summer.jpg
 photo|trees/dwarfbirch|Betula glandulosa ÖBG 2012-05-28 01-4x3.jpg
 photo|trees/juniper|Juniperus communis fruits - Keila.jpg
-find|trees/whitespruce-leaf|Picea glauca|white spruce|needles cone
-find|trees/blackspruce-leaf|Picea mariana|black spruce|needles cone
-find|trees/pine-leaf|Pinus contorta|lodgepole pine|needles cone
+photo|trees/whitespruce-leaf|White Spruce, cultivated, Broomfield Colorado.jpg
+photo|trees/blackspruce-leaf|Black spruce cones (Picea mariana). - 52828302993.jpg
+photo|trees/pine-leaf|Male cone of lodgepole pine.jpg
 find|trees/fir-leaf|Abies lasiocarpa|subalpine fir|needles cone
-find|trees/tamarack-leaf|Larix laricina|tamarack|needles cone
-find|trees/aspen-leaf|Populus tremuloides|aspen|leaf leaves bark
-find|trees/poplar-leaf|Populus balsamifera|balsam poplar|leaf leaves
-find|trees/birch-leaf|Betula papyrifera|paper birch|bark leaf leaves
-find|trees/alder-leaf|Alnus alnobetula|green alder|leaf leaves
+photo|trees/tamarack-leaf|Tamarack (15274080868).jpg
+photo|trees/aspen-leaf|Quaking Aspen (PSF).png
+photo|trees/poplar-leaf|Hering 22.423.jpg
+photo|trees/birch-leaf|Paper Birch Leaf2.jpg
+photo|trees/alder-leaf|Alder mites.jpg
 find|trees/willow-leaf|Salix alaxensis|feltleaf willow|leaf leaves catkin
-find|trees/dwarfbirch-leaf|Betula glandulosa|dwarf birch|leaf leaves
-find|trees/juniper-leaf|Juniperus communis|juniper|needles
+photo|trees/dwarfbirch-leaf|Betula glandulosa ÖBG 2012-05-28 02.jpg
+photo|trees/juniper-leaf|Branched juniper twig with shots.jpg
 
 # berries
 photo|berries/blueberry|Vaccinium uliginosum fruit.jpg
@@ -143,20 +143,20 @@ photo|berries/falsesolomon|Maianthemum stellatum 15290.JPG
 photo|berries/dogwood|Red Osier Dogwood.jpg
 photo|berries/twinberry|Lonicera involucrata fruit1.jpg
 photo|berries/baneberry|Actaea erythrocarpa0.jpg
-find|berries/rosehip-leaf|Rosa acicularis|prickly rose|hips fruit
-find|berries/soapberry-leaf|Shepherdia canadensis|soapberry|berries fruit
-find|berries/baneberry-leaf|Actaea rubra|red baneberry|berries fruit
+photo|berries/rosehip-leaf|Magnuson Park - wetlands & vicinity - 2020-08-30 - 04.jpg
+photo|berries/soapberry-leaf|Shepherdia canadensis 06.JPG
+photo|berries/baneberry-leaf|ActaeaRubraBerries.jpg
 
 # knot diagrams to choose from
-find|knots/bowline|Bowline|bowline|knot diagram
-find|knots/clove-hitch|Clove hitch|clove hitch|knot diagram
-find|knots/taut-line-hitch|Taut-line hitch|taut-line hitch|knot diagram
-find|knots/truckers-hitch|Trucker's hitch|trucker's hitch|knot diagram
-find|knots/two-half-hitches|Two half-hitches|two half-hitches|knot diagram
+photo|knots/bowline|EB1911 - Knot - Fig. 9. - Bowline on a Bight.jpg
+photo|knots/clove-hitch|EB1911 - Knot - Fig. 13 - Clove Hitch.jpg
+photo|knots/taut-line-hitch|TautlineHitch-ABOK-1799.jpg
+photo|knots/truckers-hitch|Hitch-truckers-ABoK 1514-USCG.jpg
+photo|knots/two-half-hitches|Knot 2 half hitches.jpg
 find|knots/sheet-bend|Sheet bend|sheet bend|knot diagram
 find|knots/figure-eight-loop|Figure-eight loop|figure-eight loop|knot diagram
-find|knots/prusik|Prusik|prusik|knot diagram
-find|knots/square-knot|Reef knot|reef knot|knot diagram
+photo|knots/prusik|Three turn Prusik knot.jpg
+photo|knots/square-knot|EB1911 - Knot - Fig. 3. - Reef.jpg
 
 # bird calls
 audio|birds/raven|Corvus corax - Northern Raven - XC110257.ogg
