@@ -199,6 +199,14 @@ public class SettingsActivity extends Activity {
         col.addView(note("Waking the phone shows the Grow Up home screen. Opening anything still unlocks first (with your PIN if you have one)."));
 
         col.addView(gap());
+        col.addView(note("Side keys: teach the launcher the keypad's keys. The one under the phone key goes back a screen, the one under the hang-up key goes home."));
+        Button keys = button("Side keys");
+        keys.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { startActivity(new Intent(SettingsActivity.this, KeysActivity.class)); }
+        });
+        col.addView(keys);
+
+        col.addView(gap());
         col.addView(note("Wallpaper: the launcher's clock look, behind your lock screen."));
         Button wall = button("Set Grow Up wallpaper");
         wall.setOnClickListener(new View.OnClickListener() {

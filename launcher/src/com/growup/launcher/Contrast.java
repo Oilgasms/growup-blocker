@@ -51,6 +51,7 @@ final class Contrast {
         final View root = w.getDecorView();
         if (root.getTag(R_KEY) != null) return;
         root.setTag(R_KEY, Boolean.TRUE);
+        Keys.wrap(w);                                              // and the keypad's side keys, in every window too
         final Fixed fixed = new Fixed();
         root.getViewTreeObserver().addOnGlobalFocusChangeListener(new ViewTreeObserver.OnGlobalFocusChangeListener() {
             public void onGlobalFocusChanged(View was, final View now) {
