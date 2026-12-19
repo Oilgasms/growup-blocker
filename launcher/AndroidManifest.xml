@@ -38,6 +38,8 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
@@ -276,6 +278,21 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+        <activity
+            android:name=".TextsActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+
+        <!-- texts on computer: a small web server on the home Wi-Fi, while it's turned on -->
+        <service
+            android:name=".TextsServer"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Serves the owner's texts to their own computer on the local Wi-Fi while turned on" />
+        </service>
+
         <receiver android:name=".Focus" android:exported="false" />
         <receiver android:name=".Clock$Boot" android:exported="true">
             <intent-filter>

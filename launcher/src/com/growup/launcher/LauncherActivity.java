@@ -2087,6 +2087,7 @@ public class LauncherActivity extends Activity {
         tool("sounds", SoundsActivity.status(this), activity(SoundsActivity.class));
         tool("almanac", AlmanacActivity.status(this), activity(AlmanacActivity.class));
         tool("natureboy", NatureActivity.status(this), activity(NatureActivity.class));
+        tool("texts on computer", TextsActivity.status(this), activity(TextsActivity.class));
         tool("passes", PassesActivity.count(this) == 0 ? "add one" : String.valueOf(PassesActivity.count(this)), activity(PassesActivity.class));
         final Intent strava = getPackageManager().getLaunchIntentForPackage("com.strava");
         tool("strava", strava != null ? "open ↗" : "get it ↗", new Runnable() {

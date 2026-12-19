@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Texts</title>
+<style>
+  :root { --ink: #111; --fade: #777; --line: #c8c8c8; --paper: #fff; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--paper); color: var(--ink);
+    font: 14px/1.45 ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace; }
+  button, input, textarea { font: inherit; color: inherit; }
+  button { background: var(--paper); border: 1.5px solid var(--ink); padding: 6px 12px; cursor: pointer; }
+  button:hover, button:focus-visible { background: var(--ink); color: var(--paper); outline: none; }
+  button:disabled { opacity: .4; cursor: default; }
+  input, textarea { border: 1.5px solid var(--ink); background: var(--paper); padding: 7px 9px; outline: none; }
+  input:focus, textarea:focus { box-shadow: 0 0 0 2px var(--ink); }
+  .hidden { display: none !important; }
+
+  /* the code screen */
+  #login { max-width: 360px; margin: 14vh auto 0; padding: 0 20px; }
+  #login h1, header h1 { font-size: 22px; letter-spacing: .04em; margin: 0 0 4px; }
+  .fade { color: var(--fade); }
+  .rule { border: 0; border-top: 1.5px dashed var(--ink); margin: 14px 0; }
+  #code { width: 100%; font-size: 30px; letter-spacing: .35em; text-align: center; margin: 12px 0; }
+  #loginErr { min-height: 1.4em; }
+
+  /* the texts */
+  #app { display: grid; grid-template-columns: 320px 1fr; height: 100vh; }
+  aside { border-right: 1.5px solid var(--ink); display: flex; flex-direction: column; min-height: 0; }
+  aside header { padding: 16px 16px 10px; border-bottom: 1.5px dashed var(--ink); }
+  #newBox { padding: 10px 16px; border-bottom: 1px solid var(--line); }
+  #who { width: 100%; }
+  #people div { padding: 6px 2px; cursor: pointer; border-bottom: 1px dotted var(--line); }
+  #people div:hover { background: var(--ink); color: var(--paper); }
+  #threads { overflow-y: auto; flex: 1; }
+  .t { padding: 10px 16px; border-bottom: 1px dotted var(--line); cursor: pointer; }
+  .t:hover { background: #f2f2f2; }
+  .t.on { background: var(--ink); color: var(--paper); }
+  .t.on .fade { color: #bbb; }
+  .t .top { display: flex; justify-content: space-between; gap: 8px; }
+  .t .name { font-weight: bold; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .t .snip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .t.unread .name::before { content: "● "; }
+
+  main { display: flex; flex-direction: column; min-height: 0; }
+  main header { padding: 16px 22px 10px; border-bottom: 1.5px dashed var(--ink); display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+  #log { flex: 1; overflow-y: auto; padding: 18px 22px; }
+  .day { text-align: center; color: var(--fade); margin: 14px 0 8px; font-size: 12px; letter-spacing: .08em; }
+  .m { max-width: 72%; margin: 4px 0; display: flex; flex-direction: column; }
+  .m .b { padding: 7px 11px; border: 1.5px solid var(--ink); white-space: pre-wrap; word-wrap: break-word; }
+  .m.mine { margin-left: auto; align-items: flex-end; }
+  .m.mine .b { background: var(--ink); color: var(--paper); }
+  .m .meta { font-size: 11px; color: var(--fade); margin: 2px 2px 0; }
+  .m .from { font-size: 11px; color: var(--fade); margin: 0 2px 2px; }
+  .m img { max-width: 260px; max-height: 260px; border: 1.5px solid var(--ink); margin-top: 4px; cursor: zoom-in; }
+  .m.failed .meta { color: #b00; }
+  #compose { border-top: 1.5px solid var(--ink); padding: 12px 22px 16px; display: flex; gap: 10px; align-items: flex-end; }
+  #text { flex: 1; resize: none; min-height: 42px; max-height: 200px; }
+  #count { font-size: 11px; }
+  #empty { margin: auto; text-align: center; color: var(--fade); }
+  #err { color: #b00; padding: 0 22px; min-height: 0; }
+  @media (max-width: 700px) {
+    #app { grid-template-columns: 1fr; }
+    #app.reading aside { display: none; }
+    #app:not(.reading) main { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<section id="login" class="hidden">
+  <h1>TEXTS</h1>
+  <div class="fade">from your phone, on this computer</div>
+  <hr class="rule">
+  <div>Type the 6-digit code showing on the phone<br><span class="fade">(Tools ▸ texts on computer)</span></div>
+  <form id="loginForm" autocomplete="off">
+    <input id="code" inputmode="numeric" maxlength="6" placeholder="······" autofocus>
+    <button type="submit" style="width:100%">OPEN TEXTS</button>
+  </form>
+  <p id="loginErr" class="fade"></p>
+</section>
+
+<section id="app" class="hidden">
+  <aside>
+    <header>
+      <h1>TEXTS</h1>
+      <div class="fade" id="phone">from your phone</div>
+    </header>
+    <div id="newBox">
+      <input id="who" placeholder="+ new text: name or number" autocomplete="off">
+      <div id="people"></div>
+    </div>
+    <div id="threads"></div>
+  </aside>
+  <main>
+    <header>
+      <div><h1 id="title">—</h1><div class="fade" id="sub"></div></div>
+      <button id="logout" title="Sign this computer out">sign out</button>
+    </header>
+    <div id="log"><div id="empty">Pick a conversation on the left,<br>or start a new text.</div></div>
+    <div id="err"></div>
+    <form id="compose" class="hidden">
+      <textarea id="text" rows="1" placeholder="Text message · Enter sends, Shift+Enter for a new line"></textarea>
+      <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px">
+        <span id="count" class="fade"></span>
+        <button type="submit" id="sendBtn">SEND ▸</button>
+      </div>
+    </form>
+  </main>
+</section>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+let current = null;        // {thread, to, name}
+let threadsTimer = null, logTimer = null;
+let lastLogKey = "";
+
+async function api(path, body) {
+  const opt = body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json", "X-Texts": "1" }, body: JSON.stringify(body) };
+  const r = await fetch(path, opt);
+  if (r.status === 401 && path !== "/api/login") { showLogin(); throw new Error("signed out"); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || ("The phone said " + r.status));
+  return j;
+}
+
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+
+function when(ms, long) {
+  const d = new Date(ms), now = new Date();
+  const time = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  if (d.toDateString() === now.toDateString()) return time;
+  const days = (now - d) / 864e5;
+  if (days < 6) return d.toLocaleDateString([], { weekday: "short" }) + (long ? " " + time : "");
+  return d.toLocaleDateString([], { month: "short", day: "numeric" }) + (long ? " " + time : "");
+}
+
+// ---------------------------------------------------------------- signing in
+function showLogin(msg) {
+  clearInterval(threadsTimer); clearInterval(logTimer);
+  $("app").classList.add("hidden");
+  $("login").classList.remove("hidden");
+  $("loginErr").textContent = msg || "";
+  $("code").value = "";
+  $("code").focus();
+}
+
+$("loginForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  try {
+    await api("/api/login", { code: $("code").value.trim() });
+    start();
+  } catch (err) { $("loginErr").textContent = err.message; $("code").select(); }
+});
+
+$("logout").addEventListener("click", async () => {
+  try { await api("/api/logout", {}); } catch (e) {}
+  showLogin("Signed out.");
+});
+
+// ---------------------------------------------------------------- the list
+async function loadThreads() {
+  let j;
+  try { j = await api("/api/threads"); } catch (e) { return; }
+  const box = $("threads");
+  const keep = box.scrollTop;
+  box.textContent = "";
+  let unread = 0;
+  for (const t of j.threads) {
+    const row = el("div", "t" + (current && current.thread === t.id ? " on" : "") + (t.unread ? " unread" : ""));
+    const top = el("div", "top");
+    top.append(el("span", "name", t.name || "?"), el("span", "fade", when(t.date)));
+    row.append(top, el("div", "snip fade", (t.mine ? "you: " : "") + (t.snippet || "")));
+    row.addEventListener("click", () => open({ thread: t.id, name: t.name, group: t.group }));
+    box.append(row);
+    if (t.unread) unread++;
+  }
+  box.scrollTop = keep;
+  document.title = (unread ? "(" + unread + ") " : "") + "Texts";
+}
+
+// ---------------------------------------------------------------- one conversation
+function open(c) {
+  current = c;
+  lastLogKey = "";
+  $("app").classList.add("reading");
+  $("title").textContent = c.name || c.to || "?";
+  $("sub").textContent = c.to || "";
+  $("compose").classList.toggle("hidden", !!c.group);
+  $("err").textContent = c.group ? "Group texts can be read here, but answered only from the phone." : "";
+  $("log").textContent = "";
+  if (c.thread != null) loadLog(true); else $("log").append(el("div", "fade", "New text to " + (c.name || c.to) + "."));
+  loadThreads();
+  $("text").focus();
+}
+
+async function loadLog(scroll) {
+  if (!current || current.thread == null) return;
+  const asked = current.thread;
+  let j;
+  try { j = await api("/api/messages?thread=" + asked); } catch (e) { return; }
+  if (!current || current.thread !== asked) return;
+  const key = JSON.stringify(j.messages.map(m => [m.date, m.pending, m.failed]));
+  if (key === lastLogKey) return;                       // nothing new: leave it be
+  lastLogKey = key;
+  const log = $("log");
+  const atBottom = scroll || log.scrollHeight - log.scrollTop - log.clientHeight < 60;
+  $("title").textContent = j.name || current.name;
+  $("sub").textContent = j.number || (j.group ? "group" : "");
+  current.group = j.group;
+  $("compose").classList.toggle("hidden", !!j.group);
+  log.textContent = "";
+  let day = "";
+  for (const m of j.messages) {
+    const d = new Date(m.date).toDateString();
+    if (d !== day) { day = d; log.append(el("div", "day", new Date(m.date).toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" }).toUpperCase())); }
+    const box = el("div", "m" + (m.mine ? " mine" : "") + (m.failed ? " failed" : ""));
+    if (m.from && j.group) box.append(el("div", "from", m.from));
+    if (m.body) box.append(el("div", "b", m.body));
+    for (const p of m.pictures) {
+      const img = el("img"); img.src = "/api/picture?part=" + p; img.alt = "picture"; img.loading = "lazy";
+      img.addEventListener("click", () => window.open(img.src, "_blank"));
+      box.append(img);
+    }
+    box.append(el("div", "meta", m.failed ? "didn't send" : m.pending ? "sending…" : when(m.date, true)));
+    log.append(box);
+  }
+  if (atBottom) log.scrollTop = log.scrollHeight;
+}
+
+// ---------------------------------------------------------------- writing
+const text = $("text");
+function fit() {
+  text.style.height = "auto";
+  text.style.height = Math.min(200, text.scrollHeight + 3) + "px";
+  const n = text.value.length;
+  $("count").textContent = n === 0 ? "" : n <= 160 ? n + "/160" : Math.ceil(n / 153) + " texts";
+}
+text.addEventListener("input", fit);
+text.addEventListener("keydown", e => {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("compose").requestSubmit(); }
+});
+
+$("compose").addEventListener("submit", async e => {
+  e.preventDefault();
+  const words = text.value.trim();
+  if (!words || !current) return;
+  $("sendBtn").disabled = true;
+  $("err").textContent = "";
+  try {
+    const r = await api("/api/send", current.thread != null ? { thread: current.thread, text: words } : { to: current.to, text: words });
+    text.value = ""; fit();
+    if (current.thread == null && r.thread >= 0) current.thread = r.thread;
+    setTimeout(() => loadLog(true), 700);
+    setTimeout(loadThreads, 900);
+  } catch (err) {
+    $("err").textContent = err.message;
+  } finally {
+    $("sendBtn").disabled = false;
+    text.focus();
+  }
+});
+
+// ---------------------------------------------------------------- a new text
+let searchWait = null;
+$("who").addEventListener("input", () => {
+  clearTimeout(searchWait);
+  const q = $("who").value.trim();
+  const box = $("people");
+  if (!q) { box.textContent = ""; return; }
+  searchWait = setTimeout(async () => {
+    box.textContent = "";
+    if (/^[+\d][\d\s().-]{5,}$/.test(q)) {
+      const row = el("div", null, "text " + q + " ▸");
+      row.addEventListener("click", () => pick(q, q));
+      box.append(row);
+    }
+    try {
+      const j = await api("/api/search?q=" + encodeURIComponent(q));
+      for (const p of j.people) {
+        const row = el("div");
+        row.append(el("b", null, p.name + " "), el("span", "fade", p.number));
+        row.addEventListener("click", () => pick(p.name, p.number));
+        box.append(row);
+      }
+    } catch (e) {}
+  }, 220);
+});
+function pick(name, number) {
+  $("who").value = ""; $("people").textContent = "";
+  open({ thread: null, to: number, name: name });
+}
+
+// ---------------------------------------------------------------- go
+function start() {
+  $("login").classList.add("hidden");
+  $("app").classList.remove("hidden");
+  loadThreads();
+  clearInterval(threadsTimer); clearInterval(logTimer);
+  threadsTimer = setInterval(loadThreads, 6000);
+  logTimer = setInterval(() => loadLog(false), 3000);
+}
+
+api("/api/threads").then(start).catch(() => showLogin());
+</script>
+</body>
+</html>

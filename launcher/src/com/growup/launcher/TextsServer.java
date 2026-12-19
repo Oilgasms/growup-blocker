@@ -1,0 +1,383 @@
+package com.growup.launcher;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.ServiceInfo;
+import android.net.wifi.WifiManager;
+import android.os.Build;
+import android.os.IBinder;
+import android.os.PowerManager;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.BufferedInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.net.NetworkInterface;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * TEXTS ON COMPUTER: while it's on, the phone serves a page on the home Wi-Fi (http://phone:8765) where a
+ * computer reads your conversations and sends texts through the phone. Nothing goes through any outside
+ * server. A computer gets in only with the 6-digit code shown on the phone; five wrong tries and the code
+ * changes. Only computers on the same local network are answered, and it turns itself off after an hour
+ * with no computer using it.
+ */
+public class TextsServer extends Service {
+    static final int PORT = 8765;
+    private static final String CH = "texts";
+    private static final int ID = 43;
+    private static final long IDLE_OFF = 60 * 60_000L;
+
+    /** What the phone's screen shows. */
+    static volatile boolean on;
+    static volatile String address = "", code = "", problem = "";
+    static volatile long lastUsed;
+    private static final Set<String> tokens = Collections.newSetFromMap(new ConcurrentHashMap<>());
+    private static final SecureRandom RANDOM = new SecureRandom();
+    private static int wrong;
+    private static long lockedUntil;
+
+    private ServerSocket server;
+    private ExecutorService pool;
+    private PowerManager.WakeLock wake;
+    private WifiManager.WifiLock wifi;
+
+    static void start(Context c) {
+        Intent i = new Intent(c, TextsServer.class);
+        if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i); else c.startService(i);
+    }
+
+    static void stop(Context c) { c.stopService(new Intent(c, TextsServer.class)); }
+
+    /** Signs out every computer; they need the (new) code again. */
+    static void signOutAll() {
+        tokens.clear();
+        newCode();
+    }
+
+    static int signedIn() { return tokens.size(); }
+
+    private static void newCode() { code = String.format(Locale.US, "%06d", RANDOM.nextInt(1_000_000)); }
+
+    @Override public IBinder onBind(Intent i) { return null; }
+
+    @Override
+    public int onStartCommand(Intent i, int flags, int id) {
+        if (i != null && "stop".equals(i.getAction())) { stopSelf(); return START_NOT_STICKY; }
+        if (on) return START_NOT_STICKY;
+        newCode();
+        address = localAddress();
+        problem = "";
+        lastUsed = System.currentTimeMillis();
+        notifyUp();
+        try {
+            server = new ServerSocket(PORT);
+            server.setSoTimeout(30_000);                         // wakes up now and then to check for idle
+        } catch (Exception e) {
+            problem = "Couldn't start: " + e.getMessage();
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        on = true;
+        PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+        wake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "growup:texts");
+        wake.acquire();                                          // let go in onDestroy
+        WifiManager wm = (WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
+        if (wm != null) {
+            wifi = wm.createWifiLock(Build.VERSION.SDK_INT >= 29 ? WifiManager.WIFI_MODE_FULL_HIGH_PERF : WifiManager.WIFI_MODE_FULL, "growup:texts");
+            wifi.acquire();
+        }
+        pool = Executors.newFixedThreadPool(4);
+        Thread accept = new Thread(this::serve, "texts");
+        accept.start();
+        return START_NOT_STICKY;
+    }
+
+    @Override
+    public void onDestroy() {
+        on = false;
+        tokens.clear();
+        try { if (server != null) server.close(); } catch (Exception ignored) {}
+        if (pool != null) pool.shutdownNow();
+        if (wake != null && wake.isHeld()) wake.release();
+        if (wifi != null && wifi.isHeld()) wifi.release();
+        super.onDestroy();
+    }
+
+    private void notifyUp() {
+        NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+        if (Build.VERSION.SDK_INT >= 26 && nm != null && nm.getNotificationChannel(CH) == null) {
+            NotificationChannel ch = new NotificationChannel(CH, "Texts on computer", NotificationManager.IMPORTANCE_LOW);
+            ch.setShowBadge(false);
+            ch.setSound(null, null);
+            nm.createNotificationChannel(ch);
+        }
+        PendingIntent stop = PendingIntent.getService(this, 1, new Intent(this, TextsServer.class).setAction("stop"),
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        PendingIntent open = PendingIntent.getActivity(this, 2, new Intent(this, TextsActivity.class),
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CH) : new Notification.Builder(this);
+        b.setSmallIcon(android.R.drawable.stat_notify_chat)
+                .setContentTitle("Texts on computer")
+                .setContentText(address.isEmpty() ? "on" : "http://" + address + ":" + PORT)
+                .setContentIntent(open)
+                .setOngoing(true)
+                .addAction(new Notification.Action.Builder(null, "Turn off", stop).build());
+        if (Build.VERSION.SDK_INT >= 34) startForeground(ID, b.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+        else startForeground(ID, b.build());
+    }
+
+    /** The phone's address on the Wi-Fi, like 192.168.1.23, or "" if it isn't on one. */
+    static String localAddress() {
+        String any = "";
+        try {
+            for (NetworkInterface n : Collections.list(NetworkInterface.getNetworkInterfaces())) {
+                if (!n.isUp() || n.isLoopback()) continue;
+                for (InetAddress a : Collections.list(n.getInetAddresses())) {
+                    if (!(a instanceof Inet4Address) || !a.isSiteLocalAddress()) continue;
+                    if (n.getName().startsWith("wlan")) return a.getHostAddress();
+                    if (any.isEmpty()) any = a.getHostAddress();
+                }
+            }
+        } catch (Exception ignored) {}
+        return any;
+    }
+
+    // ---------------------------------------------------------------- the web server
+    private void serve() {
+        while (on) {
+            try {
+                final Socket s = server.accept();
+                InetAddress from = s.getInetAddress();
+                if (!(from.isSiteLocalAddress() || from.isLoopbackAddress() || from.isLinkLocalAddress())) {
+                    s.close();                                    // only computers on this network
+                    continue;
+                }
+                s.setSoTimeout(15_000);
+                pool.execute(() -> handle(s));
+            } catch (java.net.SocketTimeoutException quiet) {
+                // nobody for a while: fall through to the idle check
+            } catch (Exception e) {
+                if (!on) return;
+            }
+            if (System.currentTimeMillis() - lastUsed > IDLE_OFF) { stopSelf(); return; }
+        }
+    }
+
+    /** One request, then the connection closes. */
+    private void handle(Socket s) {
+        try (Socket sock = s) {
+            InputStream in = new BufferedInputStream(sock.getInputStream());
+            String line = readLine(in);
+            if (line == null) return;
+            String[] rq = line.split(" ");
+            if (rq.length < 2) return;
+            String method = rq[0], target = rq[1];
+            Map<String, String> head = new HashMap<>();
+            for (String h; (h = readLine(in)) != null && !h.isEmpty(); ) {
+                int k = h.indexOf(':');
+                if (k > 0) head.put(h.substring(0, k).trim().toLowerCase(Locale.US), h.substring(k + 1).trim());
+            }
+            int len = 0;
+            try { len = Integer.parseInt(head.getOrDefault("content-length", "0")); } catch (NumberFormatException ignored) {}
+            if (len < 0 || len > 65536) { send(sock, 413, "text/plain", "too big".getBytes(StandardCharsets.UTF_8), null); return; }
+            byte[] body = new byte[len];
+            for (int got = 0; got < len; ) { int r = in.read(body, got, len - got); if (r < 0) break; got += r; }
+            String path = target, query = "";
+            int q = target.indexOf('?');
+            if (q >= 0) { path = target.substring(0, q); query = target.substring(q + 1); }
+            route(sock, method, path, params(query), head, new String(body, StandardCharsets.UTF_8));
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void route(Socket s, String method, String path, Map<String, String> p, Map<String, String> head, String body) throws Exception {
+        if (path.equals("/") || path.equals("/index.html")) {
+            send(s, 200, "text/html; charset=utf-8", asset("texts/index.html"), null);
+            return;
+        }
+        if (method.equals("POST") && !"1".equals(head.get("x-texts"))) {    // only our own page can post
+            send(s, 403, "text/plain", "no".getBytes(StandardCharsets.UTF_8), null);
+            return;
+        }
+        if (path.equals("/api/login") && method.equals("POST")) {
+            login(s, new JSONObject(body.isEmpty() ? "{}" : body).optString("code"));
+            return;
+        }
+        String token = cookie(head.get("cookie"), "t");
+        if (token == null || !tokens.contains(token)) { json(s, 401, new JSONObject().put("error", "code")); return; }
+        lastUsed = System.currentTimeMillis();
+        Context c = this;
+        switch (path) {
+            case "/api/threads": {
+                JSONArray a = new JSONArray();
+                for (Sms.Thread t : Sms.threads(c, 80)) {
+                    a.put(new JSONObject().put("id", t.id).put("name", t.name).put("snippet", t.snippet == null ? "" : t.snippet)
+                            .put("date", t.date).put("unread", t.unread).put("group", t.group).put("mine", t.lastMine));
+                }
+                json(s, 200, new JSONObject().put("threads", a));
+                return;
+            }
+            case "/api/messages": {
+                long thread = Long.parseLong(p.getOrDefault("thread", "-1"));
+                List<Sms.Msg> ms = Sms.messages(c, thread, 200);
+                JSONArray a = new JSONArray();
+                for (int i = ms.size() - 1; i >= 0; i--) {                // oldest first
+                    Sms.Msg m = ms.get(i);
+                    JSONArray pics = new JSONArray();
+                    for (long id : m.pictures) pics.put(id);
+                    a.put(new JSONObject().put("body", m.body == null ? "" : m.body).put("date", m.date).put("mine", m.mine)
+                            .put("failed", m.failed).put("pending", m.pending)
+                            .put("from", m.from == null || m.mine ? "" : Sms.name(c, m.from)).put("pictures", pics));
+                }
+                List<String> who = Sms.recipients(c, thread);
+                StringBuilder names = new StringBuilder();
+                for (String w : who) names.append(names.length() > 0 ? ", " : "").append(Sms.name(c, w));
+                Sms.markSeen(c, thread);
+                json(s, 200, new JSONObject().put("name", names.toString()).put("group", who.size() > 1)
+                        .put("number", who.size() == 1 ? who.get(0) : "").put("messages", a));
+                return;
+            }
+            case "/api/picture": {
+                android.graphics.Bitmap b = Sms.picture(c, Long.parseLong(p.getOrDefault("part", "-1")), 1400);
+                if (b == null) { send(s, 404, "text/plain", new byte[0], null); return; }
+                ByteArrayOutputStream o = new ByteArrayOutputStream();
+                b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, o);
+                send(s, 200, "image/jpeg", o.toByteArray(), "Cache-Control: private, max-age=86400\r\n");
+                return;
+            }
+            case "/api/search": {
+                JSONArray a = new JSONArray();
+                for (String[] r : Sms.search(c, p.getOrDefault("q", ""), 12)) a.put(new JSONObject().put("name", r[0]).put("number", r[1]));
+                json(s, 200, new JSONObject().put("people", a));
+                return;
+            }
+            case "/api/send": {
+                if (!method.equals("POST")) break;
+                JSONObject o = new JSONObject(body);
+                String text = o.optString("text").trim();
+                String to = o.optString("to").trim();
+                long thread = o.optLong("thread", -1);
+                if (to.isEmpty() && thread >= 0) {
+                    List<String> who = Sms.recipients(c, thread);
+                    if (who.size() != 1) { json(s, 400, new JSONObject().put("error", "Group texts can only be read here, not sent.")); return; }
+                    to = who.get(0);
+                }
+                if (text.isEmpty() || to.isEmpty()) { json(s, 400, new JSONObject().put("error", "Nothing to send.")); return; }
+                try {
+                    Sms.send(c, to, text);
+                } catch (Exception e) {
+                    json(s, 500, new JSONObject().put("error", "The phone couldn't send it: " + e.getMessage()));
+                    return;
+                }
+                json(s, 200, new JSONObject().put("ok", true).put("thread", Sms.threadFor(c, to)));
+                return;
+            }
+            case "/api/logout": {
+                tokens.remove(token);
+                json(s, 200, new JSONObject().put("ok", true));
+                return;
+            }
+        }
+        send(s, 404, "text/plain", "not here".getBytes(StandardCharsets.UTF_8), null);
+    }
+
+    private static void login(Socket s, String typed) throws Exception {
+        synchronized (TextsServer.class) {
+            long now = System.currentTimeMillis();
+            if (now < lockedUntil) { json(s, 429, new JSONObject().put("error", "Too many wrong codes. Wait a minute, then use the new code on the phone.")); return; }
+            if (!typed.equals(code)) {
+                if (++wrong >= 5) { wrong = 0; lockedUntil = now + 60_000; newCode(); }
+                json(s, 401, new JSONObject().put("error", "That's not the code on the phone."));
+                return;
+            }
+            wrong = 0;
+        }
+        byte[] r = new byte[24];
+        RANDOM.nextBytes(r);
+        StringBuilder t = new StringBuilder();
+        for (byte b : r) t.append(String.format(Locale.US, "%02x", b));
+        tokens.add(t.toString());
+        lastUsed = System.currentTimeMillis();
+        send(s, 200, "application/json", "{\"ok\":true}".getBytes(StandardCharsets.UTF_8),
+                "Set-Cookie: t=" + t + "; Path=/; HttpOnly; SameSite=Strict\r\n");
+    }
+
+    // ---------------------------------------------------------------- plumbing
+    private byte[] asset(String name) throws Exception {
+        try (InputStream in = getAssets().open(name)) {
+            ByteArrayOutputStream o = new ByteArrayOutputStream();
+            byte[] b = new byte[8192];
+            for (int n; (n = in.read(b)) > 0; ) o.write(b, 0, n);
+            return o.toByteArray();
+        }
+    }
+
+    private static void json(Socket s, int status, JSONObject o) throws Exception {
+        send(s, status, "application/json; charset=utf-8", o.toString().getBytes(StandardCharsets.UTF_8), null);
+    }
+
+    private static void send(Socket s, int status, String type, byte[] body, String extra) throws Exception {
+        String reason = status == 200 ? "OK" : status == 401 ? "Unauthorized" : status == 404 ? "Not Found" : "Error";
+        String h = "HTTP/1.1 " + status + " " + reason + "\r\nContent-Type: " + type + "\r\nContent-Length: " + body.length
+                + "\r\nConnection: close\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\n"
+                + (type.startsWith("text/html") ? "Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self'\r\n" : "")
+                + (extra == null ? "Cache-Control: no-store\r\n" : extra) + "\r\n";
+        OutputStream o = s.getOutputStream();
+        o.write(h.getBytes(StandardCharsets.UTF_8));
+        o.write(body);
+        o.flush();
+    }
+
+    private static String readLine(InputStream in) throws Exception {
+        StringBuilder b = new StringBuilder();
+        for (int c; (c = in.read()) >= 0; ) {
+            if (c == '\n') return b.toString();
+            if (c != '\r') b.append((char) c);
+            if (b.length() > 8192) return null;
+        }
+        return b.length() == 0 ? null : b.toString();
+    }
+
+    private static Map<String, String> params(String q) {
+        Map<String, String> m = new HashMap<>();
+        for (String kv : q.split("&")) {
+            int k = kv.indexOf('=');
+            if (k <= 0) continue;
+            try { m.put(kv.substring(0, k), URLDecoder.decode(kv.substring(k + 1), "UTF-8")); } catch (Exception ignored) {}
+        }
+        return m;
+    }
+
+    private static String cookie(String header, String name) {
+        if (header == null) return null;
+        for (String part : header.split(";")) {
+            String p = part.trim();
+            if (p.startsWith(name + "=")) return p.substring(name.length() + 1);
+        }
+        return null;
+    }
+}
