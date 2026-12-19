@@ -1,8 +1,8 @@
 ## file|Commons file|author|licence. From Wikimedia Commons: commons.wikimedia.org/wiki/File:<Commons file>
 bowline.jpg|EB1911 - Knot - Fig. 9. - Bowline on a Bight.jpg|AnonymousUnknown author|Public domain
 clove-hitch.jpg|EB1911 - Knot - Fig. 13 - Clove Hitch.jpg|AnonymousUnknown author|Public domain
+prusik.jpg|Three turn Prusik knot.jpg|Stewart Adcock, aka Stewartadcock at en.wikipedia|CC BY-SA 3.0
+square-knot.jpg|EB1911 - Knot - Fig. 3. - Reef.jpg|AnonymousUnknown author|Public domain
 taut-line-hitch.jpg|TautlineHitch-ABOK-1799.jpg|David J. Fred|CC BY-SA 2.5
 truckers-hitch.jpg|Hitch-truckers-ABoK 1514-USCG.jpg|USCG PTC Developer|CC BY-SA 4.0
 two-half-hitches.jpg|Knot 2 half hitches.jpg|Jazzmanian at English Wikibooks|Public domain
-prusik.jpg|Three turn Prusik knot.jpg|Stewart Adcock, aka Stewartadcock at en.wikipedia|CC BY-SA 3.0
-square-knot.jpg|EB1911 - Knot - Fig. 3. - Reef.jpg|AnonymousUnknown author|Public domain

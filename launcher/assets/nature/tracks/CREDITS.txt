@@ -1,17 +1,17 @@
 ## file|Commons file|author|licence. From Wikimedia Commons: commons.wikimedia.org/wiki/File:<Commons file>
+beaver.jpg|Beaver - Apache-Sitgreaves National Forest - December 2017 01.jpg|US Forest Service|Public domain
+blackbear.jpg|Black bear (Ursus americanus) track at the Hidden Lakes of the Pasayten Wilderness..jpg|vhhammer|CC BY-SA 2.0
+caribou.jpg|Two caribou tracks clearly stamped in the sand. (83954f49-1dd8-b71c-0748-7b5f030cff08).jpg|NPS|Public domain
+coyote.jpg|Huellas de coyote.jpg|Toto the egg|CC BY-SA 4.0
 fox.jpg|Footprint of Vulpes vulpes.jpg|K.Khedrup|CC BY-SA 4.0
 grizzly.jpg|Bear tracks at Katmai Bay (51618530507).jpg|KatmaiNPS|Public domain
-moose.jpg|Moose track (34316145155).jpg|Katmai National Park and Preserve|Public domain
-wolf.jpg|Keating track fall 2007 2 brown odfw (16680086664).jpg|Oregon Department of Fish &amp; Wildlife|CC BY-SA 2.0
-caribou.jpg|Two caribou tracks clearly stamped in the sand. (83954f49-1dd8-b71c-0748-7b5f030cff08).jpg|NPS|Public domain
-sheep.jpg|File-Sheep, Dall--Four tracks, female and juvenile. Locality- Savage River, Mount McKinley Park, Alaska -Denali National Park (a0a60b80e4514d96885ce82878f55497).jpg|Joseph S. Dixon|Public domain
-blackbear.jpg|Black bear (Ursus americanus) track at the Hidden Lakes of the Pasayten Wilderness..jpg|vhhammer|CC BY-SA 2.0
-coyote.jpg|Huellas de coyote.jpg|Toto the egg|CC BY-SA 4.0
-lynx.jpg|Lynx track in the snow. (83885f48-1dd8-b71c-0792-ff35af178ffa).jpg|NPS|Public domain
-wolverine.jpg|Wolverine tracks in the snow with a camera lens cover to give scale. (838914ac-1dd8-b71c-0721-202a96e8441e).jpg|NPS|Public domain
-marten.jpg|Pine marten tracks in snow. 41987. slide (ddb0846963174bdba792507b92146e99).jpg|Loren Lane (MORA)|Public domain
-otter.jpg|River otter tracks in the road (39735768690).jpg|Yellowstone National Park|Public domain
 hare.jpg|Photo of the Week - Snowshoe Hare tracks in snow (VT) (6714464829).jpg|U. S. Fish and Wildlife Service - Northeast Region|Public domain
-squirrel.jpg|Red squirrel tracks (15314171953).jpg|Yellowstone NP, USA by Neal Herbert|Public domain
-beaver.jpg|Beaver - Apache-Sitgreaves National Forest - December 2017 01.jpg|US Forest Service|Public domain
+lynx.jpg|Lynx track in the snow. (83885f48-1dd8-b71c-0792-ff35af178ffa).jpg|NPS|Public domain
+marten.jpg|Pine marten tracks in snow. 41987. slide (ddb0846963174bdba792507b92146e99).jpg|Loren Lane (MORA)|Public domain
+moose.jpg|Moose track (34316145155).jpg|Katmai National Park and Preserve|Public domain
+otter.jpg|River otter tracks in the road (39735768690).jpg|Yellowstone National Park|Public domain
 porcupine.jpg|Porcupine tracks in sand.jpg|Lensim|CC BY-SA 3.0
+sheep.jpg|File-Sheep, Dall--Four tracks, female and juvenile. Locality- Savage River, Mount McKinley Park, Alaska -Denali National Park (a0a60b80e4514d96885ce82878f55497).jpg|Joseph S. Dixon|Public domain
+squirrel.jpg|Red squirrel tracks (15314171953).jpg|Yellowstone NP, USA by Neal Herbert|Public domain
+wolf.jpg|Keating track fall 2007 2 brown odfw (16680086664).jpg|Oregon Department of Fish &amp; Wildlife|CC BY-SA 2.0
+wolverine.jpg|Wolverine tracks in the snow with a camera lens cover to give scale. (838914ac-1dd8-b71c-0721-202a96e8441e).jpg|NPS|Public domain
