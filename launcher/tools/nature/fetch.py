@@ -87,12 +87,15 @@ def audio(data, dst, ext):
 
 
 def search(words, n=12):
-    try:
-        d = api(action="query", list="search", srnamespace=6, srlimit=n, srsearch=words)
-    except Exception as e:
-        print("search failed:", words, e); return []
-    if "query" not in d:
-        print("search failed:", words, d.get("error") or d); return []
+    for i in range(4):
+        try:
+            d = api(action="query", list="search", srnamespace=6, srlimit=n, srsearch=words)
+        except Exception as e:
+            print("search failed:", words, e); return []
+        if "query" in d: break
+        if (d.get("error") or {}).get("code") != "cirrussearch-too-busy-error" or i == 3:
+            print("search failed:", words, (d.get("error") or {}).get("code")); return []
+        time.sleep(15 * (i + 1))                                    # "search is too busy": wait, try again
     return [x["title"][5:] for x in d["query"]["search"] if re.search(r"\.(jpe?g|png|svg)$", x["title"], re.I)]
 
 
@@ -100,35 +103,7 @@ def main():
     rows = [l.rstrip("\n").split("|") for l in open(os.path.join(HERE, "sources.txt")) if l.strip() and not l.startswith("#")]
     rows = [[x.strip() for x in r] for r in rows]
     wanted = [(k, f, n) for k, f, *n in rows]
-    # find lines: search Commons for track photos to choose from
-    review = os.path.join(HERE, "review")
-    picks = []
-    for kind, fid, words in wanted:
-        if kind != "find" or os.path.exists(os.path.join(ASSETS, fid + ".jpg")): continue
-        sci, common, what = (words + ["", "", ""])[:3]
-        seen = []
-        if what:                                                       # leaves, needles, cones, bark...
-            qs = ['"%s" (%s)' % (sci, " OR ".join(what.split()))] + ["%s %s" % (common, w) for w in what.split()[:2]]
-        else:
-            qs = ['"%s" (track OR tracks OR footprint OR footprints)' % sci, "%s tracks snow" % common, "%s track mud" % common]
-        for q in qs:
-            for f in search(q):
-                if f not in seen: seen.append(f)
-            time.sleep(1)
-        picks += [(fid, f) for f in seen[:8]]
-    meta = info(sorted({n[0] for k, f, n in wanted if k != "find"} | {f for _, f in picks}))
-    if picks:
-        os.makedirs(review, exist_ok=True)
-        lines, count = [], {}
-        for fid, f in picks:
-            m = meta.get(f, {})
-            if not FREE.match(m.get("licence", "")) or count.get(fid, 0) >= 4: continue
-            count[fid] = count.get(fid, 0) + 1
-            name = fid.replace("/", "-") + "-%d.jpg" % count[fid]
-            photo(get(m["thumb"]), os.path.join(review, name))
-            lines.append("%s|%s|%s|%s" % (name, f, m["author"] or "unknown", m["licence"]))
-            time.sleep(2)
-        open(os.path.join(review, "CANDIDATES.txt"), "w").write("\n".join(lines) + "\n")
+    meta = info(sorted({n[0] for k, f, n in wanted if k != "find"}))
     credits = {}
     for kind, fid, n in wanted:
         if kind == "find": continue
@@ -152,6 +127,39 @@ def main():
     head = "## file|Commons file|author|licence. From Wikimedia Commons: commons.wikimedia.org/wiki/File:<Commons file>\n"
     for folder, lines in credits.items():
         open(os.path.join(ASSETS, folder, "CREDITS.txt"), "w").write(head + "\n".join(sorted(lines)) + "\n")
+    # find lines: search Commons for track photos to choose from
+    review = os.path.join(HERE, "review")
+    picks = []
+    for kind, fid, words in wanted:
+        if kind != "find" or os.path.exists(os.path.join(ASSETS, fid + ".jpg")): continue
+        sci, common, what = (words + ["", "", ""])[:3]
+        seen = []
+        if what:                                                       # leaves, needles, cones, bark...
+            qs = ['"%s" (%s)' % (sci, " OR ".join(what.split()))] + ["%s %s" % (common, w) for w in what.split()[:2]]
+        else:
+            qs = ['"%s" (track OR tracks OR footprint OR footprints)' % sci, "%s tracks snow" % common, "%s track mud" % common]
+        for q in qs:
+            for f in search(q):
+                if f not in seen: seen.append(f)
+            time.sleep(1)
+        picks += [(fid, f) for f in seen[:8]]
+    meta = info(sorted({f for _, f in picks})) if picks else {}
+    if picks:
+        os.makedirs(review, exist_ok=True)
+        lines, count = [], {}
+        for fid, f in picks:
+            m = meta.get(f, {})
+            if not FREE.match(m.get("licence", "")) or count.get(fid, 0) >= 4: continue
+            name = fid.replace("/", "-") + "-%d.jpg" % (count.get(fid, 0) + 1)
+            try:
+                photo(get(m["thumb"]), os.path.join(review, name))
+            except Exception as e:
+                print("failed", name, e); continue
+            count[fid] = count.get(fid, 0) + 1
+            lines.append("%s|%s|%s|%s" % (name, f, m["author"] or "unknown", m["licence"]))
+            time.sleep(2)
+        open(os.path.join(review, "CANDIDATES.txt"), "w").write("\n".join(lines) + "\n")
+
 
 
 def find(pages):
