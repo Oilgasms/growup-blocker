@@ -122,6 +122,31 @@ find|trees/willow-leaf|Salix alaxensis|feltleaf willow|leaf leaves catkin
 find|trees/dwarfbirch-leaf|Betula glandulosa|dwarf birch|leaf leaves
 find|trees/juniper-leaf|Juniperus communis|juniper|needles
 
+# berries
+photo|berries/blueberry|Vaccinium uliginosum fruit.jpg
+photo|berries/lingonberry|Vaccinium vitis-idaea 20060824 003.jpg
+photo|berries/highbush|Viburnum edule fruit.jpg
+photo|berries/cloudberry|Hjortron.jpg
+photo|berries/nagoonberry|Rubus arcticus.jpg
+photo|berries/crowberry|Empetrum nigrum 12.jpg
+photo|berries/raspberry|Raspberry - whole (Rubus idaeus).jpg
+photo|berries/strawberry|Fragaria virginiana 2400.JPG
+photo|berries/saskatoon|Amelanchier alnifolia 6338.JPG
+photo|berries/redcurrant|Bottomdollar99730 - Northern Red Currant.jpg
+photo|berries/blackcurrant|Ribeshudsonianum.jpg
+photo|berries/rosehip|Rosa acicularis.jpg
+photo|berries/soapberry|Shepherdia canadensis 38574.JPG
+photo|berries/bearberry|Arctostaphylos uva-ursi 25924.JPG
+photo|berries/bunchberry|CanadianDogwoodGrowingTrailSide.jpg
+photo|berries/twistedstalk|Streptopus amplexifolius 10442.JPG
+photo|berries/falsesolomon|Maianthemum stellatum 15290.JPG
+photo|berries/dogwood|Red Osier Dogwood.jpg
+photo|berries/twinberry|Lonicera involucrata fruit1.jpg
+photo|berries/baneberry|Actaea erythrocarpa0.jpg
+find|berries/rosehip-leaf|Rosa acicularis|prickly rose|hips fruit
+find|berries/soapberry-leaf|Shepherdia canadensis|soapberry|berries fruit
+find|berries/baneberry-leaf|Actaea rubra|red baneberry|berries fruit
+
 # bird calls
 audio|birds/raven|Corvus corax - Northern Raven - XC110257.ogg
 audio|birds/canadajay|Perisoreus canadensis - Grey Jay XC254435.mp3

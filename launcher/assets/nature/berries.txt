@@ -1,0 +1,117 @@
+## Yukon berries: which to eat and which to leave. "# id|name|verdict", then id, eat, alike, where.
+## Never eat a berry you can't name for certain. Berry patches are bear food: make noise and look around.
+
+# blueberry|Bog blueberry|edible
+id=A low shrub with small, oval, blue-green leaves. Blue berries with a pale dusty bloom, round, with a little crown at the end. July and August.
+eat=Sweet and good, raw or cooked.
+alike=Crowberry is shiny black with needle-like leaves (also edible). Don't confuse blue with the black twinberry, which comes in pairs.
+where=Bogs, open spruce forest, alpine tundra.
+
+# lingonberry|Lowbush cranberry (lingonberry)|edible
+id=A tiny evergreen creeping plant with glossy, leathery, oval leaves, dark dots on the underside. Bright red berries in small clusters.
+eat=Tart. Best after the first frost, and they keep on the plant all winter. Good for jam and sauce.
+alike=Bearberry: dull, spoon-shaped leaves, mealy dry berries. Baneberry is a tall plant with big toothed leaves: poison.
+where=Dry spruce and pine forest, everywhere.
+
+# highbush|Highbush cranberry|edible
+id=A shrub with three-lobed, maple-like leaves. Translucent red-orange berries in drooping clusters, each with one big flat seed. Smells musky (like old socks) in the fall.
+eat=Sour, good after frost, for jelly and syrup. Spit out the seed.
+alike=Red baneberry: glossy berries with a black dot, on a non-woody plant with big toothed leaflets. Poison.
+where=Moist forest edges and stream banks.
+
+# cloudberry|Cloudberry|edible
+id=A single raspberry-like berry on top of a short stem with one to three round, wrinkled leaves. Red when unripe, soft amber-orange when ripe.
+eat=Sweet and tart; a prize. July.
+alike=Nagoonberry is dark red with three-part leaves (also edible).
+where=Sphagnum bogs and wet tundra.
+
+# nagoonberry|Nagoonberry (arctic raspberry)|edible
+id=A low plant with leaves in three parts and pink flowers. A small dark red raspberry, one per stem.
+eat=Among the best-tasting berries in the north, when you can find enough.
+alike=Cloudberry: orange, round leaves.
+where=Damp meadows and lakeshores.
+
+# crowberry|Crowberry|edible
+id=A mat-forming evergreen with short needle-like leaves all along the stems, like a tiny spruce. Shiny black berries.
+eat=Juicy but bland; better mixed with other berries.
+alike=Bog blueberry: blue with a bloom, oval leaves.
+where=Bogs, rocky slopes, alpine tundra.
+
+# raspberry|Wild raspberry|edible
+id=Prickly canes with leaves in three to five toothed leaflets, white beneath. Red berries that pull off the plant leaving a hollow core.
+eat=Sweet, like garden raspberries but smaller.
+where=Burns, clearings, roadsides and rock slides.
+
+# strawberry|Wild strawberry|edible
+id=A low plant with three toothed leaflets and white five-petal flowers. Tiny red strawberries with seeds in little pits.
+eat=Very sweet.
+where=Dry open slopes, roadsides, clearings in the south.
+
+# saskatoon|Saskatoon (serviceberry)|edible
+id=A shrub with oval leaves toothed only at the tip. Purple-blue berries with a little crown at the end, like a tiny apple.
+eat=Sweet, with soft seeds. Good raw, in pies and dried.
+alike=Blueberries grow on low shrubs; saskatoons on tall ones.
+where=Dry open slopes and forest edges in the south.
+
+# redcurrant|Northern red currant|edible
+id=A shrub with maple-like leaves and no prickles. Translucent red berries hanging in strings.
+eat=Sour; good for jelly.
+alike=Highbush cranberry: one big flat seed, bunched clusters. Baneberry: poison, see below.
+where=Moist forest and stream banks.
+
+# blackcurrant|Northern black currant|edible
+id=A shrub with big maple-like leaves dotted with yellow resin glands underneath, and a strong smell. Black berries in hanging strings.
+eat=Strong, musky taste; best cooked.
+alike=Twinberry: black berries in pairs with red bracts. Not food.
+where=Wet forest, stream banks.
+
+# rosehip|Prickly rose (rose hips)|edible, with care
+id=A prickly shrub with pink flowers in June. Hips are red, egg-shaped, with the dried flower still on the end.
+eat=Eat the skin and flesh only. The seeds have stiff hairs that irritate your mouth and gut: split the hips and scrape them out. Lots of vitamin C.
+where=Everywhere: forest edges, clearings, roadsides.
+
+# soapberry|Soapberry (soopolallie)|edible, bitter
+id=A shrub whose leaves are green on top and silvery with rusty dots underneath. Translucent red or orange berries along the twigs.
+eat=Bitter. Whipped with water and a little sugar it foams up into the traditional "ice cream". Large amounts upset the stomach.
+alike=Highbush cranberry has maple-like leaves; currants have no rusty dots.
+where=Dry open forest and gravel. A top bear food.
+
+# bearberry|Bearberry (kinnikinnick)|edible, dry
+id=A trailing evergreen mat with small, leathery, spoon-shaped leaves. Dull red berries.
+eat=Safe but dry and mealy; better cooked.
+alike=Lowbush cranberry: glossy leaves with dots underneath, juicy berries.
+where=Dry sandy and rocky ground, open pine forest.
+
+# bunchberry|Bunchberry|edible, bland
+id=A low plant, 10 to 20 cm, with a whorl of four to six veined leaves and a cluster of bright red berries in the middle.
+eat=Safe but mealy and bland.
+alike=Baneberry is much taller, with toothed leaflets. Poison.
+where=Moist spruce forest floor.
+
+# twistedstalk|Clasping twistedstalk|careful
+id=An arching stem with leaves that clasp it, and red oval berries dangling on kinked stalks under each leaf.
+eat=Edible in small amounts, but more than a handful is a strong laxative. Best left.
+where=Moist shady forest and stream banks.
+
+# falsesolomon|Star-flowered false Solomon's seal|careful
+id=An upright stem with narrow pointed leaves and a few berries at the tip, green with dark stripes, turning dark red.
+eat=Edible in small amounts but a laxative. Best left.
+alike=Baneberry. If in doubt, leave it.
+where=Moist forest, meadows.
+
+# dogwood|Red-osier dogwood|not food
+id=A shrub with bright red stems and leaves whose veins curve toward the tip. White to bluish berries in flat clusters.
+eat=Bitter and can make you sick. Leave them: a good rule is white berries, never.
+where=Stream banks, wet thickets.
+
+# twinberry|Black twinberry|not food
+id=A shrub with shiny black berries in pairs, cupped by bright red-purple bracts like little wings.
+eat=Bitter and possibly poisonous. Don't eat them.
+alike=Black currant: berries in strings, no red bracts.
+where=Moist forest and stream banks.
+
+# baneberry|Baneberry|POISON
+id=A leafy plant, 30 to 80 cm, not a shrub, with big leaves split into sharply toothed leaflets. A cluster of glossy berries on stalks, bright red or white, each with a small black dot at the tip ("doll's eyes").
+eat=Every part is poisonous. A few berries can seriously harm a child. If someone eats them, get help right away.
+alike=Highbush cranberry and red currant are woody shrubs with maple-like leaves; bunchberry is short with a whorl of leaves.
+where=Moist shady forest, all over.

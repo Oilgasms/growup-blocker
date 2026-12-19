@@ -28,9 +28,9 @@ import java.util.Map;
  * Photos are black and white from Wikimedia Commons (tools/nature/fetch.py). Everything is in assets/nature as plain text. On a page, ◂ ▸ flips to the next one.
  */
 public class NatureActivity extends ToolActivity {
-    static final String[] PARTS = {"tracks", "animals", "birds", "fish", "trees", "knots", "safety"};
+    static final String[] PARTS = {"tracks", "animals", "birds", "fish", "trees", "berries", "knots", "safety"};
     private static final String[] ABOUT = {"prints in snow and mud", "how to tell them", "looks and calls", "how to tell them",
-            "needles, leaves, bark", "quick knots", "bears, moose, bison"};
+            "needles, leaves, bark", "eat or leave", "quick knots", "bears, moose, bison"};
 
     /** One entry: "# id|name|third" and its key=value lines (or plain lines, for knots and safety). */
     static final class Entry {
@@ -130,6 +130,7 @@ public class NatureActivity extends ToolActivity {
         part = p;
         List<Entry> es = book.get(p);
         top(cap(p), es.size() + (p.equals("tracks") ? " animals" : p.equals("knots") ? " knots" : p.equals("safety") ? " topics" : " kinds"));
+        if (p.equals("berries")) para("Never eat a berry you can't name for certain. White berries: never. Berry patches are bear food: make noise.", INK, 11);
         View want = null;
         for (int i = 0; i < es.size(); i++) {
             final int k = i;
@@ -138,7 +139,7 @@ public class NatureActivity extends ToolActivity {
             switch (p) {
                 case "tracks": right = e.get("front").replace("x", " × ") + " cm"; break;
                 case "birds": right = (audio(e) != null ? "♪ " : "") + e.third; break;
-                case "animals": case "fish": case "trees": right = e.third; break;
+                case "animals": case "fish": case "trees": case "berries": right = e.third; break;
                 default: right = "";
             }
             View r = row(e.name, right, false, v -> open(p, k), "e:" + i);
@@ -163,7 +164,7 @@ public class NatureActivity extends ToolActivity {
         switch (p) {
             case "tracks": track(e, pos); break;
             case "birds": bird(e, pos); break;
-            case "animals": case "fish": case "trees": kind(p, e, pos); break;
+            case "animals": case "fish": case "trees": case "berries": kind(p, e, pos); break;
             case "knots": knot(e, pos); break;
             default: safety(e, pos);
         }
@@ -202,7 +203,8 @@ public class NatureActivity extends ToolActivity {
         top(e.name, e.third + " · " + pos);
         String credits = picture(folder, e.id, "Photo");
         section("HOW TO TELL", e.get("id"));
-        if (folder.equals("trees")) {
+        if (folder.equals("berries")) section("EATING", e.get("eat"));
+        if (folder.equals("trees") || folder.equals("berries")) {
             String c = picture(folder, e.id + "-leaf", "Close-up");
             if (!c.isEmpty()) credits += (credits.isEmpty() ? "" : "  ") + c;
         }
