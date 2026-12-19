@@ -24,7 +24,8 @@ public class SoundsActivity extends ToolActivity {
     static final int[] SLEEPS = {15, 30, 45, 60, 0};
     private int screen;                       // 0 the list, 1 a scene
     private String scene;
-    private TextView levelRight, sleepRight;
+    private TextView levelRight, sleepRight, presetRight;
+    private TextView[] layerRight;
     private final Runnable clock = new Runnable() {
         public void run() {
             if (SoundsService.playing != null) sub(subLine());
@@ -48,6 +49,70 @@ public class SoundsActivity extends ToolActivity {
         StringBuilder b = new StringBuilder();
         for (int i = 1; i <= 4; i++) b.append(i <= lvl ? '●' : '○');
         return b.toString();
+    }
+
+    // ---------------------------------------------------------------- the mixer, kept per scene
+    /** Puts the scene's saved mix where the sound thread reads it (Synth.levels, muted, drift). */
+    static void loadMix(Context c, String s) {
+        SharedPreferences p = prefs(c);
+        int i = Synth.index(s), k = Layer.NAMES[i].length;
+        String lv = p.getString("mix_" + s, Synth.PRESETS[i][0][1]);
+        String mu = p.getString("mute_" + s, "");
+        if (lv.length() != k) lv = Synth.PRESETS[i][0][1];
+        boolean[] m = new boolean[k];
+        for (int j = 0; j < k && j < mu.length(); j++) m[j] = mu.charAt(j) == '1';
+        Synth.muted = m;
+        Synth.levels = Synth.parse(lv);
+        Synth.drift = p.getBoolean("drift", true);
+    }
+
+    private void saveMix() {
+        StringBuilder l = new StringBuilder(), m = new StringBuilder();
+        for (int v : Synth.levels) l.append(v);
+        for (boolean v : Synth.muted) m.append(v ? '1' : '0');
+        prefs(this).edit().putString("mix_" + scene, l.toString()).putString("mute_" + scene, m.toString()).apply();
+    }
+
+    private static String bar(int lvl, boolean muted) {
+        if (muted) return "muted";
+        StringBuilder b = new StringBuilder();
+        for (int i = 1; i <= 7; i++) b.append(i <= lvl ? '●' : '○');
+        return b.toString();
+    }
+
+    /** The preset the levels match, or "your mix". */
+    private String presetName() {
+        String[][] ps = Synth.PRESETS[index(scene)];
+        StringBuilder l = new StringBuilder();
+        for (int v : Synth.levels) l.append(v);
+        for (String[] p : ps) if (p[1].equals(l.toString())) return p[0];
+        return "your mix";
+    }
+
+    private void showMix() {
+        for (int k = 0; k < layerRight.length; k++) layerRight[k].setText(bar(Synth.levels[k], Synth.muted[k]) + "  ◂ ▸");
+        presetRight.setText(presetName() + " ▸");
+    }
+
+    private void nudge(int k, int d) {
+        int[] l = Synth.levels.clone();
+        l[k] = Math.max(0, Math.min(7, l[k] + d));
+        Synth.levels = l;
+        if (Synth.muted[k] && d > 0) { boolean[] m = Synth.muted.clone(); m[k] = false; Synth.muted = m; }
+        saveMix();
+        showMix();
+    }
+
+    private void nextPreset(int d) {
+        String[][] ps = Synth.PRESETS[index(scene)];
+        String now = presetName();
+        int at = -1;
+        for (int j = 0; j < ps.length; j++) if (ps[j][0].equals(now)) at = j;
+        int n = at < 0 ? (d > 0 ? 0 : ps.length - 1) : (at + d + ps.length) % ps.length;
+        Synth.muted = new boolean[Synth.levels.length];
+        Synth.levels = Synth.parse(ps[n][1]);
+        saveMix();
+        showMix();
     }
 
     private static String sleepName(int m) { return m <= 0 ? "all night" : m + "m"; }
@@ -84,6 +149,11 @@ public class SoundsActivity extends ToolActivity {
     @Override
     public boolean onKeyDown(int code, KeyEvent e) {
         if (screen == 1 && (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT)) {
+            int d = code == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1;
+            View f = getCurrentFocus();
+            Object t = f == null ? null : f.getTag();
+            if (t instanceof String && ((String) t).startsWith("layer:")) { nudge(Integer.parseInt(((String) t).substring(6)), d); return true; }
+            if ("preset".equals(t)) { nextPreset(d); return true; }
             setLevel(level(scene) + (code == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1));
             return true;
         }
@@ -142,6 +212,7 @@ public class SoundsActivity extends ToolActivity {
     }
 
     private void restart(String s) {
+        loadMix(this, s);
         SoundsService.play(this, s, mix(), level(s), sleepMin());
     }
 
@@ -172,6 +243,29 @@ public class SoundsActivity extends ToolActivity {
         }, "sleep");
         sleepRight = (TextView) sr.getChildAt(2);
         button("■ STOP", x -> { SoundsService.stop(this); list(); }, "stop");
+
+        loadMix(this, s);
+        label("MIX  ·  ◂ ▸ quieter, louder  ·  OK mutes");
+        presetRight = (TextView) row("preset", "", false, x -> nextPreset(1), "preset").getChildAt(2);
+        String[] names = Layer.NAMES[i];
+        layerRight = new TextView[names.length];
+        for (int k = 0; k < names.length; k++) {
+            final int j = k;
+            layerRight[k] = (TextView) row(names[k], "", false, x -> {
+                boolean[] m = Synth.muted.clone();
+                m[j] = !m[j];
+                Synth.muted = m;
+                saveMix();
+                showMix();
+            }, "layer:" + k).getChildAt(2);
+        }
+        row("drift", Synth.drift ? "on" : "off", false, x -> {
+            Synth.drift = !Synth.drift;
+            prefs(this).edit().putBoolean("drift", Synth.drift).apply();
+            ((TextView) ((LinearLayout) x).getChildAt(2)).setText(Synth.drift ? "on" : "off");
+        }, "drift");
+        para("drift lets each sound swell and fade on its own, slowly, so the mix never sits still.", FADE, 13);
+        showMix();
         lr.requestFocus();
     }
 

@@ -73,6 +73,7 @@ public class SoundsService extends Service {
         sleep(i.getIntExtra("sleep", 45));
         playing = scene;
         notifyUp(scene);
+        SoundsActivity.loadMix(this, scene);
         begin(new Synth(scene, mix));
         return START_NOT_STICKY;
     }
