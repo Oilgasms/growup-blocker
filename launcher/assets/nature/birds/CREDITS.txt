@@ -1,0 +1,43 @@
+## file|Commons file|author|licence. From Wikimedia Commons: commons.wikimedia.org/wiki/File:<Commons file>
+borealchickadee.jpg|Poecile hudsonicus 7.jpg|David Mitchell|CC BY 2.0
+borealowl.jpg|Aegolius funereus funereus (Tengmalm's Owl), Lindberg, Germany 2.jpg|Christoph Moning|CC BY 4.0
+borealowl.ogg|Aegolius funereus - Boreal Owl XC103673.mp3|Alexander Kurthy|CC BY-SA 4.0
+canadajay.jpg|Canada jay (53737791802).jpg|USFWS Midwest Region from Midwest Region, United States|Public domain
+canadajay.ogg|Perisoreus canadensis - Grey Jay XC254435.mp3|Jonathon Jongsma|CC BY-SA 4.0
+chickadee.jpg|Poecile-atricapilla-001.jpg|No machine-readable author provided. Mdf assumed (based on copyright claims).|CC BY-SA 3.0
+crane.jpg|Sandhill Crane - IMG0288.jpg|Nigel|CC BY 2.0
+eagle.jpg|Bald Eagle (Haliaeetus leucocephalus) Kachemak Bay, Alaska.jpg|Andy  Morffew from Itchen Abbas, Hampshire, UK|CC BY 2.0
+eagle.ogg|Bald Eagle Yellowstone National Park.ogg|National Park Service|Public domain
+flycatcher.jpg|Olive-sided Flycatcher (33585416604).jpg|Becky Matsubara from El Sobrante, California|CC BY 2.0
+flycatcher.ogg|Contopus cooperi - Olive-sided Flycatcher XC249357.mp3|Niels Krabbe|CC BY-SA 4.0
+grouse.jpg|Bonasa-umbellus-001edit1.jpg|Mdf
+
+Original uploader at en.wikipedia was Mad Tinman at en.wikipedia|CC BY-SA 3.0
+grouse.ogg|Yellowstone sound library - Ruffed Grouse - 001.mp3|NPS &amp; MSU Acoustic Atlas / Jennifer Jerrett|Public domain
+hermitthrush.jpg|Hermit thrush (10787).jpg|Rhododendrites|CC BY-SA 4.0
+hornedowl.jpg|Bubo virginianus -Canada-6.jpg|brendan.lally|CC BY 2.0
+hornedowl.ogg|Bubo virginianus - Great Horned Owl XC156403.mp3|Bushman|CC BY-SA 3.0
+junco.jpg|Junco hyemalis hyemalis CT2.jpg|Cephas|CC BY-SA 3.0
+junco.ogg|Junco hyemalis - Dark-eyed Junco XC142589.ogg|Jonathon Jongsma|CC BY-SA 3.0
+kinglet.jpg|20231013 ruby crowned kinglet south meadows trail PND06987-topaz-enhance-3600w.jpg|Paul Danese|CC BY-SA 4.0
+lincolns.jpg|Lincoln's sparrow (14367).jpg|Rhododendrites|CC BY-SA 4.0
+lincolns.ogg|Melospiza lincolnii - Lincoln's Sparrow XC613394.mp3|Doug Hynes|CC BY-SA 4.0
+loon.jpg|Gavia immer -Minocqua, Wisconsin, USA -swimming-8.jpg|John Picken from Chicago, USA|CC BY 2.0
+loon.ogg|Common loon tremolo.ogg|Darwin Long|CC BY-SA 2.5
+ptarmigan.jpg|Lagopus muta2.jpg|Tim Bowman|Public domain
+ptarmigan.ogg|Ptarmigan (Lagopus mutus) (W1CDR0001418 BD38).ogg|unknown|CC BY-SA 4.0
+raven.jpg|Corvus corax ad berlin 090516.jpg|Accipiter (R. Altenkamp, Berlin)|CC BY-SA 3.0
+raven.ogg|Corvus corax - Northern Raven - XC110257.ogg|Jonathon Jongsma|CC BY-SA 3.0
+robin.jpg|American robin (71307).jpg|Rhododendrites|CC BY-SA 4.0
+robin.ogg|Yellowstone sound library - American Robin - 001.mp3|NPS &amp; MSU Acoustic Atlas/Jennifer Jerrett|Public domain
+snipe.jpg|Wilson's Snipe on a fencepost, central Utah.jpg|en:User:Talshiarr (Sean Breazeal)|CC BY-SA 3.0
+swainsons.jpg|Catharus ustulatus Clbrg 01.jpg|Cephas|CC BY-SA 4.0
+swainsons.ogg|Catharus ustulatus - Swainson's Thrush XC563220.mp3|jordan|CC BY-SA 4.0
+swan.jpg|NPS Wildlife. Trumpeter Swan on Nest.jpg|unknown|Public domain
+swan.ogg|Cygnus buccinator - Trumpeter Swan XC413784.mp3|Jonathon Jongsma|CC BY-SA 4.0
+variedthrush.jpg|Varied thrush (73976).jpg|Rhododendrites|CC BY-SA 4.0
+warbler.jpg|Yellow-rumped warbler singing (41612).jpg|Rhododendrites|CC BY-SA 4.0
+warbler.ogg|Setophaga coronata - Myrtle Warbler XC132865.ogg|Jonathon Jongsma|CC BY-SA 3.0
+whitecrown.jpg|White-crowned-Sparrow.jpg|Wolfgang Wander|CC BY-SA 3.0
+whitecrown.ogg|Zonotrichia leucophrys - White-crowned Sparrow - XC99572.ogg|Jonathon Jongsma|CC BY-SA 3.0
+willowptarmigan.jpg|Lagopède des saules - Abiskojaure 10.jpg|Djiboun|CC BY-SA 4.0

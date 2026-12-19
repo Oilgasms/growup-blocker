@@ -1,0 +1,13 @@
+## file|Commons file|author|licence. From Wikimedia Commons: commons.wikimedia.org/wiki/File:<Commons file>
+alder.jpg|Alnus viridis fruits.jpg|Simon A. Eugster|CC BY-SA 3.0
+aspen.jpg|QuakiesSEP2005.JPG|Scott Catron|CC BY 2.5
+birch.jpg|Grand Beach Provincial Park, Manitoba (481751) (9448100060).jpg|Robert Linsdell from St. Andrews, Canada|CC BY 2.0
+blackspruce.jpg|Grands-Jardins NP 08.jpg|LBM1948|CC BY-SA 4.0
+dwarfbirch.jpg|Betula glandulosa ÖBG 2012-05-28 01-4x3.jpg|El Grafo|CC BY-SA 3.0
+fir.jpg|Abies lasiocarpa 26008.JPG|Walter Siegmund|CC BY 2.5
+juniper.jpg|Juniperus communis fruits - Keila.jpg|Ivar Leidus|CC BY-SA 4.0
+pine.jpg|Pinus contorta 28289.JPG|Walter Siegmund|CC BY 2.5
+poplar.jpg|Populus balsamifera.jpg|Lynden Gerdes @ USDA-NRCS PLANTS Database / USDA NRCS. 1995. Northeast wetland flora: Field office guide to plant species. Northeast National Technical Center, Chester.|Public domain
+tamarack.jpg|2012-09-27 P1250090 (29) DDumais.jpg|Daniel Dumais|CC BY-SA 4.0
+whitespruce.jpg|Picea glauca Fairbanks.jpg|dmcdevit|CC BY-SA 2.0
+willow.jpg|Salix alaxensis - summer.jpg|Dominique M. Collet, US Fish and Wildlife Service|Public domain
