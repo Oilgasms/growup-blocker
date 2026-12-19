@@ -5,6 +5,8 @@ import javax.imageio.ImageIO;
 
 /** Renders Art frames in a few print styles: java Render kind n style frames outdir */
 public class Render {
+    // dark to light, one ramp per kind: 0 fire, 1 rain, 2 beach, 3 river, 4 aurora, 5 train, 6 library
+
     static void draw(Graphics2D g, Art a, String style, int size) {
         int N = a.N;
         float cell = size / (float) N;
@@ -39,6 +41,20 @@ public class Render {
                         float rad = cell * 0.72f * (float) Math.sqrt(v);
                         float ox = (y % 2) * cell * 0.5f;
                         g.fill(new java.awt.geom.Ellipse2D.Float((x + 0.5f) * cell + ox - rad, (y + 0.5f) * cell - rad, 2 * rad, 2 * rad));
+                    }
+                break;
+            }
+            case "receipt": {                                     // a thermal print: lighter, a wobble per line
+                java.util.Random jr = new java.util.Random(7);
+                float[] jit = new float[N];
+                for (int y = 0; y < N; y++) jit[y] = (jr.nextFloat() - 0.5f) * cell * 0.35f;
+                for (int y = 0; y < N; y++)
+                    for (int x = 0; x < N; x++) {
+                        float v = Art.cl(ink[y * N + x]);
+                        v = 0.04f + 0.82f * (float) Math.pow(v, 1.25f);
+                        if (v < 0.06f) continue;
+                        float rad = cell * 0.66f * (float) Math.sqrt(v);
+                        g.fill(new java.awt.geom.Ellipse2D.Float((x + 0.5f) * cell + jit[y] - rad, (y + 0.5f) * cell - rad, 2 * rad, 2 * rad));
                     }
                 break;
             }

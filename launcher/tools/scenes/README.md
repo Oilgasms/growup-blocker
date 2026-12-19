@@ -3,11 +3,11 @@
 Prototype drawings for the redesigned Sounds tool. Plain Java, not yet part of the app.
 
 - `Art.java` draws each scene as a brightness field (`b[]`, 1 = white, 0 = ink) and steps it one frame every 160 ms (`step()`).
-- `Render.java` prints frames to PNG in a chosen style. The chosen style is **halftone** (the dot size follows the dark).
+- `Render.java` prints frames to PNG in a chosen style. The chosen style is **receipt**: black and white halftone, printed light with a slight wobble per line, like a thermal printer. Each scene sits on a receipt slip (see `preview-receipt.png`).
 
 ```bash
 javac Art.java Render.java
-mkdir -p out && java -Djava.awt.headless=true Render 0 160 halftone 40 out   # kind, grid, style, frames, folder
+mkdir -p out && java -Djava.awt.headless=true Render 0 160 receipt 40 out   # kind, grid, style, frames, folder
 ```
 
 ## The scenes (`kind`)
@@ -26,7 +26,7 @@ mkdir -p out && java -Djava.awt.headless=true Render 0 160 halftone 40 out   # k
 
 ## Still to do
 
-1. **Port to the app:** replace `SoundsActivity.Scene` with `Art` at grid 160 and draw halftone dots on the Canvas. To save battery, draw the parts that never move once into a cached bitmap.
+1. **Port to the app:** replace `SoundsActivity.Scene` with `Art` at grid 160 and draw the receipt dots on the Canvas. To save battery, draw the parts that never move once into a cached bitmap.
 2. **The mixer** (see `mixer-mockup.png`): each scene gets layers, each with an 8-step level. On a layer, ◂ ▸ sets its level and OK mutes it. There are named presets, and **drift** slowly moves the levels on its own.
    - fireplace: crackle, flames, embers, pops, chimney wind, rain on the roof
    - library: hearth, rain on the glass, wind in the eaves, quill, pages, clock, timbers, far bells
