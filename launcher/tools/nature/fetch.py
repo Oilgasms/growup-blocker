@@ -80,7 +80,12 @@ def audio(data, dst, ext):
 
 
 def search(words, n=12):
-    d = api(action="query", list="search", srnamespace=6, srlimit=n, srsearch=words)
+    try:
+        d = api(action="query", list="search", srnamespace=6, srlimit=n, srsearch=words)
+    except Exception as e:
+        print("search failed:", words, e); return []
+    if "query" not in d:
+        print("search failed:", words, d.get("error") or d); return []
     return [x["title"][5:] for x in d["query"]["search"] if re.search(r"\.jpe?g$", x["title"], re.I)]
 
 
