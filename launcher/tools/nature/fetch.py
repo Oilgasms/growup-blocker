@@ -4,7 +4,9 @@
     python3 fetch.py            # download what's missing, then rewrite the credits
     python3 fetch.py --find "Animal track" "Lynx"   # list photo and sound files on Wikipedia pages
 
-Photos become black and white, 720 px wide, contrast stretched, for the e-ink screen.
+GitHub runs it (.github/workflows/nature.yml) whenever sources.txt changes, and commits the results.
+
+Photos become black and white, 640 px wide, contrast stretched, for the e-ink screen.
 Recordings are trimmed to 30 seconds and faded out (needs ffmpeg). Only free licences are kept;
 each file's author and licence go in CREDITS.txt next to it. Wikimedia rate-limits busy addresses:
 the script waits and retries politely.
@@ -29,7 +31,7 @@ def get(url, tries=6):
 
 def api(**q):
     q.update(format="json")
-    return json.loads(get("https://en.wikipedia.org/w/api.php?" + urllib.parse.urlencode(q)))
+    return json.loads(get("https://commons.wikimedia.org/w/api.php?" + urllib.parse.urlencode(q)))
 
 
 def original(name):
@@ -44,7 +46,7 @@ def info(names):
     for i in range(0, len(names), 40):
         chunk = names[i:i + 40]
         d = api(action="query", titles="|".join("File:" + n for n in chunk), prop="imageinfo",
-                iiprop="url|extmetadata", iiurlwidth=720, iiextmetadatafilter="LicenseShortName|Artist")
+                iiprop="url|extmetadata", iiurlwidth=640, iiextmetadatafilter="LicenseShortName|Artist")
         norm = {x["to"]: x["from"] for x in d["query"].get("normalized", [])}
         for p in d["query"]["pages"].values():
             ii = (p.get("imageinfo") or [{}])[0]
@@ -64,7 +66,7 @@ def photo(data, dst):
     from PIL import Image, ImageOps
     im = Image.open(io.BytesIO(data))
     im = ImageOps.exif_transpose(im).convert("L")
-    if im.width > 720: im = im.resize((720, round(im.height * 720 / im.width)), Image.LANCZOS)
+    if im.width > 640: im = im.resize((640, round(im.height * 640 / im.width)), Image.LANCZOS)
     im = ImageOps.autocontrast(im, cutoff=1)
     im.save(dst, "JPEG", quality=82, optimize=True)
 
@@ -77,33 +79,72 @@ def audio(data, dst, ext):
     os.remove(tmp)
 
 
+def search(words, n=12):
+    d = api(action="query", list="search", srnamespace=6, srlimit=n, srsearch=words)
+    return [x["title"][5:] for x in d["query"]["search"] if re.search(r"\.jpe?g$", x["title"], re.I)]
+
+
 def main():
-    rows = [l.split("|") for l in open(os.path.join(HERE, "sources.txt")) if l.strip() and not l.startswith("#")]
+    rows = [l.rstrip("\n").split("|") for l in open(os.path.join(HERE, "sources.txt")) if l.strip() and not l.startswith("#")]
     rows = [[x.strip() for x in r] for r in rows]
-    meta = info([r[2] for r in rows])
-    credits = {"photo": [], "audio": []}
-    for kind, id_, name in rows:
+    wanted = [(k, f, n) for k, f, *n in rows]
+    # find lines: search Commons for track photos to choose from
+    review = os.path.join(HERE, "review")
+    picks = []
+    for kind, fid, words in wanted:
+        if kind != "find" or os.path.exists(os.path.join(ASSETS, fid + ".jpg")): continue
+        sci, common, what = (words + ["", "", ""])[:3]
+        seen = []
+        if what:                                                       # leaves, needles, cones, bark...
+            qs = ['"%s" (%s)' % (sci, " OR ".join(what.split()))] + ["%s %s" % (common, w) for w in what.split()[:2]]
+        else:
+            qs = ['"%s" (track OR tracks OR footprint OR footprints)' % sci, "%s tracks snow" % common, "%s track mud" % common]
+        for q in qs:
+            for f in search(q):
+                if f not in seen: seen.append(f)
+            time.sleep(1)
+        picks += [(fid, f) for f in seen[:8]]
+    meta = info(sorted({n[0] for k, f, n in wanted if k != "find"} | {f for _, f in picks}))
+    if picks:
+        os.makedirs(review, exist_ok=True)
+        lines, count = [], {}
+        for fid, f in picks:
+            m = meta.get(f, {})
+            if not FREE.match(m.get("licence", "")) or count.get(fid, 0) >= 4: continue
+            count[fid] = count.get(fid, 0) + 1
+            name = fid.replace("/", "-") + "-%d.jpg" % count[fid]
+            photo(get(m["thumb"]), os.path.join(review, name))
+            lines.append("%s|%s|%s|%s" % (name, f, m["author"] or "unknown", m["licence"]))
+            time.sleep(2)
+        open(os.path.join(review, "CANDIDATES.txt"), "w").write("\n".join(lines) + "\n")
+    credits = {}
+    for kind, fid, n in wanted:
+        if kind == "find": continue
+        name = n[0]
         m = meta.get(name, {})
         if not FREE.match(m.get("licence", "")):
             print("skip (licence %r): %s" % (m.get("licence"), name)); continue
-        folder = os.path.join(ASSETS, "tracks" if kind == "photo" else "birds")
-        os.makedirs(folder, exist_ok=True)
-        dst = os.path.join(folder, id_ + (".jpg" if kind == "photo" else ".ogg"))
+        folder, id_ = fid.split("/")
+        ext = ".jpg" if kind == "photo" else ".ogg"
+        dst = os.path.join(ASSETS, folder, id_ + ext)
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
         if not os.path.exists(dst):
-            data = get(m["thumb"] if kind == "photo" else m["url"])
-            (photo(data, dst) if kind == "photo" else audio(data, dst, os.path.splitext(name)[1]))
-            print("got", id_)
-            time.sleep(5)
-        credits[kind].append("%s|%s|%s|%s" % (id_, name, m["author"] or "unknown", m["licence"]))
-    head = "## id|Commons file|author|licence. From Wikimedia Commons (commons.wikimedia.org/wiki/File:<file>).\n"
-    for kind, lines in credits.items():
-        if lines:
-            open(os.path.join(ASSETS, "tracks" if kind == "photo" else "birds", "CREDITS.txt"), "w").write(head + "\n".join(lines) + "\n")
+            try:
+                data = get(m["thumb"] if kind == "photo" else m["url"])
+                (photo(data, dst) if kind == "photo" else audio(data, dst, os.path.splitext(name)[1]))
+                print("got", fid)
+            except Exception as e:
+                print("failed", fid, e); continue
+            time.sleep(2)
+        credits.setdefault(folder, []).append("%s%s|%s|%s|%s" % (id_, ext, name, m["author"] or "unknown", m["licence"]))
+    head = "## file|Commons file|author|licence. From Wikimedia Commons: commons.wikimedia.org/wiki/File:<Commons file>\n"
+    for folder, lines in credits.items():
+        open(os.path.join(ASSETS, folder, "CREDITS.txt"), "w").write(head + "\n".join(sorted(lines)) + "\n")
 
 
 def find(pages):
     for page in pages:
-        d = api(action="parse", page=page, prop="images")
+        d = json.loads(get("https://en.wikipedia.org/w/api.php?" + urllib.parse.urlencode(dict(action="parse", page=page, prop="images", format="json"))))
         files = [f for f in d["parse"]["images"] if re.search(r"\.(jpe?g|png|ogg|oga|mp3|wav|flac)$", f, re.I)]
         print("==", page); [print("  ", f.replace("_", " ")) for f in files]
         time.sleep(2)

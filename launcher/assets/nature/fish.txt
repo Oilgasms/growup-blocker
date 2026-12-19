@@ -1,0 +1,77 @@
+## Yukon fish and how to tell them. "# id|name|size", then id, alike, where. Photos in assets/nature/fish/<id>.jpg.
+## Always check the current Yukon fishing regulations: limits, closures and barbless hooks change by water body.
+
+# grayling|Arctic grayling|30 to 45 cm
+id=A huge sail of a dorsal fin edged in red and dotted with blue-purple spots. Silver-grey, a few dark spots near the head, a small mouth.
+alike=Nothing else has that fin.
+where=Clear cold streams and lake outlets, all over. Takes dry flies.
+
+# laketrout|Lake trout|50 to 80 cm, sometimes far more
+id=Pale spots on a dark grey-green body (light on dark), and a deeply forked tail. No pink or red markings.
+alike=Dolly Varden and bull trout have pinkish spots and only a slightly forked tail. Trout and salmon have black spots.
+where=Big, deep, cold lakes: Kluane, Laberge, Kusawa, Atlin, Teslin.
+
+# pike|Northern pike|50 to 100 cm
+id=Long and torpedo-shaped with a flat duck-bill snout full of sharp teeth. Green with rows of pale bean-shaped spots. The dorsal fin sits far back near the tail.
+alike=Nothing else here looks like it. Mind the teeth when unhooking.
+where=Weedy bays of lakes and slow rivers.
+
+# rainbow|Rainbow trout|30 to 50 cm
+id=A pink-red stripe along the side, small black spots on the back, the fins and the squarish tail.
+alike=Salmon are bigger and have black gums or spots only on part of the tail.
+where=Mostly stocked lakes near Whitehorse and along the highways.
+
+# chinook|Chinook (king) salmon|60 to 100 cm
+id=The biggest salmon. Black gums and a black mouth. Small black spots on the back and on both lobes of the tail. Spawners turn dark maroon.
+alike=Coho: white gums, spots only on the upper tail. Chum: no spots, striped when spawning.
+where=Runs up the Yukon River to Whitehorse in July and August. Yukon River salmon have been closed to fishing in recent years: check before you go.
+
+# chum|Chum (dog) salmon|60 to 80 cm
+id=No real spots. Spawners have green and purple vertical bars like a calico, and white tips on the lower fins. Males grow big hooked jaws and dog-like teeth.
+alike=Chinook and coho have black spots on the back and tail.
+where=The Yukon and Porcupine rivers in the fall, as far as Dawson and beyond.
+
+# coho|Coho salmon|50 to 70 cm
+id=Black spots on the back and the upper lobe of the tail only. Black mouth with white gums. Spawners go red on the sides with a dark back.
+alike=Chinook: black gums, spots on both tail lobes. Sockeye: no spots.
+where=Small, late runs in the far north (Porcupine drainage) and the southwest (Alsek).
+
+# sockeye|Sockeye salmon|50 to 65 cm
+id=No large spots. Spawners are unmistakable: a bright red body and an olive-green head. Kokanee are small landlocked sockeye that do the same.
+alike=Coho go red too, but keep their black spots.
+where=The Alsek drainage in the southwest: Klukshu and the Tatshenshini. Kokanee in Kathleen Lake.
+
+# dolly|Dolly Varden|30 to 60 cm
+id=A char: pale pink, red or orange spots on a darker olive or silvery body, no black spots, and bright white leading edges on the lower fins.
+alike=Bull trout: a broader, flatter head. Lake trout: pale, not pink, spots and a deeply forked tail.
+where=Streams of the far north: the Firth, Babbage and Porcupine country.
+
+# bulltrout|Bull trout|30 to 70 cm
+id=A char with a big, broad, flat head, pale yellow to pinkish spots on an olive body, no black spots, and white leading edges on the lower fins.
+alike=Dolly Varden: a smaller, rounder head. Lake trout: a deeply forked tail.
+where=The Liard drainage in the southeast. Release them with care.
+
+# inconnu|Inconnu (sheefish)|60 to 100 cm
+id=A big silver whitefish with a large mouth and a jutting lower jaw, like a tarpon. Large scales and a small adipose fin.
+alike=Lake whitefish: small mouth under the snout. Pike: green and spotted, with teeth.
+where=The Yukon River and its big tributaries.
+
+# whitefish|Lake whitefish|30 to 50 cm
+id=Silver with a small head, a humped back behind the head, and a small mouth tucked under a blunt, overhanging snout. A small adipose fin near the tail.
+alike=Round whitefish: slimmer and rounder with a small pointed snout. Inconnu: a big jutting jaw.
+where=Lakes everywhere. Rises at dusk; a favourite under the ice.
+
+# roundwhitefish|Round whitefish|25 to 40 cm
+id=Slender and round like a pencil, bronze-brown on the back and silver below, with a small pointed snout and tiny mouth.
+alike=Lake whitefish: deeper body and a humped back.
+where=Lakes and clear rivers.
+
+# burbot|Burbot (loche)|40 to 70 cm
+id=Long and eel-like, mottled brown, with one barbel hanging from the chin. A long second dorsal fin and anal fin run almost to the tail. Slimy.
+alike=Nothing else here has the chin barbel and eel shape.
+where=Deep lakes and big rivers. Bites at night and under the ice.
+
+# sucker|Longnose sucker|30 to 45 cm
+id=A long snout with a round, fleshy, sucking mouth underneath. Dark olive above, pale below; a red stripe in spring spawners.
+alike=Whitefish: silver with an adipose fin and a small mouth that isn't fleshy.
+where=Lakes and rivers everywhere; often in the shallows.

@@ -1,0 +1,62 @@
+## Yukon trees and shrubs, and how to tell them. "# id|name|kind", then id (how to tell), alike, where.
+## Photos: assets/nature/trees/<id>.jpg (the tree) and <id>-leaf.jpg (needles, leaves or cones, close up).
+
+# whitespruce|White spruce|evergreen
+id=Short, stiff, four-sided needles that roll between your fingers, all round the twig. Crush them: a sharp, catty smell. Cones about 5 cm, slender, falling in the fall. Twigs smooth and hairless.
+alike=Black spruce: shorter needles, small round cones that stay on for years, fuzzy twigs. Fir: flat soft needles that won't roll.
+where=The big tree of the valleys and river flats, all over.
+
+# blackspruce|Black spruce|evergreen
+id=Thin and scraggly, often with a dense club of branches at the top like a bottle brush. Short blue-green needles. Small round cones, 2 to 3 cm, that cling in clusters near the top for years. Twigs fuzzy.
+alike=White spruce: taller and fuller, longer cones that drop, smooth twigs.
+where=Bogs, permafrost and cold north-facing slopes.
+
+# pine|Lodgepole pine|evergreen
+id=Needles in pairs, 3 to 7 cm long, often twisted. Straight trunk with orange-brown flaky bark. Small hard cones, often lopsided, that stay shut until a fire opens them.
+alike=The only pine in the Yukon: if the needles come in bundles of two, it's this.
+where=Dry, sandy and burned ground in the south: around Whitehorse, Carcross, Watson Lake.
+
+# fir|Subalpine fir|evergreen
+id=A narrow spire. Flat, soft, blunt needles that won't roll between your fingers and curve upward on the twig. Smooth grey bark with resin blisters. Dark purple cones stand upright on the top branches and fall apart on the tree.
+alike=Spruce: sharp, four-sided needles and hanging cones.
+where=Near treeline in the southern mountains.
+
+# tamarack|Tamarack (larch)|loses its needles
+id=A conifer that goes golden and drops its needles in the fall. Soft needles in tufts of 15 to 20 on little knobs along the twig. Tiny round cones, 1 to 2 cm.
+alike=Nothing else here has needles in tufts.
+where=Bogs and wet ground in the southeast, around Watson Lake and the Liard.
+
+# aspen|Trembling aspen|leafy
+id=Round leaves with a short pointed tip and a long flat stalk, so they shiver in the slightest breeze. Smooth pale green-white bark, black scars. Gold in the fall. Grows in clones, whole hillsides at once.
+alike=Balsam poplar: longer, darker leaves, sticky buds, grooved grey bark. Birch: white peeling bark.
+where=Dry south-facing slopes and burns.
+
+# poplar|Balsam poplar|leafy
+id=Big leaves, shiny dark green above and rusty-pale below, shaped like a spade. Sticky, sweet-smelling buds in spring (the smell of a Yukon May). Old bark dark grey and deeply furrowed.
+alike=Aspen: round trembling leaves, smooth pale bark.
+where=River flats, gravel bars and floodplains. The biggest leafy tree here.
+
+# birch|Paper birch|leafy
+id=White bark that peels in papery sheets, marked with dark lines. Leaves oval with a pointed tip and a double-toothed edge. Catkins in spring.
+alike=Aspen bark is greenish and doesn't peel. Dwarf birch is a low shrub.
+where=Mixed forest and slopes in the south and central Yukon.
+
+# alder|Green alder|shrub
+id=A tall shrub with shiny, oval, finely toothed leaves, sticky when young. Tiny woody cones, like miniature pine cones, hang on all winter.
+alike=Birch has no little cones; willow leaves are long and narrow.
+where=Stream banks, avalanche slopes, roadsides, everywhere moist.
+
+# willow|Willow (feltleaf willow)|shrub
+id=Many willows grow here and are hard to tell apart. All have long narrow leaves and fuzzy catkins (pussy willows) in early spring, and a single cap-like scale over each bud. Feltleaf willow has thick leaves white-felted underneath.
+alike=Alder: rounder leaves and little woody cones.
+where=River bars, flats and wet ground: moose food.
+
+# dwarfbirch|Dwarf birch (buckbrush)|shrub
+id=A low shrub, knee-high, with small round leaves with a scalloped edge, and dark bark with resin dots. Goes deep red-orange in the fall, colouring whole alpine slopes.
+alike=Paper birch: a tree with white bark.
+where=Alpine and subalpine slopes and bogs. Tough to walk through.
+
+# juniper|Common juniper|shrub
+id=A low, spreading shrub with sharp, stiff needles in threes, a white stripe on the upper side. Blue-black "berries" (really cones) with a gin smell.
+alike=Spruce seedlings: needles all round the twig, no berries.
+where=Dry rocky slopes and open pine forest.

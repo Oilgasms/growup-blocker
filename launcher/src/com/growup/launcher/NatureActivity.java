@@ -23,13 +23,14 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * NATUREBOY: a pocket field guide for the Yukon, with no signal needed. Animal TRACKS drawn to scale
- * (life size when they fit), BIRDS and how they sound (recordings where there are any), quick KNOTS,
- * and animal SAFETY. Everything is in assets/nature as plain text. On a page, ◂ ▸ flips to the next one.
+ * NATUREBOY: a pocket field guide for the Yukon, with no signal needed. Animal TRACKS (photos, or drawn to
+ * scale), how to tell ANIMALS, BIRDS (and their calls), FISH and TREES, quick KNOTS, and animal SAFETY.
+ * Photos are black and white from Wikimedia Commons (tools/nature/fetch.py). Everything is in assets/nature as plain text. On a page, ◂ ▸ flips to the next one.
  */
 public class NatureActivity extends ToolActivity {
-    static final String[] PARTS = {"tracks", "birds", "knots", "safety"};
-    private static final String[] ABOUT = {"prints, life size", "calls and songs", "quick knots", "bears, moose, bison"};
+    static final String[] PARTS = {"tracks", "animals", "birds", "fish", "trees", "knots", "safety"};
+    private static final String[] ABOUT = {"prints in snow and mud", "how to tell them", "looks and calls", "how to tell them",
+            "needles, leaves, bark", "quick knots", "bears, moose, bison"};
 
     /** One entry: "# id|name|third" and its key=value lines (or plain lines, for knots and safety). */
     static final class Entry {
@@ -101,7 +102,7 @@ public class NatureActivity extends ToolActivity {
                     out.add(e);
                 } else if (e != null) {
                     int eq = l.indexOf('=');
-                    if ((part.equals("tracks") || part.equals("birds")) && eq > 0 && eq < 12) e.kv.put(l.substring(0, eq), l.substring(eq + 1));
+                    if (!part.equals("knots") && !part.equals("safety") && eq > 0 && eq < 12) e.kv.put(l.substring(0, eq), l.substring(eq + 1));
                     else e.lines.add(l);
                 }
             }
@@ -128,7 +129,7 @@ public class NatureActivity extends ToolActivity {
         screen = 1;
         part = p;
         List<Entry> es = book.get(p);
-        top(cap(p), es.size() + (p.equals("tracks") ? " animals" : p.equals("birds") ? " birds" : p.equals("knots") ? " knots" : " topics"));
+        top(cap(p), es.size() + (p.equals("tracks") ? " animals" : p.equals("knots") ? " knots" : p.equals("safety") ? " topics" : " kinds"));
         View want = null;
         for (int i = 0; i < es.size(); i++) {
             final int k = i;
@@ -137,6 +138,7 @@ public class NatureActivity extends ToolActivity {
             switch (p) {
                 case "tracks": right = e.get("front").replace("x", " × ") + " cm"; break;
                 case "birds": right = (audio(e) != null ? "♪ " : "") + e.third; break;
+                case "animals": case "fish": case "trees": right = e.third; break;
                 default: right = "";
             }
             View r = row(e.name, right, false, v -> open(p, k), "e:" + i);
@@ -161,6 +163,7 @@ public class NatureActivity extends ToolActivity {
         switch (p) {
             case "tracks": track(e, pos); break;
             case "birds": bird(e, pos); break;
+            case "animals": case "fish": case "trees": kind(p, e, pos); break;
             case "knots": knot(e, pos); break;
             default: safety(e, pos);
         }
@@ -178,14 +181,10 @@ public class NatureActivity extends ToolActivity {
 
     private void track(Entry e, String pos) {
         top(e.name, pos);
-        android.graphics.Bitmap photo = photo(e.id);
+        android.graphics.Bitmap photo = photo("tracks", e.id);
         if (photo != null) {                                        // a real track, in black and white
-            android.widget.ImageView iv = new android.widget.ImageView(this);
-            iv.setImageBitmap(photo);
-            iv.setAdjustViewBounds(true);
-            iv.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
-            body.addView(iv, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-            para(credit("tracks", e.id, "Photo") + "  Typical size: front " + e.get("front").replace("x", " × ")
+            picture(photo);
+            para(credit("tracks", e.id + ".jpg", "Photo") + "  Typical size: front " + e.get("front").replace("x", " × ")
                     + " cm, hind " + e.get("hind").replace("x", " × ") + " cm.", FADE, 9);
         } else {                                                   // no photo yet: a drawing, to scale
             Track t = new Track(this, e);
@@ -198,8 +197,41 @@ public class NatureActivity extends ToolActivity {
         section("SIGNS", e.get("sign"));
     }
 
+    /** A mammal, a fish or a tree: its photo (and a close-up of a tree's needles or leaves), then how to tell it. */
+    private void kind(String folder, Entry e, String pos) {
+        top(e.name, e.third + " · " + pos);
+        String credits = picture(folder, e.id, "Photo");
+        section("HOW TO TELL", e.get("id"));
+        if (folder.equals("trees")) {
+            String c = picture(folder, e.id + "-leaf", "Close-up");
+            if (!c.isEmpty()) credits += (credits.isEmpty() ? "" : "  ") + c;
+        }
+        section("DON'T MIX IT UP WITH", e.get("alike"));
+        section("WHERE", e.get("where"));
+        if (!credits.isEmpty()) para(credits, FADE, 9);
+    }
+
+    /** Puts a photo on the page if the guide has one; gives back its credit line, or "". */
+    private String picture(String folder, String id, String what) {
+        android.graphics.Bitmap b = photo(folder, id);
+        if (b == null) return "";
+        picture(b);
+        return credit(folder, id + ".jpg", what);
+    }
+
+    private void picture(android.graphics.Bitmap b) {
+        android.widget.ImageView iv = new android.widget.ImageView(this);
+        iv.setImageBitmap(b);
+        iv.setAdjustViewBounds(true);
+        iv.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = (int) (6 * d);
+        body.addView(iv, lp);
+    }
+
     private void bird(final Entry e, String pos) {
         top(e.name, e.third + " · " + pos);
+        String photoCredit = picture("birds", e.id, "Photo");
         final String clip = audio(e);
         if (clip != null) {
             LinearLayout r = row("▶ play the call", "", true, v -> toggle(clip), "play");
@@ -207,8 +239,10 @@ public class NatureActivity extends ToolActivity {
         }
         section("THE CALL", e.get("call"));
         section("LOOK FOR", e.get("look"));
+        String credits = photoCredit;
         if (clip == null) para("No recording in the guide yet: read the call aloud and listen for it.", FADE, 9.5f);
-        else para(credit("birds", e.get("audio"), "Recording"), FADE, 9);
+        else credits += (credits.isEmpty() ? "" : "  ") + credit("birds", e.get("audio") + ".ogg", "Recording");
+        if (!credits.isEmpty()) para(credits, FADE, 9);
     }
 
     private void knot(Entry e, String pos) {
@@ -244,24 +278,24 @@ public class NatureActivity extends ToolActivity {
     private String audio(Entry e) {
         String a = e.get("audio");
         if (a.isEmpty()) return null;
-        for (String ext : new String[]{".ogg", ".mp3"}) {
+        for (String ext : new String[]{".ogg"}) {
             String path = "nature/birds/" + a + ext;
             try { getAssets().openFd(path).close(); return path; } catch (Exception ignored) { }
         }
         return null;
     }
 
-    private android.graphics.Bitmap photo(String id) {
-        try (java.io.InputStream in = getAssets().open("nature/tracks/" + id + ".jpg")) {
+    private android.graphics.Bitmap photo(String folder, String id) {
+        try (java.io.InputStream in = getAssets().open("nature/" + folder + "/" + id + ".jpg")) {
             return android.graphics.BitmapFactory.decodeStream(in);
         } catch (Exception ignored) { return null; }
     }
 
-    /** "Recording: author, CC BY-SA 4.0. Wikimedia Commons." from the folder's CREDITS.txt. */
-    private String credit(String folder, String id, String what) {
+    /** "Recording: author, CC BY-SA 4.0. Wikimedia Commons." from the folder's CREDITS.txt, by file name. */
+    private String credit(String folder, String file, String what) {
         try (BufferedReader r = new BufferedReader(new InputStreamReader(getAssets().open("nature/" + folder + "/CREDITS.txt"), "UTF-8"))) {
             for (String l; (l = r.readLine()) != null; )
-                if (l.startsWith(id + "|")) {
+                if (l.startsWith(file + "|")) {
                     String[] p = l.split("\\|");
                     return what + ": " + (p.length > 2 ? p[2] : "") + (p.length > 3 ? ", " + p[3] : "") + ". Wikimedia Commons.";
                 }

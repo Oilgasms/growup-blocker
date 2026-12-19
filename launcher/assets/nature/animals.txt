@@ -1,0 +1,137 @@
+## Yukon mammals and how to tell them. "# id|name|size", then key=value lines: id (how to tell), alike, where.
+## A photo, if there is one, is assets/nature/animals/<id>.jpg.
+
+# moose|Moose|2 m at the shoulder
+id=Huge and dark, with long pale legs, a humped shoulder, a long drooping nose and a flap of skin (the bell) under the chin. Bulls carry wide, flat, palm-shaped antlers from spring to winter.
+alike=Caribou and elk are smaller, lighter coloured, and have branching antlers, not palms.
+where=Willow flats, river bottoms, lake edges and old burns, all over.
+
+# caribou|Caribou|1.2 m at the shoulder
+id=Brown with a creamy neck, a white rump and white above the hooves. Both bulls and cows grow antlers: long sweeping beams with a flat shovel over the nose.
+alike=Elk are bigger and redder with a pale buff rump; moose are much bigger and darker.
+where=Alpine and tundra in summer; lichen forest in winter.
+
+# sheep|Dall sheep|1 m at the shoulder
+id=All white. Rams have heavy, curling, amber horns; ewes have short thin spikes. In the south, Stone sheep are dark grey-brown with white rumps.
+alike=Mountain goats are shaggier, with black dagger-like horns and a beard.
+where=Steep slopes and cliffs near grassy ridges: Kluane, Faro, the Ogilvies.
+
+# goat|Mountain goat|1 m at the shoulder
+id=Shaggy white coat, a beard, a hump, and short black horns, straight and sharp in both sexes.
+alike=Dall sheep: smooth coat, amber horns, no beard.
+where=The steepest cliffs of the southern mountains.
+
+# bison|Wood bison|up to 1.8 m at the shoulder
+id=Massive and dark brown, a tall square hump in front of the shoulders, a big shaggy head held low, short curved black horns.
+alike=Nothing else is this shape. Moose are taller and leggier, with a long face.
+where=The Aishihik herd, near Haines Junction and the Alaska Highway; often right on the road.
+
+# elk|Elk (wapiti)|1.5 m at the shoulder
+id=Reddish-brown body, a dark shaggy neck and a big pale buff rump. Bulls have long branching antlers that sweep back. Bulls bugle in the fall.
+alike=Caribou: grey-brown with a white rump and a shovel over the nose.
+where=A few small herds near Whitehorse and the Takhini valley.
+
+# muledeer|Mule deer|1 m at the shoulder
+id=Grey-brown, very big ears, a white rump and a narrow white tail tipped with black. Bounds stiff-legged on all four feet at once.
+alike=Caribou are bigger with white necks; white-tailed deer are rare here and flag a big white tail.
+where=Southern valleys, burns and open slopes.
+
+# grizzly|Grizzly bear|1 m at the shoulder; up to 300 kg
+id=A muscular hump on the shoulders, a dished face (a dip between the eyes and nose), short rounded ears, and long pale claws. Colour runs from blond to almost black, often silver-tipped.
+alike=Black bears have no hump, a straight face profile, taller pointed ears, and short dark claws. Don't go by colour: black bears can be brown or cinnamon.
+where=Everywhere from valleys to above treeline.
+
+# blackbear|Black bear|under 1 m at the shoulder
+id=No shoulder hump: the highest point is the rump. A straight face from forehead to nose, tall pointed ears, short dark curved claws. Usually black, sometimes brown, cinnamon or blond.
+alike=Grizzly: shoulder hump, dished face, small round ears, long pale claws.
+where=Forest, mostly below treeline.
+
+# wolf|Wolf|about 80 cm at the shoulder; 35 to 55 kg
+id=Big, long-legged and deep-chested, with big feet and a broad muzzle. Colour from white to black, most often grey. Holds its tail straight out or down.
+alike=Coyotes are half the size, with a narrow pointed face and big ears. Huskies curl their tails up.
+where=Everywhere, often along frozen rivers and lakes.
+
+# coyote|Coyote|about 55 cm at the shoulder; 10 to 15 kg
+id=Lanky and grey-tan with a narrow pointed muzzle, big pointed ears and a bushy, black-tipped tail held low.
+alike=Wolf: twice as big, broad head, short rounded ears. Red fox: smaller, redder, white tail tip.
+where=Southern Yukon, open country, roadsides and the edges of town.
+
+# fox|Red fox|about 40 cm at the shoulder
+id=Small and light, a long bushy tail with a white tip, black "stockings" on its legs and black backs to its ears. Colour can be red, black, silver, or a "cross" fox with a dark band over the shoulders.
+alike=Coyote: bigger, greyer, black tail tip. Arctic fox: white in winter, short ears.
+where=Everywhere, including town.
+
+# arcticfox|Arctic fox|about 30 cm at the shoulder
+id=Small with short round ears and a short muzzle. Pure white in winter, brown-grey in summer.
+alike=Red fox: longer legs and muzzle, white tail tip only.
+where=The north coast and Herschel Island.
+
+# lynx|Lynx|about 60 cm at the shoulder
+id=Grey and long-legged, huge furry feet, black ear tufts, a ruff of fur around the face, and a short tail with an all-black tip.
+alike=Nothing else in the Yukon is a cat this size. A bobcat's tail tip is black only on top; they don't live here.
+where=Spruce forest wherever there are snowshoe hares.
+
+# wolverine|Wolverine|like a small bear, 10 to 18 kg
+id=Dark brown and heavy-set, with a broad pale tan band from the shoulders along each side to the rump. A bushy tail; runs with a rocking, humped lope.
+alike=A bear cub has no tail stripe and stays near its mother; a marten is much smaller and slimmer.
+where=Mountains and remote forest. Rarely seen.
+
+# marten|Marten|cat-sized, slim
+id=Slim and weasel-shaped, rich brown with a bushy tail, a pale orange throat patch and big, rounded ears. Climbs well.
+alike=Mink: darker, smaller ears, a white chin, near water. Fisher: bigger and darker; rare here.
+where=Old spruce forest.
+
+# otter|River otter|over 1 m long with the tail
+id=Long, sleek and dark brown, with a thick tapering tail, a broad flat head and small ears. Swims with only its head showing, often in family groups.
+alike=Beaver: flat paddle tail, swims slowly. Mink: much smaller. Muskrat: small, with a thin flat tail.
+where=Rivers and lakes, and open water below rapids in winter.
+
+# mink|Mink|small, 50 cm with the tail
+id=Glossy dark chocolate brown with a white patch on the chin, a slim body and a fluffy tail. Hunts along shorelines.
+alike=Marten: lighter brown with an orange throat, lives in the trees. Otter: three times as big.
+where=Streams, ponds and lake shores.
+
+# ermine|Ermine (short-tailed weasel)|tiny, 25 cm with the tail
+id=Snake-slim and quick. Brown above and white below in summer; pure white in winter. The tail always has a black tip.
+alike=The least weasel is even smaller and has no black tail tip.
+where=Everywhere: meadows, forest edges, rock piles.
+
+# hare|Snowshoe hare|about 45 cm long
+id=Huge hind feet, long ears with dark tips. Brown in summer, white in winter (it changes over a few weeks in fall and spring).
+alike=Arctic ground squirrels are smaller, with short ears and a long tail.
+where=Spruce and willow thickets.
+
+# groundsquirrel|Arctic ground squirrel (gopher)|about 35 cm long
+id=Tawny brown, a back flecked with white spots, short ears and a short bushy tail. Stands bolt upright and gives a sharp "sik-sik" alarm call. Sleeps through the winter.
+alike=Red squirrel: smaller, reddish, lives in trees. Marmot: much bigger.
+where=Alpine meadows, roadsides, open slopes and town.
+
+# squirrel|Red squirrel|about 30 cm long with the tail
+id=Small and reddish with a white belly and a white ring round the eye. Scolds you from a spruce with a loud chattering rattle.
+alike=Ground squirrels live in burrows and have white-flecked backs. Northern flying squirrels are greyer and come out only at night.
+where=Spruce forest.
+
+# marmot|Hoary marmot|big as a cat
+id=Big, fat and silver-grey, with black and white on the face and shoulders and a reddish tail. Gives a long, piercing whistle.
+alike=Arctic ground squirrel: half the size, tawny with white spots.
+where=Alpine boulder fields.
+
+# pika|Collared pika|fist-sized
+id=A round grey "rock rabbit" with round ears and no visible tail, and a pale grey collar. Gives a short sharp "eeep!" and piles hay under rocks for winter.
+alike=Nothing else this small lives in the talus.
+where=Rock slides and talus high in the mountains.
+
+# beaver|Beaver|up to 30 kg
+id=A big brown rodent with a broad, flat, scaly tail and orange front teeth. Swims low with only its head showing and slaps its tail when alarmed.
+alike=Muskrat: much smaller, thin tail. Otter: sleek, dives and rolls, tapering furry tail.
+where=Ponds, slow streams and lake edges with poplar and willow.
+
+# muskrat|Muskrat|about 50 cm with the tail
+id=Like a small beaver, dark brown, with a thin, scaly tail flattened side to side that wiggles as it swims.
+alike=Beaver: much bigger, broad paddle tail. Mink: slim, furry tail, hunts on land too.
+where=Marshes, ponds and slow streams. Builds small lodges of reeds.
+
+# porcupine|Porcupine|about 80 cm long
+id=Round and slow, dark with long pale-tipped quills over the back and tail. Often seen as a dark ball high in a tree.
+alike=Nothing else. Keep dogs away: quills need a vet.
+where=Forest, often up a pine or spruce.
