@@ -246,7 +246,30 @@ public class NatureActivity extends ToolActivity {
         stopPlaying();
         screen = 3;
         Zoom z = new Zoom(this, src, diagram, 0xFFF3E8CF, INK, Fonts.mono(this));
-        setContentView(z);
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setBackgroundColor(PAPER);
+        // a back button on top: a tap, or ▴ from the top of the picture then OK
+        TextView back = new TextView(this);
+        back.setText("◂ BACK");
+        back.setTypeface(Fonts.monoBold(this));
+        back.setTextSize(14);
+        back.setTextColor(INK);
+        int p = (int) (14 * d);
+        back.setPadding(p, (int) (12 * d), p, (int) (12 * d));
+        back.setFocusable(true);
+        back.setClickable(true);
+        back.setOnFocusChangeListener((v, has) -> {
+            back.setBackgroundColor(has ? INK : PAPER);
+            back.setTextColor(has ? PAPER : INK);
+        });
+        back.setOnClickListener(v -> onBackPressed());
+        page.addView(back, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        View rule = new View(this);
+        rule.setBackgroundColor(INK);
+        page.addView(rule, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Math.max(1, (int) d)));
+        page.addView(z, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        setContentView(page);
         z.requestFocus();
     }
 

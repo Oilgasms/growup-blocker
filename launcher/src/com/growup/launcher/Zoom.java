@@ -140,7 +140,7 @@ final class Zoom extends View {
         float s = scale();
         RectF dst = new RectF((r.left - v.left) * s, (r.top - v.top) * s, (r.right - v.left) * s, (r.bottom - v.top) * s);
         c.drawBitmap(b, null, dst, plain);
-        String t = Math.round(z) + "×  ·  OK zooms  ·  ◂ ▴ ▾ ▸ move";
+        String t = Math.round(z) + "×  ·  OK zooms  ·  ◂ ▴ ▾ ▸ move  ·  ▴ at the top: back";
         c.drawText(t, 8 * getResources().getDisplayMetrics().density, getHeight() - 8 * getResources().getDisplayMetrics().density, hint);
     }
 
@@ -155,7 +155,12 @@ final class Zoom extends View {
         switch (code) {
             case KeyEvent.KEYCODE_DPAD_LEFT: move(-stepX, 0); return true;
             case KeyEvent.KEYCODE_DPAD_RIGHT: move(stepX, 0); return true;
-            case KeyEvent.KEYCODE_DPAD_UP: move(0, -stepY); return true;
+            case KeyEvent.KEYCODE_DPAD_UP: {
+                float was = cy;
+                move(0, -stepY);
+                if (cy != was) return true;
+                return false;                              // already at the top: ▴ goes on to the back button
+            }
             case KeyEvent.KEYCODE_DPAD_DOWN: move(0, stepY); return true;
             case KeyEvent.KEYCODE_DPAD_CENTER: case KeyEvent.KEYCODE_ENTER: step(); return true;
         }
