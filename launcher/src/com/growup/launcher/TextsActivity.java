@@ -24,7 +24,11 @@ public class TextsActivity extends ToolActivity {
         return TextsServer.on + "|" + TextsServer.code + "|" + TextsServer.address + "|" + TextsServer.signedIn() + "|" + TextsServer.problem;
     }
 
-    static String status(Context c) { return TextsServer.on ? "on" : "off"; }
+    static String status(Context c) {
+        if (!TextsServer.on) return "off";
+        String a = TextsServer.address;                          // on: what to type, right on the TOOLS line
+        return a.isEmpty() ? "on" : "on · " + a + ":" + TextsServer.PORT + " · " + TextsServer.code;
+    }
 
     @Override protected void onCreate(Bundle b) { super.onCreate(b); render(); }
 

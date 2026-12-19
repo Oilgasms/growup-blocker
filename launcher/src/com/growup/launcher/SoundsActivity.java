@@ -154,6 +154,7 @@ public class SoundsActivity extends ToolActivity {
             Object t = f == null ? null : f.getTag();
             if (t instanceof String && ((String) t).startsWith("layer:")) { nudge(Integer.parseInt(((String) t).substring(6)), d); return true; }
             if ("preset".equals(t)) { nextPreset(d); return true; }
+            if ("drift".equals(t) || "sleep".equals(t)) { f.performClick(); return true; }   // ◂ ▸ changes the row you're on
             setLevel(level(scene) + (code == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1));
             return true;
         }
