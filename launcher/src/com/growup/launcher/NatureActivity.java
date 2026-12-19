@@ -183,8 +183,8 @@ public class NatureActivity extends ToolActivity {
     private void track(Entry e, String pos) {
         top(e.name, pos);
         android.graphics.Bitmap photo = photo("tracks", e.id);
-        if (photo != null) {                                        // a real track, in black and white
-            picture(dots(photo));
+        if (photo != null) {                                        // a real track, printed like an old field guide
+            picture(guide(photo));
             para(credit("tracks", e.id + ".jpg", "Photo") + "  Typical size: front " + e.get("front").replace("x", " × ")
                     + " cm, hind " + e.get("hind").replace("x", " × ") + " cm.", FADE, 9);
         } else {                                                   // no photo yet: a drawing, to scale
@@ -217,14 +217,17 @@ public class NatureActivity extends ToolActivity {
     private String picture(String folder, String id, String what) {
         android.graphics.Bitmap b = photo(folder, id);
         if (b == null) return "";
-        picture(folder.equals("knots") ? b : dots(b));
+        picture(guide(b));
         return credit(folder, id + ".jpg", what);
     }
 
-    /** A photo printed in pixel dots, the same way as the Photos tool. */
-    private static android.graphics.Bitmap dots(android.graphics.Bitmap b) {
-        android.graphics.Bitmap p = NowPlaying.print(b, null, 120, 3, 0.6f, 0.9f);
-        return p != null ? p : b;
+    /** A photo printed like a 1970s field guide (Guide): colour halftone dots on yellowed paper; drawings in one ink. */
+    private static android.graphics.Bitmap guide(android.graphics.Bitmap b) {
+        int w = b.getWidth(), h = b.getHeight();
+        if (w > 500) { h = h * 500 / w; w = 500; b = android.graphics.Bitmap.createScaledBitmap(b, w, h, true); }
+        int[] px = new int[w * h];
+        b.getPixels(px, 0, w, 0, 0, w, h);
+        return android.graphics.Bitmap.createBitmap(Guide.print(px, w, h, Guide.isDrawing(px)), w, h, android.graphics.Bitmap.Config.ARGB_8888);
     }
 
     private void picture(android.graphics.Bitmap b) {

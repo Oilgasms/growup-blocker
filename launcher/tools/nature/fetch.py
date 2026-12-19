@@ -64,6 +64,12 @@ def info(names):
     return out
 
 
+def grey(path):
+    """True for a photo saved before they were kept in colour, so it is fetched again."""
+    from PIL import Image
+    return Image.open(path).mode == "L"
+
+
 def photo(data, dst):
     from PIL import Image, ImageOps
     im = Image.open(io.BytesIO(data))
@@ -72,9 +78,9 @@ def photo(data, dst):
         im = im.convert("RGBA")
         bg = Image.new("RGBA", im.size, (255, 255, 255, 255))
         im = Image.alpha_composite(bg, im)
-    im = im.convert("L")
+    im = im.convert("RGB")                                         # in colour: the app prints it (Guide.java)
     if im.width > 500: im = im.resize((500, round(im.height * 500 / im.width)), Image.LANCZOS)
-    im = ImageOps.autocontrast(im, cutoff=1)
+    im = ImageOps.autocontrast(im, cutoff=0.5, preserve_tone=True)
     im.save(dst, "JPEG", quality=82, optimize=True)
 
 
@@ -115,7 +121,7 @@ def main():
         ext = ".jpg" if kind == "photo" else ".ogg"
         dst = os.path.join(ASSETS, folder, id_ + ext)
         os.makedirs(os.path.dirname(dst), exist_ok=True)
-        if not os.path.exists(dst):
+        if not os.path.exists(dst) or (kind == "photo" and grey(dst)):
             try:
                 data = get(m["thumb"] if kind == "photo" else m["url"])
                 (photo(data, dst) if kind == "photo" else audio(data, dst, os.path.splitext(name)[1]))
