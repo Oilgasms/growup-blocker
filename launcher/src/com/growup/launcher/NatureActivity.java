@@ -249,10 +249,12 @@ public class NatureActivity extends ToolActivity {
 
     private void knot(Entry e, String pos) {
         top(cap(e.name), e.third + " · " + pos);
+        String credit = picture("knots", e.id.replace(" ", "-").replace("'", ""), "Diagram");
         for (int i = 0; i < e.lines.size(); i++) {
             TextView t = para((i + 1) + "  " + e.lines.get(i), INK, 12.5f);
             t.setPadding(0, (int) (6 * d), 0, (int) (6 * d));
         }
+        if (!credit.isEmpty()) para(credit, FADE, 9);
     }
 
     private void safety(Entry e, String pos) {

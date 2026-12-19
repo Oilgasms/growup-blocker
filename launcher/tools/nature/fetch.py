@@ -65,7 +65,12 @@ def info(names):
 def photo(data, dst):
     from PIL import Image, ImageOps
     im = Image.open(io.BytesIO(data))
-    im = ImageOps.exif_transpose(im).convert("L")
+    im = ImageOps.exif_transpose(im)
+    if im.mode in ("RGBA", "LA", "P"):                               # diagrams: transparent means paper
+        im = im.convert("RGBA")
+        bg = Image.new("RGBA", im.size, (255, 255, 255, 255))
+        im = Image.alpha_composite(bg, im)
+    im = im.convert("L")
     if im.width > 640: im = im.resize((640, round(im.height * 640 / im.width)), Image.LANCZOS)
     im = ImageOps.autocontrast(im, cutoff=1)
     im.save(dst, "JPEG", quality=82, optimize=True)
@@ -86,7 +91,7 @@ def search(words, n=12):
         print("search failed:", words, e); return []
     if "query" not in d:
         print("search failed:", words, d.get("error") or d); return []
-    return [x["title"][5:] for x in d["query"]["search"] if re.search(r"\.jpe?g$", x["title"], re.I)]
+    return [x["title"][5:] for x in d["query"]["search"] if re.search(r"\.(jpe?g|png|svg)$", x["title"], re.I)]
 
 
 def main():

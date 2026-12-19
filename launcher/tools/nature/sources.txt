@@ -147,6 +147,17 @@ find|berries/rosehip-leaf|Rosa acicularis|prickly rose|hips fruit
 find|berries/soapberry-leaf|Shepherdia canadensis|soapberry|berries fruit
 find|berries/baneberry-leaf|Actaea rubra|red baneberry|berries fruit
 
+# knot diagrams to choose from
+find|knots/bowline|Bowline|bowline|knot diagram
+find|knots/clove-hitch|Clove hitch|clove hitch|knot diagram
+find|knots/taut-line-hitch|Taut-line hitch|taut-line hitch|knot diagram
+find|knots/truckers-hitch|Trucker's hitch|trucker's hitch|knot diagram
+find|knots/two-half-hitches|Two half-hitches|two half-hitches|knot diagram
+find|knots/sheet-bend|Sheet bend|sheet bend|knot diagram
+find|knots/figure-eight-loop|Figure-eight loop|figure-eight loop|knot diagram
+find|knots/prusik|Prusik|prusik|knot diagram
+find|knots/square-knot|Reef knot|reef knot|knot diagram
+
 # bird calls
 audio|birds/raven|Corvus corax - Northern Raven - XC110257.ogg
 audio|birds/canadajay|Perisoreus canadensis - Grey Jay XC254435.mp3
