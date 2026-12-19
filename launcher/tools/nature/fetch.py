@@ -59,15 +59,17 @@ def info(names):
                 "author": re.sub(r"<[^>]+>", "", m.get("Artist", {}).get("value", "")).strip(),
                 "thumb": ii.get("thumburl") or ii.get("url"),
                 "url": ii.get("url"),
+                "width": min(960, ii.get("thumbwidth") or ii.get("width") or 0),
             }
         time.sleep(2)
     return out
 
 
-def grey(path):
-    """True for a photo saved before they were kept in colour, so it is fetched again."""
+def stale(path, width):
+    """True for a photo saved before they were kept in colour and 960 px wide, so it is fetched again."""
     from PIL import Image
-    return Image.open(path).mode == "L"
+    im = Image.open(path)
+    return im.mode == "L" or im.width < width - 8
 
 
 def photo(data, dst):
@@ -121,7 +123,7 @@ def main():
         ext = ".jpg" if kind == "photo" else ".ogg"
         dst = os.path.join(ASSETS, folder, id_ + ext)
         os.makedirs(os.path.dirname(dst), exist_ok=True)
-        if not os.path.exists(dst) or (kind == "photo" and grey(dst)):
+        if not os.path.exists(dst) or (kind == "photo" and stale(dst, m.get("width", 0))):
             try:
                 data = get(m["thumb"] if kind == "photo" else m["url"])
                 (photo(data, dst) if kind == "photo" else audio(data, dst, os.path.splitext(name)[1]))
