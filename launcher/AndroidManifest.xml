@@ -43,6 +43,7 @@
 
     <application
         android:label="@string/app_name"
+        android:icon="@drawable/icon"
         android:allowBackup="false"
         android:largeHeap="true">
 
