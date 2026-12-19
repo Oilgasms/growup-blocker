@@ -120,13 +120,17 @@ final class Guide {
 
     /** Unsharp mask, so fur, feathers and needles keep their edges through the dots. */
     private static int[] sharpen(int[] src, int w, int h) {
-        float[][] ch = new float[3][w * h];
-        for (int i = 0; i < w * h; i++) for (int c = 0; c < 3; c++) ch[c][i] = (src[i] >> (16 - 8 * c)) & 255;
         int[] out = new int[w * h];
-        float[][] bl = {blur(ch[0], w, h, 2), blur(ch[1], w, h, 2), blur(ch[2], w, h, 2)};
-        for (int i = 0; i < w * h; i++) {
-            float r = ch[0][i] + 0.9f * (ch[0][i] - bl[0][i]), g = ch[1][i] + 0.9f * (ch[1][i] - bl[1][i]), b = ch[2][i] + 0.9f * (ch[2][i] - bl[2][i]);
-            out[i] = rgb(r, g, b);
+        for (int i = 0; i < out.length; i++) out[i] = 0xff000000;
+        float[] ch = new float[w * h];
+        for (int c = 0; c < 3; c++) {                             // one colour at a time, to keep memory down
+            int sh = 16 - 8 * c;
+            for (int i = 0; i < ch.length; i++) ch[i] = (src[i] >> sh) & 255;
+            float[] bl = blur(ch, w, h, 2);
+            for (int i = 0; i < ch.length; i++) {
+                int v = Math.round(ch[i] + 0.9f * (ch[i] - bl[i]));
+                out[i] |= (v < 0 ? 0 : v > 255 ? 255 : v) << sh;
+            }
         }
         return out;
     }

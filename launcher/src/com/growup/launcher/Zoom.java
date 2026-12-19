@@ -20,7 +20,7 @@ import android.view.View;
 final class Zoom extends View {
     private static final float MAX = 4;
     private final Bitmap src;
-    private final boolean diagram;
+    private final boolean drawing;                      // decided once, from the whole picture
     private final int paper;
     private final Paint plain = new Paint();               // no filtering: the dots stay crisp
     private final Paint hint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -31,14 +31,18 @@ final class Zoom extends View {
     // the last print: the photo rect it shows, and when it was asked for
     private Bitmap printed;
     private RectF printedRect;
-    private int wanted;
+    private volatile int wanted;
     private final Object lock = new Object();
-    private Thread worker;
+    /** One print at a time, so moving quickly never piles up big prints in memory. */
+    private static final java.util.concurrent.ExecutorService PRINTER = java.util.concurrent.Executors.newSingleThreadExecutor();
 
     Zoom(Context c, Bitmap src, boolean diagram, int paper, int ink, android.graphics.Typeface font) {
         super(c);
         this.src = src;
-        this.diagram = diagram;
+        Bitmap small = Bitmap.createScaledBitmap(src, Math.max(1, src.getWidth() / 2), Math.max(1, src.getHeight() / 2), true);
+        int[] all = new int[small.getWidth() * small.getHeight()];
+        small.getPixels(all, 0, small.getWidth(), 0, 0, small.getWidth(), small.getHeight());
+        drawing = Guide.isDrawing(all, diagram);
         this.paper = paper;
         cx = src.getWidth() / 2f;
         cy = src.getHeight() / 2f;
@@ -100,7 +104,8 @@ final class Zoom extends View {
         final int vw = getWidth(), vh = getHeight();
         postDelayed(() -> {
             if (id != wanted) return;                      // still moving: wait for it to settle
-            Thread t = new Thread(() -> {
+            PRINTER.execute(() -> {
+                if (id != wanted) return;                  // moved again since: skip this one
                 RectF r = new RectF(Math.max(0, v.left), Math.max(0, v.top), Math.min(src.getWidth(), v.right), Math.min(src.getHeight(), v.bottom));
                 float s = vw / v.width();
                 int w = Math.round(r.width() * s), h = Math.round(r.height() * s);
@@ -116,16 +121,14 @@ final class Zoom extends View {
                 crop.getPixels(px, 0, w, 0, 0, w, h);
                 if (id != wanted) return;
                 float cell = Math.max(3.2f, Math.min(5f, vw * k / 190f));
-                int[] out = Guide.print(px, w, h, Guide.isDrawing(px, diagram), cell);
+                int[] out = Guide.print(px, w, h, drawing, cell);
                 Bitmap b = Bitmap.createBitmap(out, w, h, Bitmap.Config.ARGB_8888);
                 post(() -> {
                     if (id < wanted) return;
                     synchronized (lock) { printed = b; printedRect = r; }
                     invalidate();
                 });
-            }, "zoom");
-            t.setPriority(Thread.MIN_PRIORITY);
-            t.start();
+            });
         }, 180);
     }
 

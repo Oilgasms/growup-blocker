@@ -34,7 +34,7 @@ final class Synth {
     private final Layer rainUnder;                 // the "+ rain" mixed under another scene
     private final float[] g, phase, period;        // each layer's smoothed gain, and its drift
     private long n;
-    private float gain, target = 1f;
+    private float gain, target = 1f, env;
 
     static int index(String sceneName) {
         for (int i = 0; i < SCENES.length; i++) if (SCENES[i].equals(sceneName)) return i;
@@ -91,7 +91,11 @@ final class Synth {
             if (rainUnder != null) v += 0.55f * RAIN_TRIM * rainUnder.next();
             gain += (target - gain) * 0.0002f;
             v *= gain;
-            v = v / (1f + 0.25f * Math.abs(v));                       // soft ceiling, never a hard clip
+            // a limiter: when a loud mix (every layer up) goes over, it is turned down smoothly, then lets go
+            float a = Math.abs(v);
+            env = a > env ? env + (a - env) * 0.05f : env * 0.99995f;
+            if (env > 0.7f) v *= 0.7f / env;
+            v = (float) Math.tanh(v);                                // and a soft ceiling, never a hard clip
             out[i] = (short) (Math.max(-1f, Math.min(1f, v)) * 32000);
         }
     }

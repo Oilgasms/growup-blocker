@@ -158,6 +158,7 @@ public class NatureActivity extends ToolActivity {
     private void open(String p, int i) {
         stopPlaying();
         zoomHint = false;
+        pageNo++;
         screen = 2;
         part = p;
         at = i;
@@ -240,6 +241,7 @@ public class NatureActivity extends ToolActivity {
     }
 
     private boolean zoomHint;
+    private volatile int pageNo;
 
     /** A picture full screen, to zoom into and move around (Zoom). Back returns to the page. */
     private void zoom(android.graphics.Bitmap src, boolean diagram) {
@@ -295,7 +297,9 @@ public class NatureActivity extends ToolActivity {
             zoomHint = true;
             para("OK or tap a picture to look closer.", FADE, 9);
         }
+        final int page = pageNo;
         PRINTER.execute(() -> {
+            if (page != pageNo) return;                             // flipped on already: don't print for a page that's gone
             final android.graphics.Bitmap p = guide(src, diagram);
             iv.post(() -> {
                 android.graphics.drawable.BitmapDrawable dr = new android.graphics.drawable.BitmapDrawable(getResources(), p);
