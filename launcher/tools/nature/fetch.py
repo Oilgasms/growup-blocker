@@ -6,7 +6,7 @@
 
 GitHub runs it (.github/workflows/nature.yml) whenever sources.txt changes, and commits the results.
 
-Photos become black and white, 500 px wide (a standard Wikimedia thumbnail size), contrast stretched, for the e-ink screen.
+Photos are kept in colour, 960 px wide (a standard Wikimedia thumbnail size); the app prints them like an old field guide.
 Recordings are trimmed to 30 seconds and faded out (needs ffmpeg). Only free licences are kept;
 each file's author and licence go in CREDITS.txt next to it. Wikimedia rate-limits busy addresses:
 the script waits and retries politely.
@@ -48,7 +48,7 @@ def info(names):
     for i in range(0, len(names), 40):
         chunk = names[i:i + 40]
         d = api(action="query", titles="|".join("File:" + n for n in chunk), prop="imageinfo",
-                iiprop="url|extmetadata", iiurlwidth=500, iiextmetadatafilter="LicenseShortName|Artist")
+                iiprop="url|extmetadata", iiurlwidth=960, iiextmetadatafilter="LicenseShortName|Artist")
         norm = {x["to"]: x["from"] for x in d["query"].get("normalized", [])}
         for p in d["query"]["pages"].values():
             ii = (p.get("imageinfo") or [{}])[0]
@@ -79,9 +79,9 @@ def photo(data, dst):
         bg = Image.new("RGBA", im.size, (255, 255, 255, 255))
         im = Image.alpha_composite(bg, im)
     im = im.convert("RGB")                                         # in colour: the app prints it (Guide.java)
-    if im.width > 500: im = im.resize((500, round(im.height * 500 / im.width)), Image.LANCZOS)
+    if im.width > 960: im = im.resize((960, round(im.height * 960 / im.width)), Image.LANCZOS)
     im = ImageOps.autocontrast(im, cutoff=0.5, preserve_tone=True)
-    im.save(dst, "JPEG", quality=82, optimize=True)
+    im.save(dst, "JPEG", quality=80, optimize=True, progressive=True)
 
 
 def audio(data, dst, ext):

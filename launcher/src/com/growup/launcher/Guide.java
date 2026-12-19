@@ -18,13 +18,15 @@ final class Guide {
     private static final double[] ANGLE = {15, 75, 0, 45};
     /** How far each plate is out of register, in pixels. */
     private static final float[][] SHIFT = {{1.2f, -0.6f}, {-0.8f, 0.9f}, {0f, 0f}, {0f, 0f}};
-    private static final float CELL = 5.6f;
 
     private Guide() {}
 
-    /** Prints w x h ARGB pixels; returns the printed pixels, the same size. */
-    static int[] print(int[] src, int w, int h, boolean lineArt) {
-        return lineArt ? lines(src, w, h) : halftone(src, w, h);
+    /**
+     * Prints w x h ARGB pixels; returns the printed pixels, the same size. cell is the dot spacing in
+     * pixels: print at the screen's own size with small cells (about 4) for the most detail.
+     */
+    static int[] print(int[] src, int w, int h, boolean lineArt, float cell) {
+        return lineArt ? lines(src, w, h) : halftone(sharpen(src, w, h), w, h, cell);
     }
 
     /** True when a picture is a drawing: nearly all of it paper-white, and no colour to speak of. */
@@ -38,7 +40,7 @@ final class Guide {
         return white > n * 0.55 && colour < n * 0.05;
     }
 
-    private static int[] halftone(int[] src, int w, int h) {
+    private static int[] halftone(int[] src, int w, int h, float cell) {
         // each plate's coverage 0..1, worked out once
         float[][] cov = new float[4][w * h];
         for (int i = 0; i < w * h; i++) {
@@ -56,15 +58,14 @@ final class Guide {
             cov[2][i] = clamp((1 - b - k) / d) * 0.9f;
             cov[3][i] = k;
         }
-        for (int c = 0; c < 4; c++) cov[c] = blur(cov[c], w, h);        // a dot shows its patch, not one pixel
+        for (int c = 0; c < 4; c++) cov[c] = blur(cov[c], w, h, 1);     // a dot shows its patch, not one pixel
         float[] cs = new float[4], sn = new float[4];
         for (int c = 0; c < 4; c++) {
-            cs[c] = (float) Math.cos(Math.toRadians(ANGLE[c])) / CELL;
-            sn[c] = (float) Math.sin(Math.toRadians(ANGLE[c])) / CELL;
+            cs[c] = (float) Math.cos(Math.toRadians(ANGLE[c])) / cell;
+            sn[c] = (float) Math.sin(Math.toRadians(ANGLE[c])) / cell;
         }
         int[] out = new int[w * h];
-        java.util.Random grain = new java.util.Random(7);
-        for (int yy = 0; yy < h; yy++) {
+                for (int yy = 0; yy < h; yy++) {
             for (int xx = 0; xx < w; xx++) {
                 float tr = 1, tg = 1, tb = 1;
                 for (int c = 0; c < 4; c++) {
@@ -74,10 +75,10 @@ final class Guide {
                     if (v <= 0.02f) continue;
                     float u = xx * cs[c] + yy * sn[c], t = -xx * sn[c] + yy * cs[c];
                     // round dots that grow and join: ink where the spot function is under the coverage
-                    float f = (float) (1 - (Math.cos(6.2832 * u) + Math.cos(6.2832 * t)) / 2) / 2;
+                    float f = (1 - (cos(u) + cos(t)) / 2) / 2;
                     if (f < v) { tr *= INK[c][0]; tg *= INK[c][1]; tb *= INK[c][2]; }
                 }
-                float paper = 1 - grain.nextFloat() * 0.05f;                 // the paper's fibre
+                float paper = 1 - grain(yy * w + xx) * 0.05f;                 // the paper's fibre
                 out[yy * w + xx] = rgb(PAPER[0] * tr * paper, PAPER[1] * tg * paper, PAPER[2] * tb * paper);
             }
         }
@@ -86,21 +87,19 @@ final class Guide {
 
     private static int[] lines(int[] src, int w, int h) {
         int[] out = new int[w * h];
-        java.util.Random grain = new java.util.Random(7);
-        for (int i = 0; i < w * h; i++) {
+                for (int i = 0; i < w * h; i++) {
             int p = src[i];
             float y = (0.3f * ((p >> 16) & 255) + 0.59f * ((p >> 8) & 255) + 0.11f * (p & 255)) / 255f;
             float ink = clamp((0.78f - y) / 0.4f);                          // anything darker than pale is line
-            float paper = (1 - grain.nextFloat() * 0.05f) * (1 - ink);
+            float paper = (1 - grain(i) * 0.05f) * (1 - ink);
             out[i] = rgb(PAPER[0] * paper + 64 * ink, PAPER[1] * paper + 50 * ink, PAPER[2] * paper + 40 * ink);
         }
         return out;
     }
 
     /** A small box blur, about the size of one dot. */
-    private static float[] blur(float[] v, int w, int h) {
+    private static float[] blur(float[] v, int w, int h, int r) {
         float[] a = new float[v.length], b = new float[v.length];
-        int r = 2;
         for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
             float s = 0; int n = 0;
             for (int k = -r; k <= r; k++) { int xx = x + k; if (xx >= 0 && xx < w) { s += v[y * w + xx]; n++; } }
@@ -114,6 +113,31 @@ final class Guide {
         return b;
     }
 
+    /** Unsharp mask, so fur, feathers and needles keep their edges through the dots. */
+    private static int[] sharpen(int[] src, int w, int h) {
+        float[][] ch = new float[3][w * h];
+        for (int i = 0; i < w * h; i++) for (int c = 0; c < 3; c++) ch[c][i] = (src[i] >> (16 - 8 * c)) & 255;
+        int[] out = new int[w * h];
+        float[][] bl = {blur(ch[0], w, h, 2), blur(ch[1], w, h, 2), blur(ch[2], w, h, 2)};
+        for (int i = 0; i < w * h; i++) {
+            float r = ch[0][i] + 0.9f * (ch[0][i] - bl[0][i]), g = ch[1][i] + 0.9f * (ch[1][i] - bl[1][i]), b = ch[2][i] + 0.9f * (ch[2][i] - bl[2][i]);
+            out[i] = rgb(r, g, b);
+        }
+        return out;
+    }
+
+    /** The paper's fibre: a fixed speckle, 0..1, per pixel. */
+    private static float grain(int i) {
+        i = (i ^ 61) ^ (i >>> 16); i *= 9; i ^= i >>> 4; i *= 0x27d4eb2d; i ^= i >>> 15;
+        return (i & 1023) / 1023f;
+    }
+
+    private static final float[] COS = new float[1024];
+    static { for (int i = 0; i < 1024; i++) COS[i] = (float) Math.cos(2 * Math.PI * i / 1024); }
+
+    /** cos(2 pi x), from a table. */
+    private static float cos(float x) { return COS[(int) (x * 1024) & 1023]; }
+
     private static float clamp(float v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
 
     private static int rgb(float r, float g, float b) {
@@ -125,17 +149,18 @@ final class Guide {
     public static void main(String[] a) throws Exception {
         java.awt.image.BufferedImage im = javax.imageio.ImageIO.read(new java.io.File(a[0]));
         int w = im.getWidth(), h = im.getHeight();
-        if (w > 500) {
-            int nh = h * 500 / w;
-            java.awt.image.BufferedImage s = new java.awt.image.BufferedImage(500, nh, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        int W = Integer.getInteger("w", 1000);
+        {
+            int nh = h * W / w;
+            java.awt.image.BufferedImage s = new java.awt.image.BufferedImage(W, nh, java.awt.image.BufferedImage.TYPE_INT_RGB);
             java.awt.Graphics2D g = s.createGraphics();
             g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC);
-            g.drawImage(im, 0, 0, 500, nh, null);
-            im = s; w = 500; h = nh;
+            g.drawImage(im, 0, 0, W, nh, null);
+            im = s; w = W; h = nh;
         }
         int[] px = im.getRGB(0, 0, w, h, null, 0, w);
         boolean line = a.length > 2 || isDrawing(px);
-        int[] o = print(px, w, h, line);
+        int[] o = print(px, w, h, line, Float.parseFloat(System.getProperty("cell", "4")));
         java.awt.image.BufferedImage r = new java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_RGB);
         r.setRGB(0, 0, w, h, o, 0, w);
         javax.imageio.ImageIO.write(r, "png", new java.io.File(a[1]));
