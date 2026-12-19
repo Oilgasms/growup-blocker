@@ -1674,6 +1674,16 @@ public class LauncherActivity extends Activity {
 
         Ask.Answer a = Ask.last(this);
         if (a != null) askBox.addView(answerCard(a));
+        int kept = Words.count(this);
+        if (kept > 0) {                                               // the words you kept, to read back
+            TextView w = make(11, FADE);
+            w.setText("★ saved words · " + kept + " ▸");
+            w.setPadding(0, (int) (4 * d), 0, (int) (6 * d));
+            w.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View x) { go(new Intent(LauncherActivity.this, WordsActivity.class)); }
+            });
+            askBox.addView(dpad(w, INK, "ask:words"));
+        }
         restoreFocus(focusTag);
     }
 
@@ -1891,6 +1901,24 @@ public class LauncherActivity extends Activity {
                 into.addView(l);
                 if (!line.isEmpty()) lastProse = l;
             }
+        }
+        if (Words.keepable(a) && links != null && !a.lines.isEmpty()) {     // keep it, to read again later
+            final Ask.Answer kept = a;
+            final boolean was = Words.saved(this, a);
+            TextView save = make(11, was ? INK : BLUE);
+            save.setTypeface(Fonts.monoBold(this));
+            save.setText(was ? "★ saved · press to remove" : "☆ save " + (a.kind.equals("DEFINE") ? "word" : "this"));
+            save.setPadding(0, (int) (8 * d), 0, (int) (4 * d));
+            save.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View x) {
+                    if (was) Words.remove(LauncherActivity.this, Words.word(kept));
+                    else Words.save(LauncherActivity.this, kept);
+                    android.widget.Toast.makeText(LauncherActivity.this, was ? "Removed" : "Saved: " + Words.word(kept),
+                            android.widget.Toast.LENGTH_SHORT).show();
+                    renderAsk();
+                }
+            });
+            card.addView(dpad(save, was ? INK : BLUE, "ask:save"));
         }
         TextView hint = make(9, FADE);
         hint.setText("tap: ask again · hold: clear");
