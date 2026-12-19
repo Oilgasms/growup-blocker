@@ -127,6 +127,7 @@ public class LauncherActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Contrast.install(this);                                  // selected lines stay readable
         d = getResources().getDisplayMetrics().density;
         getWindow().getDecorView().setSystemUiVisibility(
                 View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | 0x10 /* LIGHT_NAV_BAR */);
@@ -718,6 +719,7 @@ public class LauncherActivity extends Activity {
                 })
                 .setNegativeButton("Cancel", null)
                 .create();
+        Contrast.watch(dlg.getWindow());
         in.setOnEditorActionListener(new TextView.OnEditorActionListener() {
             public boolean onEditorAction(TextView v, int action, KeyEvent e) {
                 if (e != null && e.getAction() != KeyEvent.ACTION_DOWN) return true;
@@ -1326,6 +1328,7 @@ public class LauncherActivity extends Activity {
         pad(col);
 
         lyricsDlg = new android.app.Dialog(this, android.R.style.Theme_Light_NoTitleBar_Fullscreen);
+        Contrast.watch(lyricsDlg.getWindow());
         lyricsDlg.setContentView(col);
         lyricsDlg.setOnDismissListener(new android.content.DialogInterface.OnDismissListener() {
             public void onDismiss(android.content.DialogInterface di) {
@@ -1988,6 +1991,7 @@ public class LauncherActivity extends Activity {
                 })
                 .setNegativeButton("Cancel", null)
                 .create();
+        Contrast.watch(dlg.getWindow());
         in.setOnEditorActionListener(new TextView.OnEditorActionListener() {
             public boolean onEditorAction(TextView v, int action, KeyEvent e) {
                 if (e != null && e.getAction() != KeyEvent.ACTION_DOWN) return true;
@@ -2401,6 +2405,7 @@ public class LauncherActivity extends Activity {
         final List<Mixtape.Track> top = Mixtape.top(this, from, to, 10);
         final int plays = Mixtape.plays(this, from, to);
         final android.app.Dialog dlg = new android.app.Dialog(this, android.R.style.Theme_Light_NoTitleBar_Fullscreen);
+        Contrast.watch(dlg.getWindow());
         final LinearLayout col = column();
         ScrollView sv = new ScrollView(this);
         sv.setVerticalScrollBarEnabled(false);
@@ -2866,6 +2871,7 @@ public class LauncherActivity extends Activity {
     /** The whole review, printed: poster in dots, title, stars, and the words. */
     private void showFilm(final Films.Entry e) {
         final android.app.Dialog dlg = new android.app.Dialog(this, android.R.style.Theme_Light_NoTitleBar_Fullscreen);
+        Contrast.watch(dlg.getWindow());
         final LinearLayout col = column();
         final ScrollView sv = new ScrollView(this);
         sv.setVerticalScrollBarEnabled(false);
@@ -3946,6 +3952,7 @@ public class LauncherActivity extends Activity {
                 })
                 .setNegativeButton("Cancel", null)
                 .create();
+        Contrast.watch(dlg.getWindow());
         in.setOnEditorActionListener(new TextView.OnEditorActionListener() {
             public boolean onEditorAction(TextView v, int action, KeyEvent e) {
                 if (e != null && e.getAction() != KeyEvent.ACTION_DOWN) return true;
@@ -4184,6 +4191,7 @@ public class LauncherActivity extends Activity {
     /** A full-screen receipt sheet: ◂ BACK at the top, Back / ◂ close it, and you land where you were. */
     private android.app.Dialog openSheet(final LinearLayout col) {
         final android.app.Dialog dlg = new android.app.Dialog(this, android.R.style.Theme_Light_NoTitleBar_Fullscreen);
+        Contrast.watch(dlg.getWindow());
         ScrollView sv = new ScrollView(this);
         sv.setVerticalScrollBarEnabled(false);
         sv.addView(col);
@@ -4805,6 +4813,7 @@ public class LauncherActivity extends Activity {
 
     private void dialDialog() {
         final android.app.Dialog dlg = new android.app.Dialog(this);
+        Contrast.watch(dlg.getWindow());
         dlg.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
         LinearLayout col = column();
         col.setPadding((int) (20 * d), (int) (16 * d), (int) (20 * d), (int) (16 * d));

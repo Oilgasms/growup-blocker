@@ -57,6 +57,7 @@ public class InboxActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Contrast.install(this);                                  // selected lines stay readable
         d = getResources().getDisplayMetrics().density;
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | 0x10);
         key = getIntent().getStringExtra("key");

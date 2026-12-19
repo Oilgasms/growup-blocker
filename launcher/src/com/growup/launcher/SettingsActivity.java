@@ -34,6 +34,7 @@ public class SettingsActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Contrast.install(this);                                  // selected lines stay readable
         d = getResources().getDisplayMetrics().density;
         SharedPreferences p = getSharedPreferences(ReaderActivity.PREFS, MODE_PRIVATE);
 

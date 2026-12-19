@@ -28,6 +28,7 @@ public class ReaderActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Contrast.install(this);                                  // selected lines stay readable
         String key = getIntent().getStringExtra("key");          // "bible" / "workout" / "news"
         if (key == null) key = "";
 

@@ -32,6 +32,7 @@ public class MapActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Contrast.install(this);                                  // selected lines stay readable
         String path = getIntent().getStringExtra(META);
         JSONObject m = path == null ? null : MiniMap.meta(new File(path));
         if (m == null) { finish(); return; }

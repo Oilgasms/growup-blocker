@@ -67,6 +67,7 @@ public class SmsActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Contrast.install(this);                                  // selected lines stay readable
         d = getResources().getDisplayMetrics().density;
         if (Sections.on(this, "rollcolour")) { red = MiniMap.ROUTE_RED; blue = MiniMap.PIN_BLUE; }
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | 0x10);
@@ -346,6 +347,7 @@ public class SmsActivity extends Activity {
     /** Who to text: type a name or number, pick from your contacts as you go. */
     private void newMessage() {
         final android.app.Dialog dlg = new android.app.Dialog(this);
+        Contrast.watch(dlg.getWindow());
         dlg.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
         final LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
@@ -523,6 +525,7 @@ public class SmsActivity extends Activity {
 
     private void showPicture(final long part) {
         final android.app.Dialog dlg = new android.app.Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+        Contrast.watch(dlg.getWindow());
         final android.widget.ImageView iv = new android.widget.ImageView(this);
         iv.setBackgroundColor(PAPER);
         iv.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);

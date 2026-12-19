@@ -59,6 +59,7 @@ public class ClockActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Contrast.install(this);                                  // selected lines stay readable
         d = getResources().getDisplayMetrics().density;
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
         scroll = new ScrollView(this);
@@ -781,6 +782,7 @@ public class ClockActivity extends Activity {
 
     private Dialog sheet() {
         Dialog dlg = new Dialog(this);
+        Contrast.watch(dlg.getWindow());
         dlg.requestWindowFeature(Window.FEATURE_NO_TITLE);
         return dlg;
     }
