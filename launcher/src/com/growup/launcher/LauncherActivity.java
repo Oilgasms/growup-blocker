@@ -2091,6 +2091,7 @@ public class LauncherActivity extends Activity {
         tool("sounds", SoundsActivity.status(this), activity(SoundsActivity.class));
         tool("almanac", AlmanacActivity.status(this), activity(AlmanacActivity.class));
         tool("natureboy", NatureActivity.status(this), activity(NatureActivity.class));
+        tool("mount sima", SimaActivity.status(this), activity(SimaActivity.class));
         tool("texts on computer", TextsActivity.status(this), activity(TextsActivity.class));
         tool("spotify", SpotifyApi.connected(this) ? "open" : "set up ▸", activity(SpotifyActivity.class));
         tool("podcasts", "antennapod", activity(PodcastActivity.class));
@@ -2138,7 +2139,7 @@ public class LauncherActivity extends Activity {
             {"follow", "f1", "hockey", "films"},
             {"plan", "to do", "calendar", "notes", "passes", "calculator", "wealthsimple"},
             {"people", "contacts", "texts on computer", "signal"},
-            {"outside", "natureboy", "almanac", "strava", "camera", "photos"},
+            {"outside", "mount sima", "natureboy", "almanac", "strava", "camera", "photos"},
     };
     private String focusTool;
 

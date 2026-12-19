@@ -322,6 +322,7 @@ final class Raccoon extends View implements ViewTreeObserver.OnPreDrawListener,
                 case "sounds": return "sleep";
                 case "almanac": return "chart";
                 case "natureboy": return "tracks";
+                case "mount sima": return "skis";
                 case "texts on computer": return "chat";
                 case "spotify": return "mixtape";
                 case "podcasts": return "mixtape";
@@ -736,6 +737,9 @@ final class Raccoon extends View implements ViewTreeObserver.OnPreDrawListener,
             case "tracks": return new Acc[]{                  // paw prints, the next one appearing
                     a(15, 8, "K.K.K......", ".KKK.......", ".KKK......."),
                     a(15, 8, "K.K.K.K.K.K", ".KKK...KKK.", ".KKK...KKK.")};
+            case "skis": return new Acc[]{                    // a pair of skis, the snow puffing up off the tips
+                    a(14, 9, "K..........", ".KKKKKKKKKK", "K..........", ".KKKKKKKKKK"),
+                    a(14, 8, "W..........", "K..........", ".KKKKKKKKKK", "K.W........", ".KKKKKKKKKK")};
             case "mixtape": return new Acc[]{
                     a(15, 7, "KKKKKKK", "KWKWKWK", "KKKKKKK"), a(15, 7, "KKKKKKK", "KKWKWKK", "KKKKKKK")};
             case "run": return new Acc[]{
