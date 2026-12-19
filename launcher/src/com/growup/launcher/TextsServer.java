@@ -235,29 +235,31 @@ public class TextsServer extends Service {
             case "/api/threads": {
                 JSONArray a = new JSONArray();
                 for (Sms.Thread t : Sms.threads(c, 80)) {
+                    String dr = t.group || t.address == null ? "" : drafts(c).getString(key(t.address), "");
                     a.put(new JSONObject().put("id", t.id).put("name", t.name).put("snippet", t.snippet == null ? "" : t.snippet)
-                            .put("date", t.date).put("unread", t.unread).put("group", t.group).put("mine", t.lastMine));
+                            .put("date", t.date).put("unread", t.unread).put("group", t.group).put("mine", t.lastMine).put("draft", dr));
                 }
-                json(s, 200, new JSONObject().put("threads", a));
+                // the same colours as the phone's Messages: new in red, drafts in blue, when colour is on
+                json(s, 200, new JSONObject().put("threads", a).put("colour", Sections.on(c, "rollcolour")));
                 return;
             }
             case "/api/messages": {
                 long thread = Long.parseLong(p.getOrDefault("thread", "-1"));
                 List<Sms.Msg> ms = Sms.messages(c, thread, 200);
                 JSONArray a = new JSONArray();
-                for (int i = ms.size() - 1; i >= 0; i--) {                // oldest first
-                    Sms.Msg m = ms.get(i);
+                for (Sms.Msg m : ms) {                                     // Sms gives them oldest first: newest at the bottom
                     JSONArray pics = new JSONArray();
                     for (long id : m.pictures) pics.put(id);
                     a.put(new JSONObject().put("body", m.body == null ? "" : m.body).put("date", m.date).put("mine", m.mine)
-                            .put("failed", m.failed).put("pending", m.pending)
+                            .put("failed", m.failed).put("pending", m.pending).put("unread", m.unread)
                             .put("from", m.from == null || m.mine ? "" : Sms.name(c, m.from)).put("pictures", pics));
                 }
                 List<String> who = Sms.recipients(c, thread);
                 StringBuilder names = new StringBuilder();
                 for (String w : who) names.append(names.length() > 0 ? ", " : "").append(Sms.name(c, w));
                 Sms.markSeen(c, thread);
-                json(s, 200, new JSONObject().put("name", names.toString()).put("group", who.size() > 1)
+                String dr = who.size() == 1 ? drafts(c).getString(key(who.get(0)), "") : "";
+                json(s, 200, new JSONObject().put("name", names.toString()).put("group", who.size() > 1).put("draft", dr)
                         .put("number", who.size() == 1 ? who.get(0) : "").put("messages", a));
                 return;
             }
@@ -293,7 +295,25 @@ public class TextsServer extends Service {
                     json(s, 500, new JSONObject().put("error", "The phone couldn't send it: " + e.getMessage()));
                     return;
                 }
+                drafts(c).edit().remove(key(to)).apply();
                 json(s, 200, new JSONObject().put("ok", true).put("thread", Sms.threadFor(c, to)));
+                return;
+            }
+            case "/api/draft": {                                         // what's typed and not sent: shared with the phone's Messages
+                if (!method.equals("POST")) break;
+                JSONObject o = new JSONObject(body);
+                String to = o.optString("to").trim();
+                long thread = o.optLong("thread", -1);
+                if (to.isEmpty() && thread >= 0) {
+                    List<String> who = Sms.recipients(c, thread);
+                    if (who.size() == 1) to = who.get(0);
+                }
+                if (!to.isEmpty()) {
+                    String text = o.optString("text");
+                    if (text.trim().isEmpty()) drafts(c).edit().remove(key(to)).apply();
+                    else drafts(c).edit().putString(key(to), text).apply();
+                }
+                json(s, 200, new JSONObject().put("ok", true));
                 return;
             }
             case "/api/logout": {
@@ -327,6 +347,11 @@ public class TextsServer extends Service {
     }
 
     // ---------------------------------------------------------------- plumbing
+    /** The phone's Messages keeps drafts here, by number with only digits and +. */
+    private static android.content.SharedPreferences drafts(Context c) { return c.getSharedPreferences("sms_drafts", MODE_PRIVATE); }
+
+    private static String key(String address) { return address.replaceAll("[^0-9+]", ""); }
+
     private byte[] asset(String name) throws Exception {
         try (InputStream in = getAssets().open(name)) {
             ByteArrayOutputStream o = new ByteArrayOutputStream();

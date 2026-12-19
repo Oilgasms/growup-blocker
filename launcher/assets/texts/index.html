@@ -5,7 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Texts</title>
 <style>
-  :root { --ink: #111; --fade: #777; --line: #c8c8c8; --paper: #fff; }
+  :root { --ink: #111; --fade: #777; --line: #c8c8c8; --paper: #fff; --red: #111; --blue: #111; }
+  /* the phone's Messages colours, when colour is on there: new in red, drafts in blue */
+  body.colour { --red: #c81e2e; --blue: #1f4fb8; }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; background: var(--paper); color: var(--ink);
     font: 14px/1.45 ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace; }
@@ -42,6 +44,9 @@
   .t .name { font-weight: bold; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .t .snip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .t.unread .name::before { content: "● "; }
+  .t.unread .name, .t.unread .top .fade, .t.unread .snip { color: var(--red); }
+  .t .draft { color: var(--blue); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .t.on .draft, .t.on.unread .name, .t.on.unread .snip { color: var(--paper); }
 
   main { display: flex; flex-direction: column; min-height: 0; }
   main header { padding: 16px 22px 10px; border-bottom: 1.5px dashed var(--ink); display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
@@ -55,8 +60,10 @@
   .m .from { font-size: 11px; color: var(--fade); margin: 0 2px 2px; }
   .m img { max-width: 260px; max-height: 260px; border: 1.5px solid var(--ink); margin-top: 4px; cursor: zoom-in; }
   .m.failed .meta { color: #b00; }
+  .m.new .b { color: var(--red); border-color: var(--red); }
+  .m.new .meta { color: var(--red); }
   #compose { border-top: 1.5px solid var(--ink); padding: 12px 22px 16px; display: flex; gap: 10px; align-items: flex-end; }
-  #text { flex: 1; resize: none; min-height: 42px; max-height: 200px; }
+  #text { flex: 1; resize: none; min-height: 42px; max-height: 45vh; color: var(--blue); }  /* not sent yet: a draft, in blue */
   #count { font-size: 11px; }
   #empty { margin: auto; text-align: center; color: var(--fade); }
   #err { color: #b00; padding: 0 22px; min-height: 0; }
@@ -164,6 +171,7 @@ $("logout").addEventListener("click", async () => {
 async function loadThreads() {
   let j;
   try { j = await api("/api/threads"); } catch (e) { return; }
+  document.body.classList.toggle("colour", !!j.colour);
   const box = $("threads");
   const keep = box.scrollTop;
   box.textContent = "";
@@ -173,6 +181,7 @@ async function loadThreads() {
     const top = el("div", "top");
     top.append(el("span", "name", t.name || "?"), el("span", "fade", when(t.date)));
     row.append(top, el("div", "snip fade", (t.mine ? "you: " : "") + (t.snippet || "")));
+    if (t.draft && !(current && current.thread === t.id)) row.append(el("div", "draft", "✎ draft: " + t.draft.replace(/\n/g, " ")));
     row.addEventListener("click", () => open({ thread: t.id, name: t.name, group: t.group }));
     box.append(row);
     if (t.unread) unread++;
@@ -183,7 +192,10 @@ async function loadThreads() {
 
 // ---------------------------------------------------------------- one conversation
 function open(c) {
+  saveDraft(true);
   current = c;
+  text.value = ""; fit();
+  draftLoaded = false;
   lastLogKey = "";
   $("app").classList.add("reading");
   $("title").textContent = c.name || c.to || "?";
@@ -210,13 +222,17 @@ async function loadLog(scroll) {
   $("title").textContent = j.name || current.name;
   $("sub").textContent = j.number || (j.group ? "group" : "");
   current.group = j.group;
+  if (!draftLoaded) {                                 // the draft from the phone (or from here before), back in the box
+    draftLoaded = true;
+    if (j.draft && !text.value) { text.value = j.draft; fit(); }
+  }
   $("compose").classList.toggle("hidden", !!j.group);
   log.textContent = "";
   let day = "";
   for (const m of j.messages) {
     const d = new Date(m.date).toDateString();
     if (d !== day) { day = d; log.append(el("div", "day", new Date(m.date).toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" }).toUpperCase())); }
-    const box = el("div", "m" + (m.mine ? " mine" : "") + (m.failed ? " failed" : ""));
+    const box = el("div", "m" + (m.mine ? " mine" : "") + (m.failed ? " failed" : "") + (m.unread ? " new" : ""));
     if (m.from && j.group) box.append(el("div", "from", m.from));
     if (m.body) box.append(el("div", "b", m.body));
     for (const p of m.pictures) {
@@ -234,11 +250,25 @@ async function loadLog(scroll) {
 const text = $("text");
 function fit() {
   text.style.height = "auto";
-  text.style.height = Math.min(200, text.scrollHeight + 3) + "px";
+  text.style.height = Math.min(window.innerHeight * 0.45, text.scrollHeight + 3) + "px";
   const n = text.value.length;
   $("count").textContent = n === 0 ? "" : n <= 160 ? n + "/160" : Math.ceil(n / 153) + " texts";
 }
-text.addEventListener("input", fit);
+text.addEventListener("input", () => { fit(); saveDraft(false); });
+window.addEventListener("resize", fit);
+window.addEventListener("beforeunload", () => saveDraft(true));
+
+// what's typed and not sent is a draft, kept on the phone so its Messages shows it too
+let draftLoaded = false, draftWait = null, draftFor = null;
+function saveDraft(now) {
+  clearTimeout(draftWait);
+  if (!current || current.group) return;
+  const who = current.thread != null ? { thread: current.thread } : { to: current.to };
+  const words = text.value;
+  const go = () => api("/api/draft", Object.assign({ text: words }, who)).catch(() => {});
+  if (now) { if (draftFor === current) go(); draftFor = null; }
+  else { draftFor = current; draftWait = setTimeout(() => { draftFor = null; go(); }, 700); }
+}
 text.addEventListener("keydown", e => {
   if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("compose").requestSubmit(); }
 });
@@ -250,6 +280,7 @@ $("compose").addEventListener("submit", async e => {
   $("sendBtn").disabled = true;
   $("err").textContent = "";
   try {
+    clearTimeout(draftWait); draftFor = null;
     const r = await api("/api/send", current.thread != null ? { thread: current.thread, text: words } : { to: current.to, text: words });
     text.value = ""; fit();
     if (current.thread == null && r.thread >= 0) current.thread = r.thread;
