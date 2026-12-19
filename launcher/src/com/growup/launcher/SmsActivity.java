@@ -51,7 +51,8 @@ public class SmsActivity extends Activity {
     private ScrollView scroll;
     private List<String> people = new java.util.ArrayList<>();   // a chat's people: more than one = a group
     private EditText input;
-    private TextView echo;
+    private TextView echo;                                   // what you're typing, in blue: the only place it shows
+    private int echoCursor;
     private final Handler h = new Handler(Looper.getMainLooper());
     private int shown = -1;                                  // how many texts the chat showed last time
 
@@ -97,11 +98,26 @@ public class SmsActivity extends Activity {
             echo.setPadding(p, (int) (10 * d), p, (int) (10 * d));
             echo.setMaxLines(5);
             echo.setVerticalScrollBarEnabled(false);
+            echo.setOnTouchListener(new View.OnTouchListener() {    // tap the words to type: the cursor goes where you tap
+                public boolean onTouch(View v, android.view.MotionEvent e) {
+                    if (e.getAction() != android.view.MotionEvent.ACTION_UP || input == null) return true;
+                    String txt = input.getText().toString();
+                    int at = txt.isEmpty() ? 0 : echo.getOffsetForPosition(e.getX(), e.getY());
+                    if (at > echoCursor) at--;                       // the ▌ isn't part of what you wrote
+                    input.requestFocus();
+                    input.setSelection(Math.max(0, Math.min(txt.length(), at)));
+                    android.view.inputmethod.InputMethodManager im =
+                            (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+                    if (im != null) im.showSoftInput(input, 0);
+                    return true;
+                }
+            });
             echo.setVisibility(View.GONE);
             root.addView(echo, 1);
             root.addView(group() ? groupBar() : replyBar());
             String dr = drafts().getString(draftKey(), "");
             if (!dr.isEmpty()) { input.setText(dr); input.setSelection(dr.length()); }
+            if (input != null) showEcho(input.getText().toString());
         }
         setContentView(root);
         if (chat()) {                                            // keyboard up: fold the header to one line
@@ -711,13 +727,19 @@ public class SmsActivity extends Activity {
         GradientDrawable line = new GradientDrawable();
         line.setColor(PAPER);
         line.setStroke((int) (1.5f * d), INK);
-        input.setBackground(line);
-        input.setPadding((int) (8 * d), (int) (8 * d), (int) (8 * d), (int) (8 * d));
-        bar.addView(input, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        // The keyboard types into this, but it isn't seen: the blue lines above show what you write, so it's in one place.
+        input.setBackground(null);
+        input.setAlpha(0f);
+        input.setCursorVisible(false);
+        input.setPadding(0, 0, 0, 0);
+        bar.addView(input, new LinearLayout.LayoutParams(0, 1, 1f));
         input.addTextChangedListener(new android.text.TextWatcher() {
             public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
             public void onTextChanged(CharSequence s, int a, int b, int c) {}
             public void afterTextChanged(android.text.Editable s) { showEcho(s.toString()); }
+        });
+        input.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            public void onFocusChange(View v, boolean has) { showEcho(input.getText().toString()); }
         });
         TextView send = text(12, INK);
         send.setTypeface(Fonts.monoBold(this));
@@ -750,11 +772,21 @@ public class SmsActivity extends Activity {
 
     private void showEcho(String txt) {
         if (echo == null) return;
-        echo.setVisibility(txt.isEmpty() ? View.GONE : View.VISIBLE);
+        echo.setVisibility(View.VISIBLE);
+        if (txt.isEmpty()) {                                   // nothing yet: where to tap
+            echoCursor = 0;
+            echo.setTextColor(LINE);
+            echo.setTypeface(Fonts.mono(this));
+            echo.setGravity(Gravity.END);
+            echo.setText((input != null && input.hasFocus() ? "▌ " : "") + "tap here to write…");
+            echo.scrollTo(0, 0);
+            return;
+        }
         echo.setTextColor(blue);
         echo.setTypeface(Fonts.monoBold(this));
         echo.setGravity(Gravity.END);                         // where it will print: on your side
         int at = input == null ? txt.length() : Math.max(0, Math.min(txt.length(), input.getSelectionEnd()));
+        echoCursor = at;
         echo.setText(txt.substring(0, at) + "▌" + txt.substring(at));     // the cursor, where it really is
         final int cursor = at;
         echo.post(new Runnable() {                            // and the lines around it in view, not the first ones
