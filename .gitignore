@@ -2,3 +2,5 @@ build/
 .sdk/
 GrowUp.apk
 GrowUp-Windows.zip
+GrowUpLauncher.apk
+*.apk.idsig
