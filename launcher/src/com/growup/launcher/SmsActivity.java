@@ -105,11 +105,7 @@ public class SmsActivity extends Activity {
                     String txt = input.getText().toString();
                     int at = txt.isEmpty() ? 0 : echo.getOffsetForPosition(e.getX(), e.getY());
                     if (at > echoCursor) at--;                       // the ▌ isn't part of what you wrote
-                    input.requestFocus();
-                    input.setSelection(Math.max(0, Math.min(txt.length(), at)));
-                    android.view.inputmethod.InputMethodManager im =
-                            (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
-                    if (im != null) im.showSoftInput(input, 0);
+                    openKeyboard(at);
                     return true;
                 }
             });
@@ -744,10 +740,32 @@ public class SmsActivity extends Activity {
         input.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             public void onFocusChange(View v, boolean has) { showEcho(input.getText().toString()); }
         });
+        TextView write = button("write");                      // the way in: OK here (or tap) brings the keyboard up
+        LinearLayout.LayoutParams wp = new LinearLayout.LayoutParams((int) (76 * d), (int) (40 * d));
+        bar.addView(write, wp);
+        write.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { openKeyboard(input.getSelectionEnd() < 0 ? input.length() : input.getSelectionEnd()); }
+        });
+        TextView send = button("send");
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams((int) (76 * d), (int) (40 * d));
+        sp.leftMargin = (int) (8 * d);
+        bar.addView(send, sp);
+        send.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { sendIt(); } });
+        input.setOnEditorActionListener(new TextView.OnEditorActionListener() {
+            public boolean onEditorAction(TextView v, int a, KeyEvent e) {
+                if (a == EditorInfo.IME_ACTION_SEND) { sendIt(); return true; }
+                return false;
+            }
+        });
+        return bar;
+    }
+
+    /** A boxed word that turns black when it's picked: [ write ] and [ send ]. */
+    private TextView button(String label) {
         TextView send = text(12, INK);
         send.setTypeface(Fonts.monoBold(this));
         send.setGravity(Gravity.CENTER);
-        send.setText("send");
+        send.setText(label);
         send.setFocusable(true);
         send.setTextColor(inverted(INK));
         GradientDrawable off = new GradientDrawable();
@@ -760,17 +778,32 @@ public class SmsActivity extends Activity {
         bg.addState(new int[]{android.R.attr.state_focused}, on);
         bg.addState(new int[]{}, off);
         send.setBackground(bg);
-        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams((int) (76 * d), (int) (40 * d));
-        sp.leftMargin = (int) (8 * d);
-        bar.addView(send, sp);
-        send.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { sendIt(); } });
-        input.setOnEditorActionListener(new TextView.OnEditorActionListener() {
-            public boolean onEditorAction(TextView v, int a, KeyEvent e) {
-                if (a == EditorInfo.IME_ACTION_SEND) { sendIt(); return true; }
-                return false;
+        return send;
+    }
+
+    /** Puts the cursor at [at] and brings the keyboard up. Asked again a moment later: right after focus moves the
+     *  keyboard isn't listening yet, and the box it types into is out of sight, so it won't come up on its own. */
+    private void openKeyboard(int at) {
+        if (input == null) return;
+        final int len = input.length();
+        input.setFocusableInTouchMode(true);
+        input.requestFocus();
+        input.setSelection(Math.max(0, Math.min(len, at)));
+        getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE
+                | android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        final android.view.inputmethod.InputMethodManager im =
+                (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+        Runnable show = new Runnable() {
+            public void run() {
+                if (!input.hasFocus()) input.requestFocus();
+                if (android.os.Build.VERSION.SDK_INT >= 30 && input.getWindowInsetsController() != null)
+                    input.getWindowInsetsController().show(android.view.WindowInsets.Type.ime());
+                if (im != null) im.showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
             }
-        });
-        return bar;
+        };
+        input.post(show);
+        input.postDelayed(show, 150);
+        showEcho(input.getText().toString());
     }
 
     private void showEcho(String txt) {
