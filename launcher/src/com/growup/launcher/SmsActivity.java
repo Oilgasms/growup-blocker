@@ -95,7 +95,8 @@ public class SmsActivity extends Activity {
         if (chat()) {
             echo = text(13, INK);                            // what you're typing, at the top: the keyboard covers the line
             echo.setPadding(p, (int) (10 * d), p, (int) (10 * d));
-            echo.setMaxLines(4);
+            echo.setMaxLines(5);
+            echo.setVerticalScrollBarEnabled(false);
             echo.setVisibility(View.GONE);
             root.addView(echo, 1);
             root.addView(group() ? groupBar() : replyBar());
@@ -107,14 +108,34 @@ public class SmsActivity extends Activity {
             final View rootV = root;
             rootV.getViewTreeObserver().addOnGlobalLayoutListener(new android.view.ViewTreeObserver.OnGlobalLayoutListener() {
                 public void onGlobalLayout() {
-                    boolean up = rootV.getRootView().getHeight() - rootV.getHeight() > (int) (160 * d);
+                    boolean up = lift > 0 || rootV.getRootView().getHeight() - rootV.getHeight() > (int) (160 * d);
                     if (up != keys) { keys = up; fold(); }
                 }
             });
+            // Some phones put the keyboard over the page instead of making room for it, so you'd type blind.
+            // Wherever the keyboard covers the bottom of the page, lift the page by that much.
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                rootV.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+                    public android.view.WindowInsets onApplyWindowInsets(View v, android.view.WindowInsets in) {
+                        int ime = in.getInsets(android.view.WindowInsets.Type.ime()).bottom;
+                        int[] at = new int[2];
+                        v.getLocationOnScreen(at);
+                        int keyboardTop = v.getRootView().getHeight() - ime;
+                        int covered = ime <= 0 ? 0 : Math.max(0, at[1] + v.getHeight() - keyboardTop);
+                        if (covered != lift) {
+                            lift = covered;
+                            v.setPadding(0, 0, 0, covered);
+                            if (covered > 0) scroll.post(new Runnable() { public void run() { scroll.fullScroll(View.FOCUS_DOWN); } });
+                        }
+                        return in;
+                    }
+                });
+            }
         }
     }
 
     private boolean keys;
+    private int lift;                                        // how far the page is lifted over a keyboard that covers it
 
     /** Show the slim line or the full header, whichever suits the keyboard. */
     private void fold() {
@@ -673,7 +694,12 @@ public class SmsActivity extends Activity {
         bar.setBackgroundColor(PAPER);
         int p = (int) (20 * d);
         bar.setPadding(p, (int) (8 * d), p, (int) (12 * d));
-        input = new EditText(this);
+        input = new EditText(this) {
+            @Override protected void onSelectionChanged(int a, int b) {   // the cursor moved: the echo follows it
+                super.onSelectionChanged(a, b);
+                if (input != null) showEcho(getText().toString());
+            }
+        };
         input.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         input.setTypeface(Fonts.mono(this));
         input.setTextColor(INK);
@@ -725,11 +751,22 @@ public class SmsActivity extends Activity {
     private void showEcho(String txt) {
         if (echo == null) return;
         echo.setVisibility(txt.isEmpty() ? View.GONE : View.VISIBLE);
-        if (txt.length() > 180) txt = "…" + txt.substring(txt.length() - 180);
         echo.setTextColor(blue);
         echo.setTypeface(Fonts.monoBold(this));
         echo.setGravity(Gravity.END);                         // where it will print: on your side
-        echo.setText(txt + " ▌");
+        int at = input == null ? txt.length() : Math.max(0, Math.min(txt.length(), input.getSelectionEnd()));
+        echo.setText(txt.substring(0, at) + "▌" + txt.substring(at));     // the cursor, where it really is
+        final int cursor = at;
+        echo.post(new Runnable() {                            // and the lines around it in view, not the first ones
+            public void run() {
+                android.text.Layout l = echo.getLayout();
+                if (l == null) return;
+                int line = l.getLineForOffset(Math.min(cursor, echo.getText().length()));
+                int shown = echo.getHeight() - echo.getPaddingTop() - echo.getPaddingBottom();
+                int y = l.getLineBottom(line) - shown;
+                echo.scrollTo(0, Math.max(0, y));
+            }
+        });
     }
 
     private void sendIt() {
