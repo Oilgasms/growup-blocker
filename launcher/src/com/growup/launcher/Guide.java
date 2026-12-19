@@ -29,15 +29,20 @@ final class Guide {
         return lineArt ? lines(src, w, h) : halftone(sharpen(src, w, h), w, h, cell);
     }
 
-    /** True when a picture is a drawing: nearly all of it paper-white, and no colour to speak of. */
-    static boolean isDrawing(int[] px) {
-        int white = 0, colour = 0, n = 0;
+    /**
+     * True when a picture is a drawing: mostly paper-white, the rest nearly all dark line, hardly any
+     * colour or in-between greys (a photo of an animal in snow has plenty of those).
+     */
+    static boolean isDrawing(int[] px, boolean diagram) {
+        int white = 0, mid = 0, colour = 0, n = 0;
         for (int i = 0; i < px.length; i += 7, n++) {
             int p = px[i], r = (p >> 16) & 255, g = (p >> 8) & 255, b = p & 255;
-            if (r > 225 && g > 225 && b > 225) white++;
+            int y = (3 * r + 6 * g + b) / 10;
+            if (y > 225) white++;
+            else if (y > 70) mid++;
             if (Math.max(r, Math.max(g, b)) - Math.min(r, Math.min(g, b)) > 40) colour++;
         }
-        return white > n * 0.55 && colour < n * 0.05;
+        return white > n * 0.55 && mid < n * (diagram ? 0.35f : 0.15f) && colour < n * 0.05;
     }
 
     private static int[] halftone(int[] src, int w, int h, float cell) {
@@ -159,7 +164,7 @@ final class Guide {
             im = s; w = W; h = nh;
         }
         int[] px = im.getRGB(0, 0, w, h, null, 0, w);
-        boolean line = a.length > 2 || isDrawing(px);
+        boolean line = isDrawing(px, a.length > 2);
         int[] o = print(px, w, h, line, Float.parseFloat(System.getProperty("cell", "4")));
         java.awt.image.BufferedImage r = new java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_RGB);
         r.setRGB(0, 0, w, h, o, 0, w);

@@ -184,7 +184,7 @@ public class NatureActivity extends ToolActivity {
         top(e.name, pos);
         android.graphics.Bitmap photo = photo("tracks", e.id);
         if (photo != null) {                                        // a real track, printed like an old field guide
-            picture(photo);
+            picture(photo, false);
             para(credit("tracks", e.id + ".jpg", "Photo") + "  Typical size: front " + e.get("front").replace("x", " × ")
                     + " cm, hind " + e.get("hind").replace("x", " × ") + " cm.", FADE, 9);
         } else {                                                   // no photo yet: a drawing, to scale
@@ -217,12 +217,12 @@ public class NatureActivity extends ToolActivity {
     private String picture(String folder, String id, String what) {
         android.graphics.Bitmap b = photo(folder, id);
         if (b == null) return "";
-        picture(b);
+        picture(b, folder.equals("knots"));
         return credit(folder, id + ".jpg", what);
     }
 
     /** A photo printed like a 1970s field guide (Guide): colour halftone dots on yellowed paper; drawings in one ink. */
-    private android.graphics.Bitmap guide(android.graphics.Bitmap b) {
+    private android.graphics.Bitmap guide(android.graphics.Bitmap b, boolean diagram) {
         // printed at the screen's own pixels, as wide as the page, so the dots are as fine as the screen allows
         int w = Math.min(1200, getResources().getDisplayMetrics().widthPixels - body.getPaddingLeft() - body.getPaddingRight());
         if (w < 100) w = b.getWidth();
@@ -231,7 +231,7 @@ public class NatureActivity extends ToolActivity {
         int[] px = new int[w * h];
         b.getPixels(px, 0, w, 0, 0, w, h);
         float cell = Math.max(3.2f, Math.min(5f, w / 190f));       // about 190 dots across
-        android.graphics.Bitmap out = android.graphics.Bitmap.createBitmap(Guide.print(px, w, h, Guide.isDrawing(px), cell),
+        android.graphics.Bitmap out = android.graphics.Bitmap.createBitmap(Guide.print(px, w, h, Guide.isDrawing(px, diagram), cell),
                 w, h, android.graphics.Bitmap.Config.ARGB_8888);
         out.setDensity(getResources().getDisplayMetrics().densityDpi);
         return out;
@@ -240,7 +240,7 @@ public class NatureActivity extends ToolActivity {
     private static final java.util.concurrent.ExecutorService PRINTER = java.util.concurrent.Executors.newSingleThreadExecutor();
 
     /** Puts a photo on the page: its space now, the print (guide) a moment later, worked out off the main thread. */
-    private void picture(final android.graphics.Bitmap src) {
+    private void picture(final android.graphics.Bitmap src, final boolean diagram) {
         final android.widget.ImageView iv = new android.widget.ImageView(this);
         iv.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
         int w = getResources().getDisplayMetrics().widthPixels - body.getPaddingLeft() - body.getPaddingRight();
@@ -249,7 +249,7 @@ public class NatureActivity extends ToolActivity {
         lp.topMargin = (int) (6 * d);
         body.addView(iv, lp);
         PRINTER.execute(() -> {
-            final android.graphics.Bitmap p = guide(src);
+            final android.graphics.Bitmap p = guide(src, diagram);
             iv.post(() -> {
                 android.graphics.drawable.BitmapDrawable dr = new android.graphics.drawable.BitmapDrawable(getResources(), p);
                 dr.setFilterBitmap(false);                          // keep the dots crisp
