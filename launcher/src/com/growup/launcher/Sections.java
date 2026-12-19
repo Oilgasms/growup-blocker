@@ -44,7 +44,7 @@ final class Sections {
             {"#INBOX + APPS", ""},
             {"email", "Emails in the inbox"},
             {"calls", "Missed calls in the inbox"},
-            {"tools", "TOOLS on APPS: f1 · hockey · to do · films · tuner · memo · passes · strava · apps"},
+            {"tools", "TOOLS on APPS, in folders: listen · follow · plan · people · outside"},
             {"chess", "Chess line on TODAY"},
             {"french", "French line on TODAY (lesson + cards)"},
             {"used", "Most used today (top of APPS)"},

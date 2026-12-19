@@ -323,6 +323,13 @@ final class Raccoon extends View implements ViewTreeObserver.OnPreDrawListener,
                 case "almanac": return "chart";
                 case "natureboy": return "tracks";
                 case "texts on computer": return "chat";
+                case "spotify": return "mixtape";
+                case "podcasts": return "mixtape";
+                case "folder:listen": return "mixtape";
+                case "folder:follow": return "hockey";
+                case "folder:plan": return "todo";
+                case "folder:people": return "book";
+                case "folder:outside": return "tracks";
             }
         }
         if (tag.equals("strava:fold")) return Math.random() < 0.5 ? "bike" : "run";   // a runner or a cyclist, at random

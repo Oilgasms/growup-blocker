@@ -2088,6 +2088,8 @@ public class LauncherActivity extends Activity {
         tool("almanac", AlmanacActivity.status(this), activity(AlmanacActivity.class));
         tool("natureboy", NatureActivity.status(this), activity(NatureActivity.class));
         tool("texts on computer", TextsActivity.status(this), activity(TextsActivity.class));
+        tool("spotify", SpotifyApi.connected(this) ? "open" : "set up ▸", activity(SpotifyActivity.class));
+        tool("podcasts", "antennapod", activity(PodcastActivity.class));
         tool("passes", PassesActivity.count(this) == 0 ? "add one" : String.valueOf(PassesActivity.count(this)), activity(PassesActivity.class));
         final Intent strava = getPackageManager().getLaunchIntentForPackage("com.strava");
         tool("strava", strava != null ? "open ↗" : "get it ↗", new Runnable() {
@@ -2096,12 +2098,87 @@ public class LauncherActivity extends Activity {
         appTool("wealthsimple", "wealthsimple");
         appTool("signal", "signal");
         appTool("camera", "camera");
-        List<View> rows = new ArrayList<View>();                 // A to Z, whatever order they were added in
-        while (toolsBox.getChildCount() > 1) { rows.add(toolsBox.getChildAt(1)); toolsBox.removeViewAt(1); }
-        Collections.sort(rows, new Comparator<View>() {
-            public int compare(View a, View b) { return String.valueOf(a.getTag()).compareToIgnoreCase(String.valueOf(b.getTag())); }
+        // into folders: each a line that opens in place, its tools A to Z under it
+        java.util.Map<String, View> rows = new java.util.HashMap<String, View>();
+        while (toolsBox.getChildCount() > 1) {
+            View v = toolsBox.getChildAt(1);
+            toolsBox.removeViewAt(1);
+            rows.put(String.valueOf(v.getTag()).replaceFirst("^tool:", ""), v);
+        }
+        java.util.Set<String> open = new java.util.HashSet<String>(getSharedPreferences("tools", MODE_PRIVATE).getStringSet("open", new java.util.HashSet<String>()));
+        java.util.Set<String> placed = new java.util.HashSet<String>();
+        for (String[] f : TOOL_FOLDERS) {
+            List<String> in = new ArrayList<String>();
+            for (int i = 1; i < f.length; i++) if (rows.containsKey(f[i])) in.add(f[i]);
+            if (in.isEmpty()) continue;
+            Collections.sort(in, String.CASE_INSENSITIVE_ORDER);
+            placed.addAll(in);
+            boolean isOpen = open.contains(f[0]);
+            folder(f[0], in, isOpen);
+            if (isOpen) for (String n : in) toolsBox.addView(indent(rows.get(n)));
+        }
+        List<String> loose = new ArrayList<String>();             // anything not in a folder, at the end
+        for (String n : rows.keySet()) if (!placed.contains(n)) loose.add(n);
+        Collections.sort(loose, String.CASE_INSENSITIVE_ORDER);
+        for (String n : loose) toolsBox.addView(rows.get(n));
+        if (focusTool != null) {
+            View f = toolsBox.findViewWithTag(focusTool);
+            focusTool = null;
+            if (f != null) f.requestFocus();
+        }
+    }
+
+    /** The TOOLS folders: a name, then the tools in it. */
+    private static final String[][] TOOL_FOLDERS = {
+            {"listen", "spotify", "podcasts", "sounds", "memo", "tuner"},
+            {"follow", "f1", "hockey", "films"},
+            {"plan", "to do", "calendar", "notes", "passes", "calculator", "wealthsimple"},
+            {"people", "contacts", "texts on computer", "signal"},
+            {"outside", "natureboy", "almanac", "strava", "camera", "photos"},
+    };
+    private String focusTool;
+
+    /** "▸ listen ........ spotify · podcasts · sounds": OK opens or closes it, right where it is. */
+    private void folder(final String name, List<String> in, final boolean isOpen) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        int v = (int) (5 * d);
+        row.setPadding(0, v, 0, v);
+        View seat = new View(this);
+        seat.setTag(Raccoon.SEAT);
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams((int) (30 * d), (int) (26 * d));
+        cp.rightMargin = (int) (6 * d);
+        row.addView(seat, cp);
+        TextView l = make(13, INK);
+        l.setTypeface(Fonts.monoBold(this));
+        l.setText((isOpen ? "▾ " : "▸ ") + name);
+        TextView r = make(11.5f, FADE);
+        r.setGravity(Gravity.END);
+        r.setSingleLine(true);
+        r.setEllipsize(TextUtils.TruncateAt.END);
+        r.setMaxWidth((int) (getResources().getDisplayMetrics().widthPixels * 0.55f));
+        StringBuilder b = new StringBuilder();
+        if (isOpen) b.append(in.size());
+        else for (String n : in) b.append(b.length() > 0 ? " · " : "").append(n);
+        r.setText(b.toString());
+        row.addView(leaderRow(l, r, 3), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        row.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View x) {
+                SharedPreferences p = getSharedPreferences("tools", MODE_PRIVATE);
+                java.util.Set<String> o = new java.util.HashSet<String>(p.getStringSet("open", new java.util.HashSet<String>()));
+                if (!o.remove(name)) o.add(name);
+                p.edit().putStringSet("open", o).apply();
+                focusTool = "tool:folder:" + name;
+                renderTools();
+            }
         });
-        for (View v : rows) toolsBox.addView(v);
+        toolsBox.addView(dpad(row, INK, "tool:folder:" + name));
+    }
+
+    /** A tool inside an open folder, set in a little. */
+    private View indent(View row) {
+        row.setPadding((int) (14 * d), row.getPaddingTop(), row.getPaddingRight(), row.getPaddingBottom());
+        return row;
     }
 
     private Runnable activity(final Class<?> cls) {
