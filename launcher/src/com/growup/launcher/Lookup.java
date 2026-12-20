@@ -311,6 +311,9 @@ final class Lookup {
             a.lines.add("");
             prose(a.lines, hit.extract, 2, 320);
         }
+        if (book) {                                               // the story, what critics said, and readers' stars
+            try { sections(a, hit.title); } catch (Exception ignored) {}
+        }
         // the picture: NHL headshot (set by person()), else Wikipedia's, else Wikidata's
         String img = a.lines.contains("@nhl") ? null : hit.thumb;
         if (a.lines.contains("@nhl")) { a.lines.remove("@nhl"); img = nhlShot; }
@@ -734,7 +737,80 @@ final class Lookup {
         if (!val(f, "series").isEmpty()) a.lines.add("=SERIES|" + val(f, "series"));
         if (num(val(f, "pages")) > 0) a.lines.add("=PAGES|" + (int) num(val(f, "pages")));
         genres(a, f);
+        try { readers(a, name, val(f, "authors")); } catch (Exception ignored) {}
         return a;
+    }
+
+    /** SYNOPSIS and REVIEWS: the plot and reception parts of the book's Wikipedia article. */
+    private static void sections(Ask.Answer a, String title) throws Exception {
+        if (title == null || title.isEmpty()) return;
+        String body = get("https://en.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&redirects=1"
+                + "&titles=" + URLEncoder.encode(title, "UTF-8") + "&prop=extracts&explaintext=1&exsectionformat=wiki");
+        if (body == null) return;
+        JSONArray pages = new JSONObject(body).optJSONObject("query").optJSONArray("pages");
+        if (pages == null || pages.length() == 0) return;
+        String text = pages.getJSONObject(0).optString("extract", "");
+        String plot = section(text, "(plot( summary| overview)?|synopsis|summary|story|plot and themes)");
+        String rec = section(text, "((critical )?reception( and legacy| and reviews|s)?|critical (response|reaction)|reviews)");
+        if (!plot.isEmpty()) {
+            a.lines.add("#SYNOPSIS");
+            prose(a.lines, plot, 3, 420);
+        }
+        if (!rec.isEmpty()) {
+            a.lines.add("#WHAT CRITICS SAID");
+            prose(a.lines, rec, 3, 420);
+        }
+    }
+
+    /** The text of the first section whose heading is one of these (its sub-sections too), tidied. */
+    private static String section(String text, String headings) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?im)^(==+)\\s*" + headings + "\\s*\\1\\s*$").matcher(text);
+        if (!m.find()) return "";
+        int level = m.group(1).length(), from = m.end();
+        java.util.regex.Matcher next = java.util.regex.Pattern.compile("(?m)^(==+)[^=\n]+==+\\s*$").matcher(text);
+        int to = text.length();
+        while (next.find(from)) {
+            if (next.group(1).length() <= level) { to = next.start(); break; }
+            from = next.end();
+        }
+        String out = text.substring(m.end(), to)
+                .replaceAll("(?m)^==+[^=\n]+==+\\s*$", " ")        // sub-headings
+                .replaceAll("\\s*\\([^()]*\\)", "")
+                .replaceAll("\\s+", " ").trim();
+        return out.length() > 3000 ? sentences(out, 99, 3000) : out;
+    }
+
+    /** Readers' stars: Open Library's, else Google Books' (whichever has more ratings). */
+    private static void readers(Ask.Answer a, String title, String authors) throws Exception {
+        String author = authors.isEmpty() ? "" : authors.split("\\|")[0];
+        double best = 0; int count = 0; String from = "";
+        try {
+            String body = get("https://openlibrary.org/search.json?title=" + URLEncoder.encode(title, "UTF-8")
+                    + (author.isEmpty() ? "" : "&author=" + URLEncoder.encode(author, "UTF-8"))
+                    + "&fields=title,ratings_average,ratings_count&limit=5");
+            JSONArray docs = body == null ? null : new JSONObject(body).optJSONArray("docs");
+            for (int i = 0; docs != null && i < docs.length(); i++) {
+                JSONObject d = docs.getJSONObject(i);
+                int n = d.optInt("ratings_count", 0);
+                if (n > count && looksLike(title, d.optString("title"))) { count = n; best = d.optDouble("ratings_average", 0); from = "OPEN LIBRARY"; }
+            }
+        } catch (Exception ignored) {}
+        try {
+            String body = get("https://www.googleapis.com/books/v1/volumes?maxResults=5&q="
+                    + URLEncoder.encode("intitle:" + title + (author.isEmpty() ? "" : " inauthor:" + author), "UTF-8")
+                    + "&fields=items(volumeInfo(title,averageRating,ratingsCount))");
+            JSONArray items = body == null ? null : new JSONObject(body).optJSONArray("items");
+            for (int i = 0; items != null && i < items.length(); i++) {
+                JSONObject v = items.getJSONObject(i).optJSONObject("volumeInfo");
+                int n = v == null ? 0 : v.optInt("ratingsCount", 0);
+                if (n > count && looksLike(title, v.optString("title"))) { count = n; best = v.optDouble("averageRating", 0); from = "GOOGLE BOOKS"; }
+            }
+        } catch (Exception ignored) {}
+        if (count < 3 || best <= 0) return;
+        StringBuilder stars = new StringBuilder();
+        for (int i = 1; i <= 5; i++) stars.append(best >= i - 0.5 ? "★" : "☆");
+        a.lines.add("=READERS|" + stars + " " + String.format(Locale.US, "%.1f", best) + " / 5");
+        a.lines.add("~" + count + (count == 1 ? " rating" : " ratings") + " on " + from.toLowerCase(Locale.US).replace("open library", "Open Library").replace("google books", "Google Books"));
     }
 
     /** "=AUTHOR|{Stephen King}": each name a link. */
