@@ -318,6 +318,7 @@ final class Raccoon extends View implements ViewTreeObserver.OnPreDrawListener,
                 case "calculator": return "calc";
                 case "calendar": return "cal";
                 case "notes": return "todo";
+                case "reading": return "book";
                 case "photos": return "camera";
                 case "sounds": return "sleep";
                 case "almanac": return "chart";

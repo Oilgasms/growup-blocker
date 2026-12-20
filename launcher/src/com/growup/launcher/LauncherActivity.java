@@ -1920,6 +1920,27 @@ public class LauncherActivity extends Activity {
             });
             card.addView(dpad(save, was ? INK : BLUE, "ask:save"));
         }
+        if (Books.isBook(a) && links != null) {                          // onto the reading list
+            final Ask.Answer kept = a;
+            org.json.JSONObject on = Books.find(this, a.title);
+            final boolean listed = on != null;
+            TextView want = make(11, listed ? INK : BLUE);
+            want.setTypeface(Fonts.monoBold(this));
+            String st = on == null ? "" : on.optString("s");
+            want.setText(!listed ? "☆ want to read" : "★ on your list · " + (Books.READING.equals(st) ? "reading" : Books.DONE.equals(st) ? "read" : "to read") + " ▸");
+            want.setPadding(0, (int) (8 * d), 0, (int) (4 * d));
+            want.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View x) {
+                    if (listed) { go(new Intent(LauncherActivity.this, ReadingActivity.class)); return; }
+                    Books.addCard(LauncherActivity.this, kept);
+                    android.widget.Toast.makeText(LauncherActivity.this, "On your reading list: " + kept.title,
+                            android.widget.Toast.LENGTH_SHORT).show();
+                    renderAsk();
+                    renderTools();
+                }
+            });
+            card.addView(dpad(want, listed ? INK : BLUE, "ask:want"));
+        }
         TextView hint = make(9, FADE);
         hint.setText("tap: ask again · hold: clear");
         hint.setGravity(Gravity.END);
@@ -2115,6 +2136,7 @@ public class LauncherActivity extends Activity {
         tool("calculator", CalculatorActivity.status(this), activity(CalculatorActivity.class));
         tool("calendar", CalendarActivity.status(this), activity(CalendarActivity.class));
         tool("notes", NotesActivity.status(this), activity(NotesActivity.class));
+        tool("reading", Books.status(this), activity(ReadingActivity.class));
         tool("photos", PhotosActivity.status(this), activity(PhotosActivity.class));
         tool("sounds", SoundsActivity.status(this), activity(SoundsActivity.class));
         tool("almanac", AlmanacActivity.status(this), activity(AlmanacActivity.class));
@@ -2165,7 +2187,7 @@ public class LauncherActivity extends Activity {
     private static final String[][] TOOL_FOLDERS = {
             {"listen", "spotify", "podcasts", "sounds", "memo", "tuner"},
             {"follow", "f1", "hockey", "films"},
-            {"plan", "to do", "calendar", "notes", "passes", "calculator", "wealthsimple"},
+            {"plan", "reading", "to do", "calendar", "notes", "passes", "calculator", "wealthsimple"},
             {"people", "contacts", "texts on computer", "signal"},
             {"outside", "mount sima", "natureboy", "almanac", "strava", "camera", "photos"},
     };
