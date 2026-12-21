@@ -178,6 +178,7 @@ public class WatchActivity extends ToolActivity {
                     row(bar > 1 ? x.substring(1, bar).toLowerCase(Locale.US) : "", bar >= 0 ? x.substring(bar + 1) : x.substring(1), false, null, null);
                 } else para(x, INK, 11.5f);
             }
+            row(looking ? "looking it up…" : "look it up again", "↻", false, v -> lookUp(t), "look");
         } else row(looking ? "looking it up…" : "look it up", "?", false, v -> lookUp(t), "look");
 
         label("");

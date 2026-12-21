@@ -545,7 +545,8 @@ final class Lookup {
         }
         double box = num(val(f, "boxoffice"));
         if (box > 0) a.lines.add("=BOX OFFICE|" + money(box));
-        String lb = show ? null : letterboxd(val(f, "letterboxd"));
+        String lbPage = show ? null : letterboxdPage(val(f, "letterboxd"));
+        String lb = letterboxdRating(lbPage);
         if (lb != null) a.lines.add("=LETTERBOXD|★ " + lb + " / 5");
         List<Work> stars = filter(works, "star");
         Collections.sort(stars, new Comparator<Work>() { public int compare(Work x, Work y) { return y.links - x.links; } });
@@ -553,6 +554,7 @@ final class Lookup {
             a.lines.add("#STARRING");
             for (int i = 0; i < stars.size() && i < 6; i++) a.lines.add(">" + link(stars.get(i).name, stars.get(i).name));
         }
+        letterboxdReviews(lbPage, a);
         return a;
     }
 
@@ -829,17 +831,50 @@ final class Lookup {
         a.lines.add("=GENRE|" + g);
     }
 
-    /** "4.24" from the film's Letterboxd page, or null. */
-    private static String letterboxd(String slug) {
-        if (slug.isEmpty()) return null;
-        try {
-            String html = get("https://letterboxd.com/film/" + slug + "/");
-            if (html == null) return null;
-            Matcher m = Pattern.compile("twitter:data2\" content=\"([0-9.]+) out of 5").matcher(html);
-            return m.find() ? m.group(1) : null;
-        } catch (Exception e) {
-            return null;
+    /** The film's Letterboxd page (it carries the average and the popular reviews), or null. */
+    private static String letterboxdPage(String slug) {
+        if (slug == null || slug.isEmpty()) return null;
+        try { return get("https://letterboxd.com/film/" + slug + "/"); } catch (Exception e) { return null; }
+    }
+
+    /** "4.24", or null. */
+    private static String letterboxdRating(String html) {
+        if (html == null) return null;
+        Matcher m = Pattern.compile("twitter:data2\" content=\"([0-9.]+) out of 5").matcher(html);
+        return m.find() ? m.group(1) : null;
+    }
+
+    /** The page's popular reviews, the first three without spoilers: their words, who wrote them, their stars. */
+    static void letterboxdReviews(String html, Ask.Answer a) {
+        if (html == null) return;
+        int from = html.indexOf("js-popular-reviews");
+        if (from < 0) return;
+        String[] parts = html.substring(from).split("<article class=\"production-viewing");
+        int n = 0;
+        for (int i = 1; i < parts.length && n < 3; i++) {
+            String x = parts[i];
+            if (x.contains("contains spoilers") || x.contains("-spoiler")) continue;
+            Matcher who = Pattern.compile("class=\"displayname\">([^<]+)<").matcher(x);
+            Matcher st = Pattern.compile("class=\"glyph -rating\"[^>]*aria-label=\"([★½]+)\"").matcher(x);
+            Matcher body = Pattern.compile("js-review-body[^>]*>(.*?)</div>", Pattern.DOTALL).matcher(x);
+            if (!body.find()) continue;
+            String words = unhtml(body.group(1).replaceAll("</p>\\s*<p>", "\n")).trim();
+            words = words.replaceAll("\\s*\n+\\s*", " / ");               // one line each: the card keeps lines apart
+            if (!words.isEmpty() && "@~=#+>%".indexOf(words.charAt(0)) >= 0) words = " " + words;
+            if (words.length() < 25) continue;                             // the one-line jokes say little
+            if (words.length() > 320) words = words.substring(0, 320).replaceAll("\\s+\\S*$", "") + "…";
+            if (n == 0) a.lines.add("#LETTERBOXD REVIEWS");
+            a.lines.add(words);
+            a.lines.add("~— " + (who.find() ? unhtml(who.group(1)).trim() : "someone") + (st.find() ? "  " + st.group(1) : ""));
+            n++;
         }
+    }
+
+    private static String unhtml(String h) {
+        return h.replaceAll("<br\\s*/?>", "\n").replaceAll("<[^>]+>", "").replace("&amp;", "&").replace("&quot;", "\"")
+                .replace("&#039;", "'").replace("&#39;", "'").replace("&rsquo;", "’").replace("&lsquo;", "‘")
+                .replace("&ldquo;", "“").replace("&rdquo;", "”").replace("&hellip;", "…").replace("&nbsp;", " ")
+                .replace("&lt;", "<").replace("&gt;", ">").replaceAll("&mdash;", "—").replaceAll("&ndash;", "–");
     }
 
     // ------------------------------------------------------------------ NHL
