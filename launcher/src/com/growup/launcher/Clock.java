@@ -330,6 +330,10 @@ final class Clock {
 
     /** After a restart, a clock change or an update: set everything again. */
     public static class Boot extends BroadcastReceiver {
-        @Override public void onReceive(Context c, Intent i) { schedule(c); }
+        @Override public void onReceive(Context c, Intent i) {
+            schedule(c);
+            String a = i == null ? "" : String.valueOf(i.getAction());
+            if (a.equals(Intent.ACTION_BOOT_COMPLETED) || a.equals(Intent.ACTION_MY_PACKAGE_REPLACED)) TextsServer.restore(c);
+        }
     }
 }

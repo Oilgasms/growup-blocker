@@ -44,6 +44,32 @@ public class TextsActivity extends ToolActivity {
 
     private boolean askedOnce;
 
+    private static final String[] STAY = {"hour", "day", "always"};
+    private static final String[] STAY_WORDS = {"an hour after the computer's last visit", "a day after the computer's last visit",
+            "until you turn it off (even after a restart)"};
+
+    /** STAYS ON: OK or ◂ ▸ to choose. */
+    private void stayRow() {
+        String now = TextsServer.stay(this);
+        int i = Math.max(0, java.util.Arrays.asList(STAY).indexOf(now));
+        label("STAYS ON");
+        android.widget.LinearLayout r = row(STAY_WORDS[i], "◂ ▸", true, v -> stayStep(1), "stay");
+        r.setOnKeyListener((v, k, e) -> {
+            if (e.getAction() != android.view.KeyEvent.ACTION_DOWN) return false;
+            if (k == android.view.KeyEvent.KEYCODE_DPAD_RIGHT) { stayStep(1); return true; }
+            if (k == android.view.KeyEvent.KEYCODE_DPAD_LEFT) { stayStep(-1); return true; }
+            return false;
+        });
+        if (i == 2) para("Always on keeps the phone's Wi-Fi awake, which uses more battery: a few percent a day on most phones.", FADE, 9.5f);
+    }
+
+    private void stayStep(int d) {
+        int i = Math.max(0, java.util.Arrays.asList(STAY).indexOf(TextsServer.stay(this)));
+        TextsServer.setStay(this, STAY[(i + d + STAY.length) % STAY.length]);
+        render();
+        if (body.findViewWithTag("stay") != null) body.findViewWithTag("stay").requestFocus();
+    }
+
     /** Texts, plus the calendar (to read and add to) and photos (to take off the phone), the ones not yet allowed. */
     private String[] wanted() {
         java.util.List<String> l = new java.util.ArrayList<>(java.util.Arrays.asList(Sms.PERMS));
@@ -78,10 +104,12 @@ public class TextsActivity extends ToolActivity {
                 TextsServer.start(this);
                 h.postDelayed(this::render, 600);
             }, "on").requestFocus();
+            stayRow();
             label("HOW IT WORKS");
             para("1. Turn it on here.\n2. On the computer, open a web browser and type the address this page shows.\n"
-                    + "3. Type the 6-digit code from this page.\n\nIt turns itself off after an hour with no computer using it, "
-                    + "or when you turn it off here or from the notification.", FADE, 11);
+                    + "3. Type the 6-digit code from this page.\n\nA computer stays signed in for a month, so the code is only "
+                    + "needed the first time. It turns off when you turn it off here or from the notification, or when no "
+                    + "computer has used it for as long as STAYS ON says.", FADE, 11);
             return;
         }
         String addr = TextsServer.address.isEmpty() ? TextsServer.localAddress() : TextsServer.address;
@@ -91,7 +119,8 @@ public class TextsActivity extends ToolActivity {
         big(TextsServer.code.substring(0, 3) + " " + TextsServer.code.substring(3), 34);
         int n = TextsServer.signedIn();
         row("computers signed in", String.valueOf(n), false, null, null);
-        if (n > 0) row("sign them all out", "new code ▸", false, v -> { TextsServer.signOutAll(); render(); }, "out");
+        if (n > 0) row("sign them all out", "new code ▸", false, v -> { TextsServer.signOutAll(this); render(); }, "out");
+        stayRow();
         button("TURN OFF", v -> { TextsServer.stop(this); h.postDelayed(this::render, 400); }, "off");
         para("Same Wi-Fi only. The connection isn't encrypted, so use it on your own Wi-Fi, not a café's. "
                 + "Group texts can be read on the computer but answered only from the phone.", FADE, 10);

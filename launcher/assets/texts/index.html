@@ -19,6 +19,8 @@
   input:focus, textarea:focus { box-shadow: 0 0 0 2px var(--ink); }
   .hidden { display: none !important; }
 
+  #offline { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 9; max-width: 560px;
+    background: var(--ink); color: var(--paper); padding: 10px 16px; font-size: 13px; }
   /* the code screen */
   #login { max-width: 360px; margin: 14vh auto 0; padding: 0 20px; }
   #login h1, header h1 { font-size: 22px; letter-spacing: .04em; margin: 0 0 4px; }
@@ -141,6 +143,8 @@
 </style>
 </head>
 <body>
+
+<div id="offline" class="hidden">The phone isn't answering: it may be asleep, off the Wi-Fi, or turned off. This page keeps trying, and picks up where it was.</div>
 
 <section id="login" class="hidden">
   <h1>PHONE</h1>
@@ -272,9 +276,18 @@ let current = null;        // {thread, to, name}
 let threadsTimer = null, logTimer = null;
 let lastLogKey = "";
 
+// The phone can go quiet for a while (asleep, off Wi-Fi, server restarting): keep trying, and say so after a couple of misses.
+let misses = 0;
+function reachable(ok) {
+  misses = ok ? 0 : misses + 1;
+  $("offline").classList.toggle("hidden", misses < 2);
+}
 async function api(path, body) {
   const opt = body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json", "X-Texts": "1" }, body: JSON.stringify(body) };
-  const r = await fetch(path, opt);
+  let r;
+  try { r = await fetch(path, opt); }
+  catch (e) { reachable(false); throw new Error("Can't reach the phone right now. Still trying."); }
+  reachable(true);
   if (r.status === 401 && path !== "/api/login") { showLogin(); throw new Error("signed out"); }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || ("The phone said " + r.status));
@@ -764,10 +777,19 @@ function start() {
   loadThreads();
   clearInterval(threadsTimer); clearInterval(logTimer);
   threadsTimer = setInterval(loadThreads, 6000);
+  // Coming back to the tab after a while: catch up at once rather than waiting for the next tick.
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) { loadThreads(); loadLog(false); } });
   logTimer = setInterval(() => loadLog(false), 3000);
 }
 
-api("/api/threads").then(start).catch(() => showLogin());
+// Signed in on this computer before (it lasts a month)? Straight in. Phone not answering? Wait for it.
+function boot() {
+  fetch("/api/threads").then(r => {
+    reachable(true);
+    if (r.status === 401) showLogin(); else start();
+  }).catch(() => { reachable(false); reachable(false); setTimeout(boot, 5000); });
+}
+boot();
 </script>
 </body>
 </html>

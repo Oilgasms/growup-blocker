@@ -49,7 +49,18 @@ public class TextsServer extends Service {
     static final int PORT = 8765;
     private static final String CH = "texts";
     private static final int ID = 43;
-    private static final long IDLE_OFF = 60 * 60_000L;
+    private static final long DAY = 24 * 60 * 60_000L, MONTH = 30 * DAY;
+
+    /** How long it stays on with no computer using it: "hour", "day" or "always" (until turned off; back after a restart). */
+    static String stay(Context c) { return prefs(c).getString("stay", "hour"); }
+    static void setStay(Context c, String v) { prefs(c).edit().putString("stay", v).apply(); }
+    static boolean always(Context c) { return "always".equals(stay(c)); }
+    private static long idleOff(Context c) {
+        String s = stay(c);
+        return s.equals("always") ? Long.MAX_VALUE : s.equals("day") ? DAY : 60 * 60_000L;
+    }
+
+    private static android.content.SharedPreferences prefs(Context c) { return c.getSharedPreferences("texts_server", MODE_PRIVATE); }
 
     /** What the phone's screen shows. */
     static volatile boolean on;
@@ -59,6 +70,13 @@ public class TextsServer extends Service {
     private static final SecureRandom RANDOM = new SecureRandom();
     private static int wrong;
     private static long lockedUntil;
+
+    private static volatile boolean setStayOff;   // turned off on purpose (not killed): don't come back after a restart
+
+    /** After the phone restarts: back on if it was left on and set to "always". */
+    static void restore(Context c) {
+        if (always(c) && prefs(c).getBoolean("running", false)) { try { start(c); } catch (Exception ignored) {} }
+    }
 
     private ServerSocket server;
     private ExecutorService pool;
@@ -70,13 +88,42 @@ public class TextsServer extends Service {
         if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i); else c.startService(i);
     }
 
-    static void stop(Context c) { c.stopService(new Intent(c, TextsServer.class)); }
+    static void stop(Context c) { setStayOff = true; c.stopService(new Intent(c, TextsServer.class)); }
 
     /** Signs out every computer; they need the (new) code again. */
-    static void signOutAll() {
+    static void signOutAll(Context c) {
         tokens.clear();
+        saveTokens(c);
         newCode();
     }
+
+    /** Computers stay signed in for a month, through restarts of the phone or this server. */
+    private static synchronized void saveTokens(Context c) {
+        StringBuilder b = new StringBuilder();
+        long now = System.currentTimeMillis();
+        for (String t : tokens) {
+            Long at = since.get(t);
+            if (at == null || now - at > MONTH) continue;
+            b.append(t).append(':').append(at).append('\n');
+        }
+        prefs(c).edit().putString("tokens", b.toString()).apply();
+    }
+
+    private static synchronized void loadTokens(Context c) {
+        long now = System.currentTimeMillis();
+        for (String line : prefs(c).getString("tokens", "").split("\n")) {
+            int k = line.indexOf(':');
+            if (k <= 0) continue;
+            try {
+                long at = Long.parseLong(line.substring(k + 1));
+                if (now - at > MONTH) continue;
+                tokens.add(line.substring(0, k));
+                since.put(line.substring(0, k), at);
+            } catch (Exception ignored) {}
+        }
+    }
+
+    private static final Map<String, Long> since = new ConcurrentHashMap<>();
 
     static int signedIn() { return tokens.size(); }
 
@@ -86,9 +133,11 @@ public class TextsServer extends Service {
 
     @Override
     public int onStartCommand(Intent i, int flags, int id) {
-        if (i != null && "stop".equals(i.getAction())) { stopSelf(); return START_NOT_STICKY; }
-        if (on) return START_NOT_STICKY;
+        if (i != null && "stop".equals(i.getAction())) { setStayOff = true; stopSelf(); return START_NOT_STICKY; }
+        int sticky = always(this) ? START_STICKY : START_NOT_STICKY;      // "always": Android brings it back if it has to stop it
+        if (on) return sticky;
         newCode();
+        loadTokens(this);
         address = localAddress();
         problem = "";
         lastUsed = System.currentTimeMillis();
@@ -101,6 +150,7 @@ public class TextsServer extends Service {
             stopSelf();
             return START_NOT_STICKY;
         }
+        prefs(this).edit().putBoolean("running", true).apply();
         on = true;
         PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
         wake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "growup:texts");
@@ -113,12 +163,14 @@ public class TextsServer extends Service {
         pool = Executors.newFixedThreadPool(4);
         Thread accept = new Thread(this::serve, "texts");
         accept.start();
-        return START_NOT_STICKY;
+        return sticky;
     }
 
     @Override
     public void onDestroy() {
         on = false;
+        if (setStayOff || !always(this)) prefs(this).edit().putBoolean("running", false).apply();
+        setStayOff = false;
         tokens.clear();
         try { if (server != null) server.close(); } catch (Exception ignored) {}
         if (pool != null) pool.shutdownNow();
@@ -183,7 +235,7 @@ public class TextsServer extends Service {
             } catch (Exception e) {
                 if (!on) return;
             }
-            if (System.currentTimeMillis() - lastUsed > IDLE_OFF) { stopSelf(); return; }
+            if (System.currentTimeMillis() - lastUsed > idleOff(this)) { setStayOff = true; stopSelf(); return; }
         }
     }
 
@@ -228,7 +280,7 @@ public class TextsServer extends Service {
             return;
         }
         if (path.equals("/api/login") && method.equals("POST")) {
-            login(s, new JSONObject(body.isEmpty() ? "{}" : body).optString("code"));
+            login(this, s, new JSONObject(body.isEmpty() ? "{}" : body).optString("code"));
             return;
         }
         String token = cookie(head.get("cookie"), "t");
@@ -349,6 +401,8 @@ public class TextsServer extends Service {
             }
             case "/api/logout": {
                 tokens.remove(token);
+                since.remove(token);
+                saveTokens(c);
                 json(s, 200, new JSONObject().put("ok", true));
                 return;
             }
@@ -379,7 +433,7 @@ public class TextsServer extends Service {
 
     private static String safe(String n) { return n.replaceAll("[\"\\\\\r\n]", "_"); }
 
-    private static void login(Socket s, String typed) throws Exception {
+    private static void login(Context c, Socket s, String typed) throws Exception {
         synchronized (TextsServer.class) {
             long now = System.currentTimeMillis();
             if (now < lockedUntil) { json(s, 429, new JSONObject().put("error", "Too many wrong codes. Wait a minute, then use the new code on the phone.")); return; }
@@ -395,9 +449,11 @@ public class TextsServer extends Service {
         StringBuilder t = new StringBuilder();
         for (byte b : r) t.append(String.format(Locale.US, "%02x", b));
         tokens.add(t.toString());
+        since.put(t.toString(), System.currentTimeMillis());
+        saveTokens(c);
         lastUsed = System.currentTimeMillis();
         send(s, 200, "application/json", "{\"ok\":true}".getBytes(StandardCharsets.UTF_8),
-                "Set-Cookie: t=" + t + "; Path=/; HttpOnly; SameSite=Strict\r\n");
+                "Set-Cookie: t=" + t + "; Path=/; Max-Age=" + (MONTH / 1000) + "; HttpOnly; SameSite=Strict\r\n");
     }
 
     // ---------------------------------------------------------------- plumbing
