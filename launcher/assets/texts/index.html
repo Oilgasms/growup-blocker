@@ -125,6 +125,14 @@
   .page h2:first-child { margin-top: 0; }
   .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
   .grow1 { flex: 1; min-width: 160px; }
+  .frbig { font: bold 40px/1.1 Georgia, serif; margin: 4px 0 2px; }
+  .frbar { letter-spacing: 1px; font-size: 15px; }
+  #frLog button { padding: 4px 10px; }
+  #frKeys button { padding: 1px 7px; margin: 0 2px 4px 0; font-family: Georgia, serif; }
+  .frph { display: flex; gap: 12px; align-items: baseline; padding: 7px 0; border-bottom: 1px dotted var(--line); }
+  .frph .fr { flex: 1; font-family: Georgia, serif; font-size: 16px; }
+  .frph .en { flex: 1; color: var(--fade); }
+  .frph button { border: 0; padding: 0 6px; background: none; color: var(--fade); }
   .item { display: flex; gap: 10px; align-items: baseline; padding: 7px 0; border-bottom: 1px dotted var(--line); }
   .item .what { flex: 1; white-space: pre-wrap; word-break: break-word; }
   .item.done .what { text-decoration: line-through; color: var(--fade); }
@@ -225,6 +233,7 @@
   <button class="tab" data-v="notesView">NOTES</button>
   <button class="tab" data-v="listsView">LISTS</button>
   <button class="tab" data-v="readView">READ &amp; WATCH</button>
+  <button class="tab" data-v="frView">FRANÇAIS</button>
   <button class="tab" data-v="calView">CALENDAR</button>
   <button class="tab" data-v="fromView">FROM PHONE</button>
   <span class="grow"></span>
@@ -308,6 +317,29 @@
     <div><h1 class="sect">FILMS · SHOWS · PODCASTS</h1><div id="watch"></div></div>
   </div>
   <p><a class="btn" href="/api/export?what=books">download the list as text</a></p>
+</div></section>
+
+<section id="frView" class="view hidden"><div class="page">
+  <h2>YOUR FRENCH HOURS</h2>
+  <div id="frHours" class="frbig">…</div>
+  <div id="frBar" class="frbar"></div>
+  <p class="note" id="frSplit"></p>
+  <div class="row" id="frLog"><span class="note">French off the phone (talking, a film, class):</span>
+    <button data-m="15">+15 MIN</button><button data-m="30">+30 MIN</button><button data-m="60">+1 HOUR</button><button id="frUndo" class="hidden" type="button">UNDO</button></div>
+  <div class="msg" id="frMsg"></div>
+  <h2 id="frDoHead">DO THIS</h2>
+  <p id="frDo"></p>
+  <p class="note" id="frStage"></p>
+  <p class="note" id="frWhere"></p>
+  <h2>A PHRASE OF YOUR OWN</h2>
+  <p class="note">Things you actually want to say. It turns into two cards on the phone: say it from the English, and hear it and say what it means. Both are due today.</p>
+  <form id="frForm" class="row">
+    <input id="frFr" class="grow1" placeholder="en français : J'ai skié à Mount Sima ce matin." lang="fr" spellcheck="true">
+    <input id="frEn" class="grow1" placeholder="what it means">
+    <button>ADD ▸</button>
+  </form>
+  <p class="note">accents: <span id="frKeys"></span></p>
+  <div id="frMine"></div>
 </div></section>
 
 <section id="calView" class="view hidden"><div class="page">
@@ -604,8 +636,8 @@ function show(v) {
   if (view === "notesView" && v !== view) flushNote();
   view = v;
   for (const b of document.querySelectorAll("#tabs .tab")) b.classList.toggle("on", b.dataset.v === v);
-  for (const id of ["app", "dropView", "notesView", "listsView", "readView", "calView", "fromView"]) $(id).classList.toggle("hidden", id !== v);
-  ({ dropView: loadDrops, notesView: loadNotes, listsView: loadLists, readView: () => { loadBooks(); loadWatch(); }, calView: loadCal, fromView: loadFrom })[v]?.();
+  for (const id of ["app", "dropView", "notesView", "listsView", "readView", "frView", "calView", "fromView"]) $(id).classList.toggle("hidden", id !== v);
+  ({ dropView: loadDrops, notesView: loadNotes, listsView: loadLists, readView: () => { loadBooks(); loadWatch(); }, frView: loadFrench, calView: loadCal, fromView: loadFrom })[v]?.();
   if (v === "app") $("text").focus();
   const pg = document.querySelector("#" + v + " .page");      // the page feeds out like a receipt
   if (pg) reprint(pg, "feed");
@@ -851,6 +883,62 @@ $("addForm").addEventListener("submit", async e => {
 // ---- the watchlist
 let openWatch = null;
 const KIND = { film: "film", tv: "show", podcast: "podcast", other: "" };
+// ---- français
+let frLast = null;
+async function loadFrench() { try { drawFrench(await api("/api/french")); } catch (e) { say("frMsg", e.message, true); } }
+function drawFrench(f) {
+  frLast = f;
+  const h = f.hours, one = x => x < 10 ? x.toFixed(1) : String(Math.round(x));
+  $("frHours").textContent = one(h) + " h";
+  if (f.to) {
+    const cells = 30, n = Math.max(0, Math.min(cells, Math.round((h - f.from) / (f.to - f.from) * cells)));
+    $("frBar").textContent = "■".repeat(n) + "□".repeat(cells - n) + "   " + f.toName + " at about " + f.to + " h";
+  } else $("frBar").textContent = "past C1";
+  $("frSplit").textContent = "lessons & cards " + one(f.study) + " h · listening " + one(f.listen) + " h · elsewhere " + one(f.other) + " h"
+    + (h < 400 ? "  ·  roughly a five-year-old's French at about 400 h" : "");
+  $("frDoHead").textContent = f.practiceFor ? "DO THIS  ·  " + f.practiceFor.toUpperCase() : "DO THIS";
+  $("frDo").textContent = f.practice || "Start with lesson 1 on the phone.";
+  $("frStage").textContent = f.stage;
+  $("frWhere").textContent = "lessons " + f.lessons + " of " + f.total + (f.next ? " · next: " + f.next : "") + " · " + f.due + (f.due === 1 ? " card" : " cards") + " due on the phone";
+  const box = $("frMine"); box.textContent = "";
+  box.append(el("h2", null, "YOUR PHRASES" + (f.mine.length ? "  ·  " + f.mine.length : "")));
+  if (!f.mine.length) box.append(el("p", "note", "None yet."));
+  for (const p of f.mine.slice().reverse()) {
+    const r = el("div", "frph"), x = el("button", null, "×");
+    x.title = "remove";
+    x.addEventListener("click", async () => { if (confirm("Remove “" + p.fr + "”?")) try { drawFrench(await api("/api/french/phrase", { op: "remove", id: p.id })); } catch (e) { say("frMsg", e.message, true); } });
+    r.append(el("span", "fr", p.fr), el("span", "en", p.en), x);
+    box.append(r);
+  }
+}
+for (const c of "àâçéèêëîïôûùüœ«»") {
+  const b = el("button", null, c); b.type = "button";
+  b.addEventListener("mousedown", e => e.preventDefault());
+  b.addEventListener("click", () => {
+    const i = document.activeElement === $("frEn") ? $("frEn") : $("frFr"), at = i.selectionStart ?? i.value.length;
+    i.value = i.value.slice(0, at) + c + i.value.slice(i.selectionEnd ?? at); i.focus(); i.setSelectionRange(at + 1, at + 1);
+  });
+  $("frKeys").append(b);
+}
+$("frForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const fr = $("frFr").value.trim(), en = $("frEn").value.trim();
+  if (!fr || !en) { say("frMsg", "Both, please: the French and what it means.", true); return; }
+  try { drawFrench(await api("/api/french/phrase", { op: "add", fr, en })); $("frFr").value = ""; $("frEn").value = ""; $("frFr").focus(); say("frMsg", "Added. It's in today's cards on the phone."); }
+  catch (e) { say("frMsg", e.message, true); }
+});
+let frUndo = 0;
+for (const b of document.querySelectorAll("#frLog button[data-m]")) b.addEventListener("click", async () => {
+  const m = +b.dataset.m;
+  try { drawFrench(await api("/api/french/time", { minutes: m })); frUndo = m; $("frUndo").classList.remove("hidden"); say("frMsg", "+" + (m < 60 ? m + " minutes" : "an hour") + " of French."); }
+  catch (e) { say("frMsg", e.message, true); }
+});
+$("frUndo").addEventListener("click", async () => {
+  if (!frUndo) return;
+  try { drawFrench(await api("/api/french/time", { minutes: -frUndo })); frUndo = 0; $("frUndo").classList.add("hidden"); say("frMsg", "Taken back off."); }
+  catch (e) { say("frMsg", e.message, true); }
+});
+
 async function loadWatch() { try { drawWatch((await api("/api/watch")).watch); } catch (e) {} }
 async function watchOp(o) { try { drawWatch((await api("/api/watch/item", o)).watch); } catch (e) { say("bookMsg", e.message, true); } }
 function drawWatch(list) {

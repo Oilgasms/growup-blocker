@@ -265,6 +265,11 @@
             android:theme="@android:style/Theme.NoTitleBar" />
         <!-- Plays the Bible recording (eBible.org) with the screen off. -->
         <service
+            android:name=".FrenchAudio"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
+        <service
             android:name=".BibleAudio"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />

@@ -136,6 +136,27 @@ final class Desk {
             }
 
             // ---- watchlist
+            // ---- French
+            case "/api/french": return french(c);
+            case "/api/french/phrase": {
+                if (!post) return null;
+                String op = in.optString("op");
+                if (op.equals("add")) {
+                    String fr = in.optString("fr").trim(), en = in.optString("en").trim();
+                    if (fr.isEmpty() || en.isEmpty()) return err("Both, please: the French and what it means.");
+                    if (fr.length() > 200 || en.length() > 200) return err("Keep it to a sentence.");
+                    FrenchActivity.addMine(c, fr, en);
+                } else if (op.equals("remove")) FrenchActivity.removeMine(c, in.optString("id"));
+                return french(c);
+            }
+            case "/api/french/time": {
+                if (!post) return null;
+                int m = in.optInt("minutes");
+                if (m < -180 || m > 300 || m == 0) return err("A few minutes to a few hours.");
+                long s0 = FrenchActivity.secs(c, "s_other");
+                FrenchActivity.addSeconds(c, "s_other", Math.max(-s0, m * 60L));
+                return french(c);
+            }
             case "/api/watch": return new JSONObject().put("watch", watch(c));
             case "/api/watch/item": {
                 if (!post) return null;
@@ -504,6 +525,30 @@ final class Desk {
     }
 
     private static int parse(String s, int d) { try { return Integer.parseInt(s); } catch (Exception e) { return d; } }
+
+    private static JSONObject french(Context c) throws Exception {
+        float h = FrenchActivity.hours(c);
+        Object[][] ar = FrenchActivity.around(h);
+        java.util.List<FrenchActivity.Lesson> ls = FrenchActivity.lessons(c);
+        int done = FrenchActivity.lessonsDone(c);
+        FrenchActivity.Lesson last = done > 0 ? ls.get(Math.min(done, ls.size()) - 1) : null;
+        JSONArray mine = new JSONArray();
+        for (FrenchActivity.Phrase p : FrenchActivity.mine(c)) mine.put(new JSONObject().put("id", p.id).put("fr", p.fr).put("en", p.en));
+        JSONObject o = new JSONObject()
+                .put("hours", h)
+                .put("study", FrenchActivity.secs(c, "s_study") / 3600.0)
+                .put("listen", FrenchActivity.secs(c, "s_listen") / 3600.0)
+                .put("other", FrenchActivity.secs(c, "s_other") / 3600.0)
+                .put("from", ar[0][1]).put("fromName", ar[0][0])
+                .put("lessons", done).put("total", ls.size())
+                .put("next", done < ls.size() ? ls.get(done).title : "")
+                .put("due", FrenchActivity.due(c).size())
+                .put("stage", FrenchActivity.stage(h))
+                .put("mine", mine);
+        if (ar[1] != null) o.put("to", ar[1][1]).put("toName", ar[1][0]);
+        if (last != null) o.put("practice", last.practice).put("practiceFor", last.title);
+        return o;
+    }
 
     private static JSONObject ok() throws Exception { return new JSONObject().put("ok", true); }
 
