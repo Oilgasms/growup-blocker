@@ -147,14 +147,14 @@ function setupRelay() {
 }
 
 // the little phone, for the loading screen
-var ICON = "<svg viewBox='0 0 64 64'>  <g transform='rotate(-14 32 32)' stroke='#1a1a1a' stroke-width='3.4' stroke-linejoin='round' stroke-linecap='round'>    <path d='M46 21 L46 28' />    <rect x='18.5' y='7.5' width='27' height='49' rx='6' fill='#fffdf7'/>    <rect x='23.5' y='15.5' width='17' height='17.5' rx='1.5' fill='none' stroke-width='2.4'/>    <path d='M28.5 11.8 L35.5 11.8' stroke-width='2.2'/>    <circle cx='32' cy='43' r='5' fill='none' stroke-width='2.4'/>  </g>  <g transform='rotate(-14 32 32)' fill='#1a1a1a'>    <circle cx='32' cy='43' r='1.6'/>  </g></svg>";
+var ICON = "<svg viewBox='0 0 64 64'>  <g transform='rotate(-14 32 32)' stroke='#1a1a1a' stroke-width='3.4' stroke-linejoin='round' stroke-linecap='round'>    <path d='M46 21 L46 28' />    <rect x='18.5' y='7.5' width='27' height='49' rx='6' fill='#fff'/>    <rect x='23.5' y='15.5' width='17' height='17.5' rx='1.5' fill='none' stroke-width='2.4'/>    <path d='M28.5 11.8 L35.5 11.8' stroke-width='2.2'/>    <circle cx='32' cy='43' r='5' fill='none' stroke-width='2.4'/>  </g>  <g transform='rotate(-14 32 32)' fill='#1a1a1a'>    <circle cx='32' cy='43' r='1.6'/>  </g></svg>";
 
 var PAGE = [
   "<!DOCTYPE html><html><head><meta charset='utf-8'>",
-  "<style>body{font-family:ui-monospace,Menlo,Consolas,monospace;background:#fffdf7;color:#111;margin:0}",
+  "<style>body{font-family:ui-monospace,Menlo,Consolas,monospace;background:#fff;color:#111;margin:0}",
   "#wake{max-width:420px;margin:16vh auto 0;padding:0 30px;font-size:14px;line-height:1.6;text-align:center}",
-  "#wake svg{width:64px;height:64px;animation:bob 2.6s ease-in-out infinite}",
-  "@keyframes bob{50%{transform:translateY(-4px) rotate(4deg)}}",
+  "#wake svg{width:64px;height:64px;transform-origin:50% 70%;animation:buzz 2.4s ease-in-out infinite}",
+  "@keyframes buzz{0%,40%,100%{transform:rotate(0)}48%{transform:rotate(-10deg)}52%{transform:rotate(10deg)}56%{transform:rotate(-9deg)}60%{transform:rotate(9deg)}64%{transform:rotate(-5deg)}68%{transform:rotate(4deg)}72%{transform:rotate(0)}}",
   ".zz{display:inline-block;color:#777;animation:zz 2.4s ease-in-out infinite}",
   "@keyframes zz{0%{opacity:0;transform:translate(0,4px)}50%{opacity:1}100%{opacity:0;transform:translate(6px,-8px)}}</style></head><body>",
   "<div id='wake'>" + ICON + "<span class='zz'>z</span><span class='zz' style='animation-delay:.8s'>z</span>",

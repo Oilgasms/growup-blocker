@@ -6,7 +6,7 @@
 <title>Phone</title>
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <style>
-  :root { --ink: #111; --fade: #777; --line: #d6d0c2; --paper: #fffdf7; --red: #111; --blue: #111; --blush: #ef9a9a; }
+  :root { --ink: #111; --fade: #777; --line: #d0d0d0; --paper: #fff; --red: #111; --blue: #111; --blush: #ef9a9a; }
   /* the phone's Messages colours, when colour is on there: new in red, drafts in blue */
   body.colour { --red: #c81e2e; --blue: #1f4fb8; }
   * { box-sizing: border-box; }
@@ -26,8 +26,24 @@
   .page button:not(.x):active, #compose button:active, #loginForm button:active { transform: translate(2px, 2px); box-shadow: 0 0 0 var(--ink); }
   .ico { width: 1em; height: 1em; vertical-align: -0.15em; color: var(--ink); }
   .doodle { display: block; margin: 0 auto 10px; width: 56px; height: 56px; color: var(--ink); }
-  .doodle.sleepy { animation: bob 3.2s ease-in-out infinite; }
-  @keyframes bob { 50% { transform: translateY(-3px) rotate(-2deg); } }
+  /* receipt printer: things feed out line by line; the little phone dozes, and now and then buzzes */
+  @media (prefers-reduced-motion: no-preference) {
+    .print { animation: print .6s steps(10, end) backwards; }
+    @keyframes print { from { clip-path: inset(0 0 100% 0); transform: translateY(-8px); } to { clip-path: inset(0 0 0 0); transform: none; } }
+    .feed { animation: feed .9s steps(14, end) backwards; }
+    @keyframes feed { from { clip-path: inset(-80px -20px 100% -20px); } to { clip-path: inset(-80px -20px -20px -20px); } }
+    .doodle.sleepy { animation: idle 7s ease-in-out infinite; transform-origin: 50% 70%; }
+    @keyframes idle { 0%, 55%, 100% { transform: translateY(0) rotate(0); } 25% { transform: translateY(-3px) rotate(-2deg); }
+      62% { transform: rotate(-9deg); } 65% { transform: rotate(9deg); } 68% { transform: rotate(-8deg); } 71% { transform: rotate(8deg); }
+      74% { transform: rotate(-5deg); } 77% { transform: rotate(4deg); } 80% { transform: rotate(0); } }
+    .ring { animation: ring .9s ease-in-out; transform-origin: 50% 70%; }
+    @keyframes ring { 0%, 100% { transform: rotate(0); } 10% { transform: rotate(-16deg); } 20% { transform: rotate(16deg); }
+      30% { transform: rotate(-13deg); } 40% { transform: rotate(13deg); } 50% { transform: rotate(-9deg); } 60% { transform: rotate(9deg); }
+      70% { transform: rotate(-5deg); } 80% { transform: rotate(4deg); } }
+    #tabs .brand:hover .ico { animation: ring .9s ease-in-out; transform-origin: 50% 70%; }
+    .caret::after { content: "▌"; animation: blink .7s steps(1) infinite; }
+    @keyframes blink { 50% { opacity: 0; } }
+  }
   .zz { display: inline-block; font-size: 11px; color: var(--fade); animation: zz 2.4s ease-in-out infinite; }
   @keyframes zz { 0% { opacity: 0; transform: translate(0, 4px); } 50% { opacity: 1; } 100% { opacity: 0; transform: translate(6px, -8px); } }
   .tear { height: 7px; background:
@@ -326,7 +342,7 @@
 const $ = id => document.getElementById(id);
 let current = null;        // {thread, to, name}
 let threadsTimer = null, logTimer = null;
-let lastLogKey = "";
+let lastLogKey = "", lastUnread = 0, printed = new Set(), printedFor = null;
 
 // The phone can go quiet for a while (asleep, off Wi-Fi, server restarting): keep trying, and say so after a couple of misses.
 let misses = 0;
@@ -362,6 +378,8 @@ function showLogin(msg) {
   clearInterval(threadsTimer); clearInterval(logTimer);
   $("shell").classList.add("hidden");
   $("login").classList.remove("hidden");
+  reprint($("login"), "feed");
+  setTimeout(() => ring(document.querySelector("#login .doodle")), 900);
   $("loginErr").textContent = msg || "";
   $("code").value = "";
   $("code").focus();
@@ -401,6 +419,8 @@ async function loadThreads() {
   }
   box.scrollTop = keep;
   document.title = (unread ? "(" + unread + ") " : "") + "Phone";
+  if (unread > lastUnread) ring(document.querySelector("#tabs .brand .ico"));
+  lastUnread = unread;
   $("tb-texts").textContent = unread ? unread : "";
 }
 
@@ -442,6 +462,8 @@ async function loadLog(scroll) {
   }
   $("compose").classList.toggle("hidden", !!j.group);
   log.textContent = "";
+  const fresh = printedFor === current.thread && printed.size > 0;   // not the first look at this one
+  if (printedFor !== current.thread) { printed = new Set(); printedFor = current.thread; }
   let day = "";
   for (const m of j.messages) {
     const d = new Date(m.date).toDateString();
@@ -455,6 +477,9 @@ async function loadLog(scroll) {
       box.append(img);
     }
     box.append(el("div", "meta", m.failed ? "didn't send" : m.pending ? "sending…" : when(m.date, true)));
+    const mk = (m.mine ? "1" : "0") + (m.body || "") + "|" + (m.pending ? "" : m.date);
+    if (fresh && !printed.has(mk) && !printed.has((m.mine ? "1" : "0") + (m.body || "") + "|")) box.classList.add("print");
+    printed.add(mk);
     log.append(box);
   }
   if (atBottom) log.scrollTop = log.scrollHeight;
@@ -541,7 +566,20 @@ function pick(name, number) {
 
 // ================================================================ the other tabs
 function fmtSize(b) { return b < 1024 ? b + " B" : b < 1048576 ? Math.round(b / 1024) + " KB" : (b / 1048576).toFixed(1) + " MB"; }
-function say(id, text, bad) { const m = $(id); m.textContent = text || ""; m.classList.toggle("bad", !!bad); }
+function say(id, text, bad) { const m = $(id); m.classList.toggle("bad", !!bad); type(m, text || ""); }
+// a line of text typed out like a receipt printer (at once if motion is turned down)
+function type(node, text, speed) {
+  clearInterval(node._typing);
+  if (!text || matchMedia("(prefers-reduced-motion: reduce)").matches) { node.textContent = text; return; }
+  let i = 0; node.textContent = ""; node.classList.add("caret");
+  node._typing = setInterval(() => {
+    i = Math.min(text.length, i + 2); node.textContent = text.slice(0, i);
+    if (i >= text.length) { clearInterval(node._typing); node.classList.remove("caret"); }
+  }, speed || 16);
+}
+// run an animation again on something already shown
+function reprint(node, cls) { if (!node) return; node.classList.remove(cls || "print"); void node.offsetWidth; node.classList.add(cls || "print"); }
+function ring(node) { if (!node) return; node.classList.remove("ring"); void node.getBoundingClientRect(); node.classList.add("ring"); }
 let view = "app";
 for (const b of document.querySelectorAll("#tabs .tab")) b.addEventListener("click", () => show(b.dataset.v));
 // the little phone, drawn big: sleepy = bobbing a little
@@ -559,16 +597,19 @@ for (const pg of document.querySelectorAll(".page")) {
 }
 function stampTime() {
   const t = new Date().toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-  for (const s of document.querySelectorAll(".receipt-end .stamp")) s.textContent = "* * *  " + t.toUpperCase() + "  * * *";
+  for (const s of document.querySelectorAll(".receipt-end .stamp")) if (s.offsetParent) type(s, "* * *  " + t.toUpperCase() + "  * * *", 28);
+    else s.textContent = "* * *  " + t.toUpperCase() + "  * * *";
 }
 function show(v) {
-  stampTime();
   if (view === "notesView" && v !== view) flushNote();
   view = v;
   for (const b of document.querySelectorAll("#tabs .tab")) b.classList.toggle("on", b.dataset.v === v);
   for (const id of ["app", "dropView", "notesView", "listsView", "readView", "calView", "fromView"]) $(id).classList.toggle("hidden", id !== v);
   ({ dropView: loadDrops, notesView: loadNotes, listsView: loadLists, readView: () => { loadBooks(); loadWatch(); }, calView: loadCal, fromView: loadFrom })[v]?.();
   if (v === "app") $("text").focus();
+  const pg = document.querySelector("#" + v + " .page");      // the page feeds out like a receipt
+  if (pg) reprint(pg, "feed");
+  stampTime();
 }
 
 // ---- drop
