@@ -1088,6 +1088,11 @@ public class LauncherActivity extends Activity {
         if (mc == null) { showPlayPage(false); restoreFocus(focusTag); return; }
         final boolean playing = Media.isPlaying(mc);
         final String pkg = mc.getPackageName();
+        if (Media.isPodcast(mc)) {                                    // recent listening: where you stopped
+            PodRecent.heard(this, mc);
+            String now = Media.title(mc) + "|" + playing;
+            if (!now.equals(podHeard)) { podHeard = now; renderPods(); }
+        }
         if (playing && Sections.on(this, "mixtape")) {
             final Context app = getApplicationContext();
             new Thread(new Runnable() { public void run() { Mixtape.seen(app, mc); } }).start();
@@ -1411,6 +1416,7 @@ public class LauncherActivity extends Activity {
             if (homeScroll == null || playPage == null || playPage.getVisibility() == View.GONE) return;
             boolean on = watched != null && Media.isPlaying(watched) && (homeScroll.isOn(playPage) || lyricsDlg != null);
             if (on && playTicks++ % 3 == 0) updateProgress(watched);
+            if (on && playTicks % 30 == 0 && Media.isPodcast(watched)) PodRecent.heard(LauncherActivity.this, watched);
             if (on) updateLyrics();
             handler.postDelayed(this, 1000);
         }
@@ -4386,11 +4392,30 @@ public class LauncherActivity extends Activity {
         restoreFocus(focusTag);
     }
 
-    /** PODCASTS: search, the newest few (OK plays), up next and subscriptions. */
+    private String podHeard = "";
+
+    /** PODCASTS: carry on (recent listening, OK picks up where you stopped), search, the newest few, and more. */
     private void renderPods() {
         if (podBox == null || podBox.getVisibility() == View.GONE) return;
         Object focusTag = focusedTag();
         podBox.removeAllViews();
+        final Podcasts pods = Podcasts.shared();
+        boolean awake = pods != null && pods.browsing();
+
+        // CARRY ON: the last few you listened to and didn't finish
+        org.json.JSONArray rec = PodRecent.all(this);
+        MediaController mc = watched != null && Media.isPodcast(watched) ? watched : null;
+        String playingNow = mc != null && Media.isPlaying(mc) ? Media.title(mc) : null;
+        int shown = 0;
+        for (int i = 0; i < rec.length() && shown < 4; i++) {
+            org.json.JSONObject o = rec.optJSONObject(i);
+            if (o == null || PodRecent.finished(o)) continue;
+            if (shown++ == 0) podBox.addView(sectionLabel("CARRY ON"));
+            podBox.addView(recentRow(o, o.optString("t").equals(playingNow)));
+        }
+        int done = 0;
+        for (int i = 0; i < rec.length(); i++) if (PodRecent.finished(rec.optJSONObject(i))) done++;
+
         TextView box = make(12.5f, INK);
         box.setText("▸ search podcasts…");
         int v = (int) (8 * d);
@@ -4398,9 +4423,14 @@ public class LauncherActivity extends Activity {
         box.setOnClickListener(new View.OnClickListener() {
             public void onClick(View x) { startActivity(new Intent(LauncherActivity.this, PodcastActivity.class).putExtra("screen", "search")); }
         });
-        podBox.addView(new FrameBox(this, dpad(box, INK, "pods:search"), d));
-        final Podcasts pods = Podcasts.shared();
-        if (pods == null || !pods.browsing()) {
+        FrameBox fb = new FrameBox(this, dpad(box, INK, "pods:search"), d);
+        if (shown > 0) {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.topMargin = (int) (10 * d);
+            podBox.addView(fb, lp);
+        } else podBox.addView(fb);
+
+        if (!awake) {
             String why = Podcasts.sharedWhy();
             TextView t = make(11, FADE);
             t.setText(why == null ? "asking AntennaPod…" : "AntennaPod is asleep  ▸ wake it");
@@ -4419,13 +4449,15 @@ public class LauncherActivity extends Activity {
                     Object ft = focusedTag();
                     list.removeAllViews();
                     if (items.isEmpty()) list.addView(row("nothing new", ""));
-                    for (int i = 0; i < Math.min(4, items.size()); i++) list.addView(podRow(pods, items.get(i)));
+                    for (int i = 0; i < Math.min(3, items.size()); i++) list.addView(podRow(pods, items.get(i)));
                     restoreFocus(ft);
                 }
             });
         }
         podBox.addView(sectionLabel("MORE"));
-        for (final String[] m : new String[][]{{"up next (queue)", "queue"}, {"subscriptions", "subs"}, {"all podcasts", ""}}) {
+        for (final String[] m : new String[][]{{"up next (queue)", "queue"}, {"subscriptions", "subs"}, {"all podcasts", ""},
+                {done > 0 ? "finished lately · " + done : "", "finished"}}) {
+            if (m[0].isEmpty()) continue;
             TextView l = make(11.5f, INK);
             l.setText(m[0]);
             TextView r = make(10, FADE);
@@ -4433,14 +4465,100 @@ public class LauncherActivity extends Activity {
             LinearLayout row = leaderRow(l, r, 5);
             row.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View x) {
+                    if (m[1].equals("finished")) { finishedDialog(); return; }
                     Intent i = new Intent(LauncherActivity.this, PodcastActivity.class);
                     if (!m[1].isEmpty()) i.putExtra("screen", m[1]);
                     startActivity(i);
                 }
             });
-            podBox.addView(dpad(row, INK, "pods:" + m[0]));
+            podBox.addView(dpad(row, INK, "pods:" + m[1]));
         }
         restoreFocus(focusTag);
+    }
+
+    /** A recent episode: cover, title, the show and what's left, a bar. OK carries on; hold forgets it. */
+    private View recentRow(final org.json.JSONObject o, boolean playingNow) {
+        LinearLayout r = new LinearLayout(this);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(0, (int) (4 * d), 0, (int) (4 * d));
+        int side = (int) (30 * d);
+        android.widget.ImageView iv = new android.widget.ImageView(this);
+        iv.setScaleType(android.widget.ImageView.ScaleType.FIT_XY);
+        GradientDrawable frame = new GradientDrawable();
+        frame.setStroke(Math.max(1, (int) d), INK);
+        iv.setForeground(frame);
+        Podcasts.cover(this, iv, PodRecent.description(o), 20);
+        r.addView(iv, new LinearLayout.LayoutParams(side, side));
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        cp.leftMargin = (int) (8 * d);
+        r.addView(col, cp);
+        TextView t = make(11, INK);
+        t.setTypeface(Fonts.monoBold(this));
+        t.setSingleLine(true);
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        t.setText((playingNow ? "▶ " : "") + o.optString("t"));
+        col.addView(t);
+        TextView s2 = make(9.5f, FADE);
+        s2.setSingleLine(true);
+        s2.setEllipsize(TextUtils.TruncateAt.END);
+        String left = PodRecent.left(o);
+        s2.setText(o.optString("show") + (left.isEmpty() ? "" : (o.optString("show").isEmpty() ? "" : " · ") + left));
+        col.addView(s2);
+        if (o.optLong("dur") > 0) {
+            TextView b = make(7.5f, INK);
+            b.setText(PodRecent.bar(o, 16));
+            b.setLetterSpacing(-0.05f);
+            col.addView(b);
+        }
+        final String title = o.optString("t"), show = o.optString("show");
+        r.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View x) { carryOn(o); }
+        });
+        r.setOnLongClickListener(new View.OnLongClickListener() {
+            public boolean onLongClick(View x) {
+                PodRecent.forget(LauncherActivity.this, title, show);
+                Toast.makeText(LauncherActivity.this, "Taken off: " + title, Toast.LENGTH_SHORT).show();
+                renderPods();
+                return true;
+            }
+        });
+        return dpad(r, INK, "pods:recent:" + title);
+    }
+
+    /** Pick up where you stopped: AntennaPod's paused episode just plays; any other, AntennaPod opens at its saved place. */
+    private void carryOn(org.json.JSONObject o) {
+        String t = o.optString("t");
+        MediaController mc = watched != null && Media.isPodcast(watched) ? watched : Media.current(this);
+        if (mc != null && Media.isPodcast(mc) && t.equals(Media.title(mc))) {
+            if (Media.isPlaying(mc)) { if (homeScroll != null) homeScroll.snapTo(playPage); }
+            else { mc.getTransportControls().play(); Toast.makeText(this, "▶ " + t, Toast.LENGTH_SHORT).show(); }
+            return;
+        }
+        Podcasts pods = Podcasts.shared();
+        if (pods == null) {
+            Toast.makeText(this, "Waking AntennaPod. Press it again in a moment.", Toast.LENGTH_LONG).show();
+            launchPackage(Podcasts.PKG);
+            return;
+        }
+        if (!o.optString("id").isEmpty()) pods.playId(o.optString("id"));
+        else pods.playSearch(t);
+        Toast.makeText(this, "▶ " + t + (o.optLong("pos") > 0 ? " · from " + PodRecent.clock(o.optLong("pos")) : ""), Toast.LENGTH_SHORT).show();
+    }
+
+    /** The ones heard to the end, in case one needs playing again. */
+    private void finishedDialog() {
+        final org.json.JSONArray rec = PodRecent.all(this);
+        final List<org.json.JSONObject> fin = new java.util.ArrayList<>();
+        for (int i = 0; i < rec.length(); i++) if (PodRecent.finished(rec.optJSONObject(i))) fin.add(rec.optJSONObject(i));
+        if (fin.isEmpty()) return;
+        String[] names = new String[fin.size()];
+        for (int i = 0; i < names.length; i++) names[i] = fin.get(i).optString("t") + " · " + fin.get(i).optString("show");
+        android.app.AlertDialog dlg = new android.app.AlertDialog.Builder(this).setTitle("Finished lately")
+                .setItems(names, (dl, w) -> carryOn(fin.get(w))).setNegativeButton("Close", null).create();
+        dlg.show();
+        Contrast.watch(dlg.getWindow());
     }
 
     /** A printed cover, the episode in bold, the show underneath; OK plays it in AntennaPod. */

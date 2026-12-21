@@ -326,6 +326,11 @@ final class Podcasts {
         }
     }
 
+    /** Play one episode by AntennaPod's own id (it starts from where you stopped). */
+    void playId(String id) {
+        try { if (ctl != null) ctl.getTransportControls().playFromMediaId(id, new android.os.Bundle()); } catch (Exception ignored) {}
+    }
+
     /** Play AntennaPod's best match for what was typed (its own search, across every episode). */
     void playSearch(String q) {
         try { if (ctl != null) ctl.getTransportControls().playFromSearch(q, new android.os.Bundle()); } catch (Exception ignored) {}
