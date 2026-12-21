@@ -23,7 +23,12 @@ import java.util.Locale;
 public class ReadingActivity extends ToolActivity {
     private String open;                     // the book being looked at, or null for the list
 
-    @Override protected void onCreate(Bundle b) { super.onCreate(b); list(null); }
+    @Override protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        list(null);
+        String u = BookTracker.url(this);                       // a new link: bring the sheet's books in once
+        if (u != null && !u.equals(getSharedPreferences("books", MODE_PRIVATE).getString("pulled", ""))) pullSheet(true);
+    }
 
     @Override public void onBackPressed() {
         if (open != null) { String t = open; open = null; list("b:" + t); }
@@ -64,6 +69,7 @@ public class ReadingActivity extends ToolActivity {
         }
         if (want == 0) para("Look a book up (the ? line on the apps page) and pick ☆ want to read, or add one here.", FADE, 10.5f);
         row("+ add a book", "", false, v -> addDialog(), "add");
+        if (BookTracker.setUp(this)) row("bring in your book tracker", "↻", false, v -> pullSheet(false), "pull");
 
         if (done > 0) {
             label("READ  ·  " + done);
@@ -71,7 +77,7 @@ public class ReadingActivity extends ToolActivity {
                 JSONObject o = l.optJSONObject(i);
                 if (!Books.DONE.equals(o.optString("s"))) continue;
                 final String t = o.optString("t");
-                row(t, stars(o.optInt("r")) + " ▸", false, v -> book(t), "b:" + t);
+                row(t, stars(o.optDouble("r", 0)) + (BookTracker.setUp(this) && o.optLong("sheet") == 0 ? " ·" : "") + " ▸", false, v -> book(t), "b:" + t);
                 String under = by(o);
                 if (o.optLong("fin") > 0) under += (under.isEmpty() ? "" : " · ") + "finished " + day(o.optLong("fin"));
                 if (!under.isEmpty()) small(under);
@@ -103,15 +109,25 @@ public class ReadingActivity extends ToolActivity {
             if (o.optLong("st") > 0) small("started " + day(o.optLong("st")));
             row("finished it", "✓", false, v -> {
                 Books.update(this, t, obj("s", Books.DONE, "fin", System.currentTimeMillis(), "p", Math.max(o.optInt("n"), o.optInt("p"))));
-                toast("Finished: " + t);
+                toast("Finished! Give it stars and a few words" + (BookTracker.setUp(this) ? ", then add it to your book tracker." : "."));
                 book(t);
                 focus("stars");
             }, "finish");
             row("back to want to read", "", false, v -> { Books.update(this, t, obj("s", Books.WANT)); book(t); }, "unstart");
         } else if (Books.DONE.equals(s)) {
             label("YOUR STARS");
-            row(stars(o.optInt("r")), "◂ ▸", true, v -> {}, "stars");
+            row(stars(o.optDouble("r", 0)), "◂ ▸", true, v -> {}, "stars");
             if (o.optLong("fin") > 0) small("finished " + day(o.optLong("fin")) + (o.optLong("st") > 0 ? " · " + days(o.optLong("st"), o.optLong("fin")) : ""));
+            label("YOUR REVIEW");
+            String rv = o.optString("review");
+            row(rv.isEmpty() ? "write a few words" : "change it", "✎", rv.isEmpty(), v -> reviewDialog(t), "review");
+            if (!rv.isEmpty()) para(rv, INK, 11.5f);
+            label("BOOK TRACKER");
+            if (!BookTracker.setUp(this)) small("Paste your book tracker link in setup (APPS ▸ setup) and finished books go into the sheet.");
+            else if (o.optLong("sheet") > 0) {
+                small("In your book tracker ✓");
+                row("send it again", "▸", false, v -> sendToSheet(t), "sheet");
+            } else row(sending ? "sending…" : "add it to your book tracker", "▸", true, v -> sendToSheet(t), "sheet");
             row("read it again", "", false, v -> { Books.update(this, t, obj("s", Books.READING, "p", 0, "st", System.currentTimeMillis())); book(t); focus("page"); }, "again");
         } else {
             row("start reading", "▸", true, v -> {
@@ -167,7 +183,7 @@ public class ReadingActivity extends ToolActivity {
                 return true;
             }
             if (o != null && "stars".equals(f.getTag())) {
-                Books.update(this, open, obj("r", Math.max(0, Math.min(5, o.optInt("r") + dir))));
+                Books.update(this, open, obj("r", Math.max(0, Math.min(5, o.optDouble("r", 0) + dir * 0.5))));
                 book(open);
                 focus("stars");
                 return true;
@@ -269,11 +285,62 @@ public class ReadingActivity extends ToolActivity {
         return b.toString();
     }
 
-    private static String stars(int r) {
+    /** ★★★½☆ 3.5 */
+    static String stars(double r) {
         if (r <= 0) return "no stars yet";
         StringBuilder b = new StringBuilder();
-        for (int i = 1; i <= 5; i++) b.append(i <= r ? '★' : '☆');
-        return b.toString();
+        for (int i = 1; i <= 5; i++) b.append(i <= r ? "★" : i - 0.5 <= r ? "½" : "☆");
+        return b + " " + (r == Math.floor(r) ? String.valueOf((int) r) : String.valueOf(r));
+    }
+
+    private boolean sending;
+
+    private void sendToSheet(final String t) {
+        if (sending) return;
+        sending = true;
+        book(t);
+        focus("sheet");
+        new Thread(() -> {
+            String why = BookTracker.send(getApplicationContext(), t);
+            h.post(() -> {
+                sending = false;
+                toast(why == null ? "In your book tracker: " + t : why);
+                if (t.equals(open)) { book(t); focus(why == null ? "again" : "sheet"); }
+            });
+        }).start();
+    }
+
+    private void reviewDialog(final String t) {
+        JSONObject o = Books.find(this, t);
+        if (o == null) return;
+        final EditText e = field("what you thought", InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        e.setSingleLine(false);
+        e.setMinLines(4);
+        e.setText(o.optString("review"));
+        e.setSelection(e.length());
+        AlertDialog dlg = new AlertDialog.Builder(this).setTitle(t).setView(e)
+                .setPositiveButton("Save", (dl, w) -> {
+                    Books.update(this, t, obj("review", e.getText().toString().trim()));
+                    book(t);
+                    focus(BookTracker.setUp(this) ? "sheet" : "review");
+                })
+                .setNegativeButton("Cancel", null).create();
+        dlg.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+        dlg.show();
+        Contrast.watch(dlg.getWindow());
+        e.requestFocus();
+    }
+
+    /** Your book tracker's rows into READ: once by itself when the link is new, and on "bring in" after that. */
+    private void pullSheet(boolean quiet) {
+        new Thread(() -> {
+            int n = BookTracker.pull(getApplicationContext());
+            getSharedPreferences("books", MODE_PRIVATE).edit().putString("pulled", BookTracker.url(this)).apply();
+            h.post(() -> {
+                if (!quiet || n > 0) toast(n < 0 ? "Couldn't reach your book tracker" : n == 0 ? "Nothing new in your book tracker" : n + (n == 1 ? " book" : " books") + " from your book tracker");
+                if (open == null && !isFinishing()) list(null);
+            });
+        }).start();
     }
 
     private static int readThisYear(JSONArray l) {

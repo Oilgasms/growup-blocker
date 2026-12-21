@@ -620,9 +620,10 @@ for (const f of document.querySelectorAll(".addForm")) {
 $("clearGroc").addEventListener("click", () => listOp({ list: "groceries", op: "clear" }));
 
 // ---- reading
-let openBook = null;
-async function loadBooks() { try { drawBooks((await api("/api/books")).books); } catch (e) {} }
-async function bookOp(o) { try { drawBooks((await api("/api/book", o)).books); } catch (e) { say("bookMsg", e.message, true); } }
+let openBook = null, booksTracker = false;
+function stars(r) { let t = ""; for (let i = 1; i <= 5; i++) t += i <= r ? "★" : i - 0.5 <= r ? "½" : "☆"; return t + " " + r; }
+async function loadBooks() { try { const j = await api("/api/books"); booksTracker = !!j.tracker; drawBooks(j.books); } catch (e) {} }
+async function bookOp(o) { try { const j = await api("/api/book", o); booksTracker = !!j.tracker; drawBooks(j.books); } catch (e) { say("bookMsg", e.message, true); } }
 function drawBooks(list) {
   const box = $("books"); box.textContent = "";
   for (const [s, head] of [["reading", "READING NOW"], ["want", "WANT TO READ"], ["done", "READ"]]) {
@@ -633,13 +634,15 @@ function drawBooks(list) {
       const d = el("div", "book"), h = el("div", "head");
       let right = b.a ? "by " + b.a : "";
       if (s === "reading" && b.p) right += (right ? " · " : "") + "p." + b.p + (b.n ? " of " + b.n : "");
-      if (s === "done" && b.r) right += (right ? " · " : "") + "★".repeat(b.r) + "☆".repeat(5 - b.r);
+      if (s === "done" && b.r) right += (right ? " · " : "") + stars(b.r);
+      if (s === "done" && booksTracker && !b.sheet) right += " · not in sheet";
       h.append(el("span", "t", b.t), el("span", "note", right));
       h.addEventListener("click", () => { openBook = openBook === b.t ? null : b.t; drawBooks(list); });
       d.append(h);
       if (openBook === b.t) {
         const m = el("div", "more"), act = el("div", "row");
         const btn = (label, o) => { const x = el("button", null, label); x.addEventListener("click", () => bookOp(Object.assign({ title: b.t }, o))); act.append(x); };
+        const after = [];
         if (s === "want") btn("START READING", { op: "start" });
         if (s === "reading") {
           const pg = el("input", "num"); pg.type = "number"; pg.min = 0; pg.value = b.p || ""; pg.placeholder = "page";
@@ -651,15 +654,34 @@ function drawBooks(list) {
           btn("back to want", { op: "want" });
         }
         if (s === "done") {
-          const st = el("span", "stars");
-          for (let i = 1; i <= 5; i++) { const x = el("button", null, i <= (b.r || 0) ? "★" : "☆"); x.title = i + " of 5"; x.addEventListener("click", () => bookOp({ title: b.t, op: "stars", stars: i === b.r ? 0 : i })); st.append(x); }
-          act.append(el("span", null, "your stars"), st);
+          const sel = el("select");
+          for (let v = 0; v <= 5; v += 0.5) { const op = el("option", null, v ? stars(v) : "no stars"); op.value = v; if (v === (b.r || 0)) op.selected = true; sel.append(op); }
+          sel.addEventListener("change", () => bookOp({ title: b.t, op: "stars", stars: +sel.value }));
+          act.append(el("span", null, "your stars"), sel);
           btn("read it again", { op: "start" });
+          const rv = el("textarea"); rv.rows = 3; rv.style.width = "100%"; rv.placeholder = "your review: what you thought"; rv.value = b.review || "";
+          const rvSave = el("button", null, "save review");
+          rvSave.addEventListener("click", () => bookOp({ title: b.t, op: "review", review: rv.value }));
+          const tr = el("div", "row"); tr.style.marginTop = "8px";
+          if (!booksTracker) tr.append(el("span", "note", "Paste your book tracker link in the phone's setup to send finished books to the sheet."));
+          else {
+            const send = el("button", null, b.sheet ? "send to book tracker again" : "ADD TO BOOK TRACKER ▸");
+            send.addEventListener("click", async () => {
+              send.disabled = true; say("bookMsg", "Sending to your book tracker…");
+              try {
+                await api("/api/book", { title: b.t, op: "review", review: rv.value });
+                const r = await api("/api/book", { title: b.t, op: "sheet" });
+                say("bookMsg", "“" + b.t + "” is in your book tracker."); drawBooks(r.books);
+              } catch (err) { say("bookMsg", err.message, true); send.disabled = false; }
+            });
+            tr.append(send, el("span", "note", b.sheet ? "in the sheet ✓" : "not in the sheet yet"));
+          }
+          after.push(rv, rvSave, tr);
         }
         const rm = el("button", "x", "take it off the list");
         rm.addEventListener("click", () => { if (confirm("Take “" + b.t + "” off the list?")) bookOp({ title: b.t, op: "remove" }); });
         act.append(rm);
-        m.append(act);
+        m.append(act, ...after);
         if (b.about) m.append(el("div", "about", b.about));
         d.append(m);
       }

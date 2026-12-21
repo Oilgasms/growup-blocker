@@ -99,7 +99,7 @@ final class Desk {
             }
 
             // ---- reading
-            case "/api/books": return new JSONObject().put("books", books(c));
+            case "/api/books": return new JSONObject().put("books", books(c)).put("tracker", BookTracker.setUp(c));
             case "/api/book": {
                 if (!post) return null;
                 String op = in.optString("op"), title = in.optString("title").trim();
@@ -117,9 +117,14 @@ final class Desk {
                 else if (op.equals("want")) Books.update(c, title, o("s", Books.WANT));
                 else if (op.equals("finish")) Books.update(c, title, o("s", Books.DONE, "fin", System.currentTimeMillis()));
                 else if (op.equals("page")) Books.update(c, title, o("p", Math.max(0, in.optInt("page")), "n", Math.max(0, in.optInt("pages"))));
-                else if (op.equals("stars")) Books.update(c, title, o("r", Math.max(0, Math.min(5, in.optInt("stars")))));
+                else if (op.equals("stars")) Books.update(c, title, o("r", Math.max(0, Math.min(5, Math.round(in.optDouble("stars", 0) * 2) / 2.0))));
+                else if (op.equals("review")) Books.update(c, title, o("review", in.optString("review").trim()));
+                else if (op.equals("sheet")) {
+                    String why = BookTracker.send(c, title);
+                    if (why != null) return err(why);
+                }
                 else if (op.equals("remove")) Books.remove(c, title);
-                return new JSONObject().put("books", books(c));
+                return new JSONObject().put("books", books(c)).put("tracker", BookTracker.setUp(c));
             }
 
             // ---- calendar
@@ -289,7 +294,8 @@ final class Desk {
                     b.append("- ").append(o.optString("t"));
                     if (!o.optString("a").isEmpty()) b.append(" — ").append(o.optString("a"));
                     if (s[0].equals(Books.READING) && o.optInt("p") > 0) b.append("  (p.").append(o.optInt("p")).append(o.optInt("n") > 0 ? " of " + o.optInt("n") : "").append(")");
-                    if (s[0].equals(Books.DONE) && o.optInt("r") > 0) b.append("  ").append(o.optInt("r")).append("/5");
+                    if (s[0].equals(Books.DONE) && o.optDouble("r", 0) > 0) b.append("  ").append(ReadingActivity.stars(o.optDouble("r")));
+                    if (s[0].equals(Books.DONE) && !o.optString("review").isEmpty()) b.append("\n    ").append(o.optString("review"));
                     b.append('\n');
                 }
             }
@@ -396,7 +402,7 @@ final class Desk {
         JSONArray l = Books.all(c), out = new JSONArray();
         for (int i = 0; i < l.length(); i++) {
             JSONObject o = l.getJSONObject(i), b = new JSONObject();
-            for (String k : new String[]{"t", "a", "s", "p", "n", "r", "at", "st", "fin"}) if (o.has(k)) b.put(k, o.get(k));
+            for (String k : new String[]{"t", "a", "s", "p", "n", "r", "at", "st", "fin", "review", "sheet", "cover"}) if (o.has(k)) b.put(k, o.get(k));
             Ask.Answer a = o.has("c") ? Ask.Answer.decode(o.optString("c")) : null;
             if (a != null) {
                 StringBuilder about = new StringBuilder();

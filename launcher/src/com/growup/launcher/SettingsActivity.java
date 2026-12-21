@@ -28,7 +28,7 @@ import android.widget.Toast;
  */
 public class SettingsActivity extends Activity {
 
-    private EditText bible, workout, news, skip, foxNames, lbMe, friends, almanac;
+    private EditText bible, workout, news, skip, foxNames, lbMe, friends, almanac, books;
     private float d;
 
     @Override
@@ -90,6 +90,12 @@ public class SettingsActivity extends Activity {
         col.addView(note("The GitHub repo of your town (owner/repo), or a link to its data/almanac.json. "
                 + "The ALMANAC tool draws its charts from it."));
 
+        col.addView(label("Book tracker link"));
+        books = field(p.getString(BookTracker.PREF_URL, ""));
+        col.addView(books);
+        col.addView(note("From the book tracker Apps Script (books/apps-script/books.gs) after you deploy it and run setupBooks. "
+                + "Finished books on the reading list go into your BOOK TRACKER sheet, and the sheet's books come into READ."));
+
         Button save = button("Save");
         save.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
@@ -102,6 +108,7 @@ public class SettingsActivity extends Activity {
                         .putString(Films.PREF_ME, lbMe.getText().toString().trim())
                         .putString(Films.PREF_FRIENDS, friends.getText().toString().trim())
                         .putString(AlmanacActivity.PREF_URL, almanac.getText().toString().trim())
+                        .putString(BookTracker.PREF_URL, books.getText().toString().trim())
                         .apply();
                 Toast.makeText(SettingsActivity.this, "Saved", Toast.LENGTH_SHORT).show();
             }
