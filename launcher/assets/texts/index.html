@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Texts</title>
+<title>Phone</title>
 <style>
   :root { --ink: #111; --fade: #777; --line: #c8c8c8; --paper: #fff; --red: #111; --blue: #111; }
   /* the phone's Messages colours, when colour is on there: new in red, drafts in blue */
@@ -67,6 +67,72 @@
   #count { font-size: 11px; }
   #empty { margin: auto; text-align: center; color: var(--fade); }
   #err { color: #b00; padding: 0 22px; min-height: 0; }
+  /* the tabs along the top */
+  #tabs { display: flex; align-items: stretch; border-bottom: 1.5px solid var(--ink); height: 44px; overflow-x: auto; }
+  #tabs .brand { padding: 0 16px; display: flex; align-items: center; font-weight: bold; letter-spacing: .08em; border-right: 1.5px dashed var(--ink); white-space: nowrap; }
+  #tabs button.tab { border: 0; border-right: 1px solid var(--line); padding: 0 14px; letter-spacing: .08em; white-space: nowrap; }
+  #tabs button.tab.on { background: var(--ink); color: var(--paper); }
+  #tabs .badge { color: var(--red); font-weight: bold; }
+  #tabs button.tab.on .badge { color: var(--paper); }
+  #tabs .grow { flex: 1; }
+  #tabs #logout { border: 0; border-left: 1px solid var(--line); }
+  #app { height: calc(100vh - 44px) !important; }
+  .view { height: calc(100vh - 44px); overflow-y: auto; }
+  .page { max-width: 820px; margin: 0 auto; padding: 22px 22px 60px; }
+  .page h2 { font-size: 13px; letter-spacing: .25em; margin: 26px 0 6px; padding-bottom: 4px; border-bottom: 1.5px dashed var(--ink); font-weight: bold; }
+  .page h2:first-child { margin-top: 0; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .grow1 { flex: 1; min-width: 160px; }
+  .item { display: flex; gap: 10px; align-items: baseline; padding: 7px 0; border-bottom: 1px dotted var(--line); }
+  .item .what { flex: 1; white-space: pre-wrap; word-break: break-word; }
+  .item.done .what { text-decoration: line-through; color: var(--fade); }
+  .x { border: 0; padding: 0 6px; color: var(--fade); }
+  .x:hover { background: none; color: var(--ink); }
+  .note { color: var(--fade); font-size: 12px; }
+  .msg { min-height: 1.4em; font-size: 12px; }
+  .msg.bad { color: #b00; }
+  #dropText { width: 100%; min-height: 110px; resize: vertical; }
+  #zone { border: 2px dashed var(--ink); padding: 26px; text-align: center; margin-top: 14px; cursor: pointer; }
+  #zone.over { background: var(--ink); color: var(--paper); }
+  .bar { height: 6px; border: 1px solid var(--ink); margin-top: 4px; }
+  .bar i { display: block; height: 100%; background: var(--ink); width: 0; }
+  /* notes */
+  #notesView .wrap { display: grid; grid-template-columns: 260px 1fr; height: 100%; }
+  #noteList { border-right: 1.5px solid var(--ink); overflow-y: auto; }
+  #noteList .n { padding: 10px 14px; border-bottom: 1px dotted var(--line); cursor: pointer; }
+  #noteList .n:hover { background: #f2f2f2; }
+  #noteList .n.on { background: var(--ink); color: var(--paper); }
+  #noteList .n .t { font-weight: bold; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #noteEdit { display: flex; flex-direction: column; min-height: 0; padding: 16px 22px; gap: 8px; }
+  #noteText { flex: 1; resize: none; font-size: 15px; line-height: 1.55; border-width: 0; box-shadow: none; padding: 0; }
+  /* lists */
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 34px; }
+  .item input[type=checkbox] { width: 17px; height: 17px; accent-color: #111; }
+  /* reading */
+  .book { border-bottom: 1px dotted var(--line); padding: 8px 0; }
+  .book .head { display: flex; gap: 10px; align-items: baseline; cursor: pointer; }
+  .book .head .t { font-weight: bold; flex: 1; }
+  .book .more { padding: 8px 0 4px 18px; }
+  .book .about { white-space: pre-wrap; color: #333; font-size: 13px; margin: 8px 0; max-height: 280px; overflow-y: auto; }
+  .stars button { border: 0; padding: 0 2px; font-size: 18px; }
+  .stars button:hover { background: none; color: var(--ink); }
+  input.num { width: 80px; }
+  /* calendar */
+  .day2 { margin-top: 16px; font-weight: bold; letter-spacing: .1em; font-size: 12px; }
+  .ev { display: flex; gap: 14px; padding: 5px 0; border-bottom: 1px dotted var(--line); }
+  .ev .tm { width: 110px; color: var(--fade); flex: none; }
+  /* from the phone */
+  #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; }
+  #grid a { display: block; border: 1.5px solid var(--ink); aspect-ratio: 1; overflow: hidden; background: #eee; }
+  #grid img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  #grid a:hover { outline: 3px solid var(--ink); }
+  audio { height: 30px; vertical-align: middle; }
+  a.btn { display: inline-block; border: 1.5px solid var(--ink); padding: 6px 12px; color: inherit; text-decoration: none; }
+  a.btn:hover { background: var(--ink); color: var(--paper); }
+  @media (max-width: 700px) {
+    .cols { grid-template-columns: 1fr; }
+    #notesView .wrap { grid-template-columns: 1fr; grid-template-rows: 30vh 1fr; }
+  }
   @media (max-width: 700px) {
     #app { grid-template-columns: 1fr; }
     #app.reading aside { display: none; }
@@ -77,18 +143,31 @@
 <body>
 
 <section id="login" class="hidden">
-  <h1>TEXTS</h1>
-  <div class="fade">from your phone, on this computer</div>
+  <h1>PHONE</h1>
+  <div class="fade">texts, notes, lists and files, on this computer</div>
   <hr class="rule">
   <div>Type the 6-digit code showing on the phone<br><span class="fade">(Tools ▸ texts on computer)</span></div>
   <form id="loginForm" autocomplete="off">
     <input id="code" inputmode="numeric" maxlength="6" placeholder="······" autofocus>
-    <button type="submit" style="width:100%">OPEN TEXTS</button>
+    <button type="submit" style="width:100%">OPEN ▸</button>
   </form>
   <p id="loginErr" class="fade"></p>
 </section>
 
-<section id="app" class="hidden">
+<div id="shell" class="hidden">
+<nav id="tabs">
+  <span class="brand">PHONE</span>
+  <button class="tab on" data-v="app">TEXTS <span class="badge" id="tb-texts"></span></button>
+  <button class="tab" data-v="dropView">DROP</button>
+  <button class="tab" data-v="notesView">NOTES</button>
+  <button class="tab" data-v="listsView">LISTS</button>
+  <button class="tab" data-v="readView">READING</button>
+  <button class="tab" data-v="calView">CALENDAR</button>
+  <button class="tab" data-v="fromView">FROM PHONE</button>
+  <span class="grow"></span>
+  <button id="logout" title="Sign this computer out">sign out</button>
+</nav>
+<section id="app">
   <aside>
     <header>
       <h1>TEXTS</h1>
@@ -103,7 +182,6 @@
   <main>
     <header>
       <div><h1 id="title">—</h1><div class="fade" id="sub"></div></div>
-      <button id="logout" title="Sign this computer out">sign out</button>
     </header>
     <div id="log"><div id="empty">Pick a conversation on the left,<br>or start a new text.</div></div>
     <div id="err"></div>
@@ -116,6 +194,76 @@
     </form>
   </main>
 </section>
+
+<section id="dropView" class="view hidden"><div class="page">
+  <h2>SEND WORDS TO THE PHONE</h2>
+  <textarea id="dropText" placeholder="Type or paste anything: an address, a list, a phone number, a quote… It lands on the phone under ‘from computer’, where it can become a note, a to do or groceries."></textarea>
+  <div class="row" style="margin-top:8px"><button id="dropSend">SEND TO PHONE ▸</button><span class="msg" id="dropMsg"></span></div>
+  <h2>SEND FILES</h2>
+  <div id="zone">Drag files here, or click to choose<br><span class="note">pictures go to Photos · PDFs open in the phone's reader · sound goes to Music · .txt becomes a note · anything else to Downloads</span></div>
+  <input type="file" id="files" multiple class="hidden">
+  <div id="uploads"></div>
+  <h2>ON THE PHONE NOW</h2>
+  <div id="drops"></div>
+</div></section>
+
+<section id="notesView" class="view hidden"><div class="wrap">
+  <div id="noteList"></div>
+  <div id="noteEdit">
+    <div class="row"><button id="noteNew">+ NEW NOTE</button><span class="grow1"></span><span class="note" id="noteState"></span><button id="noteDel">delete</button></div>
+    <textarea id="noteText" placeholder="Pick a note, or start a new one. The first line is its title. It saves as you type."></textarea>
+  </div>
+</div></section>
+
+<section id="listsView" class="view hidden"><div class="page"><div class="cols">
+  <div>
+    <h2>TO DO</h2>
+    <form class="row addForm" data-list="todo"><input class="grow1" placeholder="add a thing (paste lines for several)"><button>ADD</button></form>
+    <div id="l-todo"></div>
+    <p class="note">Ticked things go at the end of the day, like on the phone.</p>
+  </div>
+  <div>
+    <h2>GROCERIES</h2>
+    <form class="row addForm" data-list="groceries"><input class="grow1" placeholder="milk, eggs… (paste lines for several)"><button>ADD</button></form>
+    <div id="l-groceries"></div>
+    <div class="row" style="margin-top:10px"><button id="clearGroc">clear the ticked ones</button></div>
+  </div>
+</div></div></section>
+
+<section id="readView" class="view hidden"><div class="page">
+  <h2>ADD A BOOK</h2>
+  <form id="bookForm" class="row"><input id="bTitle" class="grow1" placeholder="title"><input id="bAuthor" class="grow1" placeholder="author (helps find it)"><button>ADD ▸</button></form>
+  <div class="msg" id="bookMsg"></div>
+  <div id="books"></div>
+  <p><a class="btn" href="/api/export?what=books">download the list as text</a></p>
+</div></section>
+
+<section id="calView" class="view hidden"><div class="page">
+  <h2>ADD TO THE CALENDAR</h2>
+  <form id="evForm">
+    <div class="row"><input id="evTitle" class="grow1" placeholder="what"><input id="evWhere" class="grow1" placeholder="where (if you like)"></div>
+    <div class="row" style="margin-top:8px">
+      <input type="date" id="evDate"> <input type="time" id="evTime"> <span class="note">no time = all day</span>
+      <select id="evLen"><option value="30">30 min</option><option value="60" selected>1 hour</option><option value="90">1½ hours</option><option value="120">2 hours</option><option value="180">3 hours</option></select>
+      <button>ADD ▸</button>
+    </div>
+  </form>
+  <div class="msg" id="evMsg"></div>
+  <h2>COMING UP</h2>
+  <div id="events"></div>
+</div></section>
+
+<section id="fromView" class="view hidden"><div class="page">
+  <h2>LISTS AS TEXT</h2>
+  <div class="row"><a class="btn" href="/api/export?what=notes">all notes</a><a class="btn" href="/api/export?what=words">saved words</a><a class="btn" href="/api/export?what=books">reading list</a></div>
+  <h2>VOICE MEMOS</h2>
+  <div id="memos"></div>
+  <h2>PHOTOS</h2>
+  <p class="note">Click one to download the full-size photo.</p>
+  <div id="grid"></div>
+  <div class="row" style="margin-top:12px"><button id="morePhotos" class="hidden">more ▾</button><span class="msg" id="photoMsg"></span></div>
+</div></section>
+</div>
 
 <script>
 "use strict";
@@ -147,7 +295,7 @@ function when(ms, long) {
 // ---------------------------------------------------------------- signing in
 function showLogin(msg) {
   clearInterval(threadsTimer); clearInterval(logTimer);
-  $("app").classList.add("hidden");
+  $("shell").classList.add("hidden");
   $("login").classList.remove("hidden");
   $("loginErr").textContent = msg || "";
   $("code").value = "";
@@ -187,7 +335,8 @@ async function loadThreads() {
     if (t.unread) unread++;
   }
   box.scrollTop = keep;
-  document.title = (unread ? "(" + unread + ") " : "") + "Texts";
+  document.title = (unread ? "(" + unread + ") " : "") + "Phone";
+  $("tb-texts").textContent = unread ? unread : "";
 }
 
 // ---------------------------------------------------------------- one conversation
@@ -324,10 +473,272 @@ function pick(name, number) {
   open({ thread: null, to: number, name: name });
 }
 
+
+// ================================================================ the other tabs
+function fmtSize(b) { return b < 1024 ? b + " B" : b < 1048576 ? Math.round(b / 1024) + " KB" : (b / 1048576).toFixed(1) + " MB"; }
+function say(id, text, bad) { const m = $(id); m.textContent = text || ""; m.classList.toggle("bad", !!bad); }
+let view = "app";
+for (const b of document.querySelectorAll("#tabs .tab")) b.addEventListener("click", () => show(b.dataset.v));
+function show(v) {
+  if (view === "notesView" && v !== view) flushNote();
+  view = v;
+  for (const b of document.querySelectorAll("#tabs .tab")) b.classList.toggle("on", b.dataset.v === v);
+  for (const id of ["app", "dropView", "notesView", "listsView", "readView", "calView", "fromView"]) $(id).classList.toggle("hidden", id !== v);
+  ({ dropView: loadDrops, notesView: loadNotes, listsView: loadLists, readView: loadBooks, calView: loadCal, fromView: loadFrom })[v]?.();
+  if (v === "app") $("text").focus();
+}
+
+// ---- drop
+$("dropSend").addEventListener("click", async () => {
+  const t = $("dropText").value.trim();
+  if (!t) return;
+  try { await api("/api/drop", { text: t }); $("dropText").value = ""; say("dropMsg", "Sent. It's on the phone under ‘from computer’."); loadDrops(); }
+  catch (e) { say("dropMsg", e.message, true); }
+});
+$("dropText").addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) $("dropSend").click(); });
+const zone = $("zone");
+zone.addEventListener("click", () => $("files").click());
+$("files").addEventListener("change", () => { for (const f of $("files").files) upload(f); $("files").value = ""; });
+zone.addEventListener("dragover", e => { e.preventDefault(); zone.classList.add("over"); });
+zone.addEventListener("dragleave", () => zone.classList.remove("over"));
+zone.addEventListener("drop", e => { e.preventDefault(); zone.classList.remove("over"); for (const f of e.dataTransfer.files) upload(f); });
+document.addEventListener("dragover", e => { if (view === "dropView") e.preventDefault(); });
+document.addEventListener("drop", e => { if (view === "dropView" && e.target !== zone) { e.preventDefault(); for (const f of e.dataTransfer.files) upload(f); } });
+const WHERE = { photos: "in Photos", music: "in Music", downloads: "in Downloads", notes: "a note now", files: "on the phone" };
+function upload(f) {
+  const box = el("div", "item"), what = el("div", "what", f.name + " · " + fmtSize(f.size)), st = el("span", "note", "sending…");
+  const bar = el("div", "bar"), fill = el("i"); bar.append(fill);
+  const col = el("div", "what"); col.append(what, bar);
+  box.append(col, st);
+  $("uploads").prepend(box);
+  const x = new XMLHttpRequest();
+  x.open("POST", "/api/upload?name=" + encodeURIComponent(f.name));
+  x.setRequestHeader("X-Texts", "1");
+  x.setRequestHeader("Content-Type", f.type || "application/octet-stream");
+  x.upload.onprogress = e => { if (e.lengthComputable) fill.style.width = (100 * e.loaded / e.total) + "%"; };
+  x.onload = () => {
+    let j = {}; try { j = JSON.parse(x.responseText); } catch (e) {}
+    if (x.status === 401) { showLogin(); return; }
+    if (x.status === 200) { st.textContent = "✓ " + (WHERE[j.where] || "on the phone"); fill.style.width = "100%"; loadDrops(); }
+    else { st.textContent = j.error || "didn't make it (" + x.status + ")"; st.style.color = "#b00"; }
+  };
+  x.onerror = () => { st.textContent = "lost the phone"; st.style.color = "#b00"; };
+  x.send(f);
+}
+async function loadDrops() {
+  let j; try { j = await api("/api/drops"); } catch (e) { return; }
+  const box = $("drops"); box.textContent = "";
+  if (!j.drops.length) box.append(el("p", "note", "Nothing waiting. Things stay until you let them go, here or on the phone."));
+  for (const d of j.drops) {
+    const row = el("div", "item");
+    const what = d.k === "file" ? (d.mime === "note" ? "✎ " : "▢ ") + d.name + " · " + fmtSize(d.size) : d.text;
+    row.append(el("div", "what", what), el("span", "note", (d.seen ? "" : "new · ") + when(d.at)));
+    const x = el("button", "x", "×"); x.title = "Take it off the phone's list";
+    x.addEventListener("click", async () => { await api("/api/drop/remove", { id: d.id }).catch(() => {}); loadDrops(); });
+    row.append(x);
+    box.append(row);
+  }
+}
+
+// ---- notes
+let notes = [], noteId = null, noteWait = null, noteDirty = false;
+const noteTitle = t => (t.trim().split("\n")[0] || "(empty)").slice(0, 60);
+async function loadNotes() {
+  let j; try { j = await api("/api/notes"); } catch (e) { return; }
+  notes = j.notes;
+  drawNotes();
+  if (noteId == null && notes.length) openNote(notes[0].id);
+  if (!notes.length && noteId == null) { $("noteText").value = ""; $("noteState").textContent = ""; }
+}
+function drawNotes() {
+  const box = $("noteList"); box.textContent = "";
+  for (const n of notes) {
+    const d = el("div", "n" + (n.id === noteId ? " on" : ""));
+    d.append(el("div", "t", noteTitle(n.text)), el("div", "note", when(n.at, true)));
+    d.addEventListener("click", () => { flushNote(); openNote(n.id); });
+    box.append(d);
+  }
+}
+function openNote(id) {
+  const n = notes.find(x => x.id === id);
+  noteId = id; $("noteText").value = n ? n.text : ""; noteDirty = false;
+  $("noteState").textContent = n ? "saved" : "";
+  drawNotes(); $("noteText").focus();
+}
+$("noteNew").addEventListener("click", () => { flushNote(); noteId = ""; $("noteText").value = ""; $("noteState").textContent = "new note"; drawNotes(); $("noteText").focus(); });
+$("noteText").addEventListener("input", () => { noteDirty = true; $("noteState").textContent = "…"; clearTimeout(noteWait); noteWait = setTimeout(flushNote, 800); });
+async function flushNote() {
+  clearTimeout(noteWait);
+  if (!noteDirty || noteId == null) return;
+  noteDirty = false;
+  const text = $("noteText").value, id = noteId;
+  try {
+    const r = await api("/api/note", { id: id, text: text });
+    if (noteId === id) noteId = r.id || null;
+    const at = notes.findIndex(x => x.id === id);
+    if (!r.id) { if (at >= 0) notes.splice(at, 1); }
+    else if (at >= 0) { notes[at] = { id: r.id, text: text, at: r.at }; notes.unshift(notes.splice(at, 1)[0]); }
+    else notes.unshift({ id: r.id, text: text, at: r.at });
+    $("noteState").textContent = r.id ? "saved" : "empty, so not kept";
+    drawNotes();
+  } catch (e) { $("noteState").textContent = e.message; noteDirty = true; }
+}
+$("noteDel").addEventListener("click", async () => {
+  if (!noteId) return;
+  if (!confirm("Delete “" + noteTitle($("noteText").value) + "” from the phone?")) return;
+  await api("/api/note/remove", { id: noteId }).catch(() => {});
+  noteId = null; noteDirty = false; $("noteText").value = ""; loadNotes();
+});
+window.addEventListener("beforeunload", () => { if (noteDirty) flushNote(); });
+
+// ---- lists
+function drawLists(j) {
+  for (const list of ["todo", "groceries"]) {
+    const box = $("l-" + list); box.textContent = "";
+    if (!j[list].length) box.append(el("p", "note", "Nothing on it."));
+    j[list].forEach((it, i) => {
+      const row = el("div", "item" + (it.done ? " done" : ""));
+      const cb = el("input"); cb.type = "checkbox"; cb.checked = it.done;
+      cb.addEventListener("change", () => listOp({ list, op: "toggle", index: i }));
+      const x = el("button", "x", "×"); x.title = "Take it off";
+      x.addEventListener("click", () => listOp({ list, op: "remove", index: i }));
+      row.append(cb, el("div", "what", it.text), x);
+      box.append(row);
+    });
+  }
+}
+async function loadLists() { try { drawLists(await api("/api/lists")); } catch (e) {} }
+async function listOp(o) { try { drawLists(await api("/api/list", o)); } catch (e) {} }
+for (const f of document.querySelectorAll(".addForm")) {
+  const inp = f.querySelector("input");
+  f.addEventListener("submit", e => { e.preventDefault(); const t = inp.value.trim(); if (!t) return; inp.value = ""; listOp({ list: f.dataset.list, op: "add", text: t }); inp.focus(); });
+  inp.addEventListener("paste", e => {
+    const t = (e.clipboardData || window.clipboardData).getData("text");
+    if (t.includes("\n")) { e.preventDefault(); listOp({ list: f.dataset.list, op: "add", text: t }); }
+  });
+}
+$("clearGroc").addEventListener("click", () => listOp({ list: "groceries", op: "clear" }));
+
+// ---- reading
+let openBook = null;
+async function loadBooks() { try { drawBooks((await api("/api/books")).books); } catch (e) {} }
+async function bookOp(o) { try { drawBooks((await api("/api/book", o)).books); } catch (e) { say("bookMsg", e.message, true); } }
+function drawBooks(list) {
+  const box = $("books"); box.textContent = "";
+  for (const [s, head] of [["reading", "READING NOW"], ["want", "WANT TO READ"], ["done", "READ"]]) {
+    const these = list.filter(b => (b.s || "want") === s);
+    box.append(el("h2", null, head + (these.length ? "  ·  " + these.length : "")));
+    if (!these.length) box.append(el("p", "note", s === "want" ? "Add one above, or pick ☆ want to read on a book you look up on the phone." : "None."));
+    for (const b of these) {
+      const d = el("div", "book"), h = el("div", "head");
+      let right = b.a ? "by " + b.a : "";
+      if (s === "reading" && b.p) right += (right ? " · " : "") + "p." + b.p + (b.n ? " of " + b.n : "");
+      if (s === "done" && b.r) right += (right ? " · " : "") + "★".repeat(b.r) + "☆".repeat(5 - b.r);
+      h.append(el("span", "t", b.t), el("span", "note", right));
+      h.addEventListener("click", () => { openBook = openBook === b.t ? null : b.t; drawBooks(list); });
+      d.append(h);
+      if (openBook === b.t) {
+        const m = el("div", "more"), act = el("div", "row");
+        const btn = (label, o) => { const x = el("button", null, label); x.addEventListener("click", () => bookOp(Object.assign({ title: b.t }, o))); act.append(x); };
+        if (s === "want") btn("START READING", { op: "start" });
+        if (s === "reading") {
+          const pg = el("input", "num"); pg.type = "number"; pg.min = 0; pg.value = b.p || ""; pg.placeholder = "page";
+          const of = el("input", "num"); of.type = "number"; of.min = 0; of.value = b.n || ""; of.placeholder = "of";
+          const save = el("button", null, "save page");
+          save.addEventListener("click", () => bookOp({ title: b.t, op: "page", page: +pg.value || 0, pages: +of.value || 0 }));
+          act.append(el("span", null, "page"), pg, el("span", null, "of"), of, save);
+          btn("FINISHED IT", { op: "finish" });
+          btn("back to want", { op: "want" });
+        }
+        if (s === "done") {
+          const st = el("span", "stars");
+          for (let i = 1; i <= 5; i++) { const x = el("button", null, i <= (b.r || 0) ? "★" : "☆"); x.title = i + " of 5"; x.addEventListener("click", () => bookOp({ title: b.t, op: "stars", stars: i === b.r ? 0 : i })); st.append(x); }
+          act.append(el("span", null, "your stars"), st);
+          btn("read it again", { op: "start" });
+        }
+        const rm = el("button", "x", "take it off the list");
+        rm.addEventListener("click", () => { if (confirm("Take “" + b.t + "” off the list?")) bookOp({ title: b.t, op: "remove" }); });
+        act.append(rm);
+        m.append(act);
+        if (b.about) m.append(el("div", "about", b.about));
+        d.append(m);
+      }
+      box.append(d);
+    }
+  }
+}
+$("bookForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const t = $("bTitle").value.trim(); if (!t) return;
+  say("bookMsg", "Looking it up on the phone…");
+  try {
+    const r = await api("/api/book", { op: "add", title: t, author: $("bAuthor").value.trim() });
+    say("bookMsg", r.found ? "Added “" + r.title + "”, with its synopsis." : "Added. (The phone couldn't find it to look up, so it's just the title.)");
+    $("bTitle").value = ""; $("bAuthor").value = "";
+    drawBooks(r.books);
+  } catch (err) { say("bookMsg", err.message, true); }
+});
+
+// ---- calendar
+$("evDate").value = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+async function loadCal() {
+  const box = $("events"); box.textContent = "";
+  let j; try { j = await api("/api/calendar?days=45"); } catch (e) { say("evMsg", e.message, true); return; }
+  if (!j.canAdd) say("evMsg", "The phone can't add events yet: open texts on computer on the phone and allow the calendar.", true);
+  if (!j.events.length) box.append(el("p", "note", "Nothing in the next six weeks."));
+  let day = "";
+  for (const ev of j.events) {
+    const d = new Date(ev.begin).toDateString();
+    if (d !== day) { day = d; box.append(el("div", "day2", new Date(ev.begin).toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" }).toUpperCase())); }
+    const row = el("div", "ev");
+    const t = ev.allDay ? "all day" : new Date(ev.begin).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + "–" + new Date(ev.end).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    const w = el("div", "what"); w.append(el("b", null, ev.title)); if (ev.where) w.append(el("span", "note", "  " + ev.where));
+    row.append(el("span", "tm", t), w);
+    box.append(row);
+  }
+}
+$("evForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  try {
+    await api("/api/event", { title: $("evTitle").value, date: $("evDate").value, time: $("evTime").value, minutes: +$("evLen").value, where: $("evWhere").value });
+    say("evMsg", "Added to the phone's calendar.");
+    $("evTitle").value = ""; $("evWhere").value = ""; $("evTime").value = "";
+    loadCal();
+  } catch (err) { say("evMsg", err.message, true); }
+});
+
+// ---- from the phone
+let photoAt = 0;
+async function loadFrom() { photoAt = 0; $("grid").textContent = ""; morePhotos(); loadMemos(); }
+async function morePhotos() {
+  let j; try { j = await api("/api/photos?offset=" + photoAt); } catch (e) { say("photoMsg", e.message, true); return; }
+  for (const p of j.photos) {
+    const a = el("a"); a.href = "/api/photo?full=1&id=" + p.id; a.title = p.name + " · " + new Date(p.when).toLocaleDateString() + " · " + fmtSize(p.size);
+    a.setAttribute("download", p.name);
+    const img = el("img"); img.loading = "lazy"; img.src = "/api/photo?id=" + p.id; img.alt = p.name;
+    a.append(img); $("grid").append(a);
+  }
+  photoAt += j.photos.length;
+  $("morePhotos").classList.toggle("hidden", !j.more);
+  if (!photoAt) say("photoMsg", "No photos on the phone.");
+}
+$("morePhotos").addEventListener("click", morePhotos);
+async function loadMemos() {
+  const box = $("memos"); box.textContent = "";
+  let j; try { j = await api("/api/memos"); } catch (e) { return; }
+  if (!j.memos.length) box.append(el("p", "note", "No voice memos."));
+  for (const m of j.memos) {
+    const row = el("div", "item");
+    const au = el("audio"); au.controls = true; au.preload = "none"; au.src = "/api/memo?id=" + encodeURIComponent(m.id);
+    const dl = el("a", "btn", "download"); dl.href = "/api/memo?dl=1&id=" + encodeURIComponent(m.id); dl.setAttribute("download", m.id);
+    row.append(el("div", "what", (m.song ? "♪ song idea" : "memo") + " · " + when(m.when, true) + " · " + Math.floor(m.secs / 60) + ":" + String(m.secs % 60).padStart(2, "0")), au, dl);
+    box.append(row);
+  }
+}
 // ---------------------------------------------------------------- go
 function start() {
   $("login").classList.add("hidden");
-  $("app").classList.remove("hidden");
+  $("shell").classList.remove("hidden");
   loadThreads();
   clearInterval(threadsTimer); clearInterval(logTimer);
   threadsTimer = setInterval(loadThreads, 6000);

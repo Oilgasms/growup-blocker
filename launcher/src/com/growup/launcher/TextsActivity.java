@@ -42,6 +42,19 @@ public class TextsActivity extends ToolActivity {
         if (code == ASK && Sms.allowed(this)) { TextsServer.start(this); h.postDelayed(this::render, 600); }
     }
 
+    private boolean askedOnce;
+
+    /** Texts, plus the calendar (to read and add to) and photos (to take off the phone), the ones not yet allowed. */
+    private String[] wanted() {
+        java.util.List<String> l = new java.util.ArrayList<>(java.util.Arrays.asList(Sms.PERMS));
+        l.add("android.permission.READ_CALENDAR");
+        l.add("android.permission.WRITE_CALENDAR");
+        l.add(android.os.Build.VERSION.SDK_INT >= 33 ? "android.permission.READ_MEDIA_IMAGES" : "android.permission.READ_EXTERNAL_STORAGE");
+        java.util.List<String> out = new java.util.ArrayList<>();
+        for (String p : l) if (checkSelfPermission(p) != android.content.pm.PackageManager.PERMISSION_GRANTED) out.add(p);
+        return out.toArray(new String[0]);
+    }
+
     private String focused() {
         android.view.View f = getCurrentFocus();
         return f != null && f.getTag() instanceof String ? (String) f.getTag() : null;
@@ -51,13 +64,16 @@ public class TextsActivity extends ToolActivity {
         String keep = focused();
         shown = state();
         boolean on = TextsServer.on;
-        top("Texts on computer", on ? "on" : "off");
+        top("Texts on computer", on ? "on · texts, drops, lists, files" : "off");
         if (!on) {
-            para("Read and send your texts from a computer on the same Wi-Fi. Nothing goes through the internet: "
-                    + "the computer talks straight to this phone.", INK, 12);
+            para("Use this phone from a computer on the same Wi-Fi: read and send texts, drop words and files onto the phone, "
+                    + "write notes, add to to do, groceries, the reading list and the calendar, and take photos and voice memos off it. "
+                    + "Nothing goes through the internet: the computer talks straight to this phone.", INK, 12);
             if (!TextsServer.problem.isEmpty()) para(TextsServer.problem, INK, 11);
             if (TextsServer.localAddress().isEmpty()) para("This phone isn't on Wi-Fi right now. Join the same Wi-Fi as the computer first.", INK, 11);
             button("TURN ON", v -> {
+                String[] want = wanted();
+                if (want.length > 0 && !askedOnce) { askedOnce = true; requestPermissions(want, ASK); return; }
                 if (!Sms.allowed(this)) { requestPermissions(Sms.PERMS, ASK); return; }
                 TextsServer.start(this);
                 h.postDelayed(this::render, 600);

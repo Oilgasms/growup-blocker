@@ -1,0 +1,457 @@
+package com.growup.launcher;
+
+import android.content.ContentResolver;
+import android.content.ContentUris;
+import android.content.ContentValues;
+import android.content.Context;
+import android.content.pm.PackageManager;
+import android.database.Cursor;
+import android.graphics.Bitmap;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Environment;
+import android.provider.CalendarContract;
+import android.provider.MediaStore;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+import java.util.TimeZone;
+
+/**
+ * The rest of the computer page (TextsServer): everything that isn't a text. Things sent from the computer
+ * (words, files), the notes, to do and grocery lists, the reading list and the calendar to read and add to,
+ * and what can be taken off the phone (photos, voice memos, lists as text).
+ * Each call answers a JSON object, or null when the path isn't one of these.
+ */
+final class Desk {
+    private Desk() {}
+
+    static final long MAX_UPLOAD = 500L * 1024 * 1024;
+
+    static JSONObject route(Context c, String method, String path, java.util.Map<String, String> p, String body) throws Exception {
+        boolean post = method.equals("POST");
+        JSONObject in = post && !body.isEmpty() ? new JSONObject(body) : new JSONObject();
+        switch (path) {
+            // ---- sent to the phone
+            case "/api/drops": return new JSONObject().put("drops", Drops.all(c));
+            case "/api/drop":
+                if (!post) return null;
+                String t = in.optString("text").trim();
+                if (t.isEmpty()) return err("Nothing to send.");
+                Drops.addText(c, t);
+                return ok();
+            case "/api/drop/remove":
+                if (!post) return null;
+                Drops.remove(c, in.optLong("id"));
+                return ok();
+
+            // ---- notes
+            case "/api/notes": {
+                JSONArray a = new JSONArray();
+                for (File f : NotesActivity.all(c)) {
+                    String text = NotesActivity.read(f);
+                    a.put(new JSONObject().put("id", f.getName()).put("text", text).put("at", f.lastModified()));
+                }
+                return new JSONObject().put("notes", a);
+            }
+            case "/api/note": {
+                if (!post) return null;
+                String id = in.optString("id"), text = in.optString("text");
+                File f = id.isEmpty() ? new File(NotesActivity.dir(c), "n" + System.currentTimeMillis() + ".txt") : note(c, id);
+                if (f == null) return err("No such note.");
+                if (text.trim().isEmpty()) { f.delete(); return ok().put("id", ""); }
+                write(f, text);
+                return ok().put("id", f.getName()).put("at", f.lastModified());
+            }
+            case "/api/note/remove": {
+                if (!post) return null;
+                File f = note(c, in.optString("id"));
+                if (f != null) f.delete();
+                return ok();
+            }
+
+            // ---- to do and groceries
+            case "/api/lists": return lists(c);
+            case "/api/list": {
+                if (!post) return null;
+                boolean groc = "groceries".equals(in.optString("list"));
+                String op = in.optString("op");
+                int i = in.optInt("index", -1);
+                if (op.equals("add")) {
+                    for (String line : in.optString("text").split("\n")) {
+                        if (line.trim().isEmpty()) continue;
+                        if (groc) Groceries.add(c, line); else Todos.add(c, line);
+                    }
+                } else if (op.equals("toggle")) { if (groc) Groceries.toggle(c, i); else Todos.toggle(c, i); }
+                else if (op.equals("remove")) { if (groc) Groceries.remove(c, i); else Todos.remove(c, i); }
+                else if (op.equals("clear") && groc) Groceries.clearTicked(c);
+                return lists(c);
+            }
+
+            // ---- reading
+            case "/api/books": return new JSONObject().put("books", books(c));
+            case "/api/book": {
+                if (!post) return null;
+                String op = in.optString("op"), title = in.optString("title").trim();
+                if (op.equals("add")) {
+                    if (title.isEmpty()) return err("Type a title.");
+                    String author = in.optString("author").trim();
+                    Ask.Answer a = null;
+                    try { a = Ask.answer(c, title + (author.isEmpty() ? "" : " " + author)); } catch (Exception ignored) {}
+                    if (Books.isBook(a)) Books.addCard(c, a);
+                    else Books.add(c, title, author, 0, null);
+                    return new JSONObject().put("books", books(c)).put("found", Books.isBook(a)).put("title", Books.isBook(a) ? a.title : title);
+                }
+                if (Books.find(c, title) == null) return err("Not on the list.");
+                if (op.equals("start")) Books.update(c, title, o("s", Books.READING, "st", System.currentTimeMillis()));
+                else if (op.equals("want")) Books.update(c, title, o("s", Books.WANT));
+                else if (op.equals("finish")) Books.update(c, title, o("s", Books.DONE, "fin", System.currentTimeMillis()));
+                else if (op.equals("page")) Books.update(c, title, o("p", Math.max(0, in.optInt("page")), "n", Math.max(0, in.optInt("pages"))));
+                else if (op.equals("stars")) Books.update(c, title, o("r", Math.max(0, Math.min(5, in.optInt("stars")))));
+                else if (op.equals("remove")) Books.remove(c, title);
+                return new JSONObject().put("books", books(c));
+            }
+
+            // ---- calendar
+            case "/api/calendar": return calendar(c, Math.max(1, Math.min(120, parse(p.get("days"), 45))));
+            case "/api/event": {
+                if (!post) return null;
+                return addEvent(c, in);
+            }
+
+            // ---- off the phone
+            case "/api/photos": return photos(c, parse(p.get("offset"), 0));
+            case "/api/memos": {
+                JSONArray a = new JSONArray();
+                for (File f : MemoActivity.memos(c))
+                    a.put(new JSONObject().put("id", f.getName()).put("when", MemoActivity.when(f)).put("secs", MemoActivity.secs(f))
+                            .put("song", f.getName().startsWith("song_")).put("size", f.length()));
+                return new JSONObject().put("memos", a);
+            }
+        }
+        return null;
+    }
+
+    // ---------------------------------------------------------------- files from the computer
+
+    /** Saves an upload where the phone's tools find it: pictures in Photos, sound in Music, the rest in Downloads. */
+    static JSONObject receive(Context c, String name, String mime, InputStream in, long len) throws Exception {
+        name = name.replaceAll("[\\\\/:*?\"<>|\\x00-\\x1f]", "_").trim();
+        if (name.isEmpty()) name = "file";
+        if (mime == null || mime.isEmpty() || mime.equals("application/octet-stream")) mime = mimeOf(name);
+        String lower = name.toLowerCase(Locale.US);
+        if (mime.startsWith("text/plain") || lower.endsWith(".txt") || lower.endsWith(".md")) {
+            if (len > 2_000_000) return err("That text file is too big for a note.");
+            byte[] b = readAll(in, len);
+            String text = new String(b, StandardCharsets.UTF_8);
+            File f = new File(NotesActivity.dir(c), "n" + System.currentTimeMillis() + ".txt");
+            String title = name.replaceAll("\\.(txt|md)$", "");
+            write(f, text.startsWith(title) ? text : title + "\n" + text);
+            Drops.addFile(c, name, "note", "", len, f.getName());
+            return ok().put("where", "notes");
+        }
+        Uri dest;
+        String where;
+        ContentResolver cr = c.getContentResolver();
+        ContentValues v = new ContentValues();
+        v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+        v.put(MediaStore.MediaColumns.MIME_TYPE, mime);
+        if (mime.startsWith("image/")) {
+            if (Build.VERSION.SDK_INT >= 29) v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/From computer");
+            dest = MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
+            where = "photos";
+        } else if (mime.startsWith("audio/")) {
+            if (Build.VERSION.SDK_INT >= 29) v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_MUSIC + "/From computer");
+            dest = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI;
+            where = "music";
+        } else if (Build.VERSION.SDK_INT >= 29) {
+            v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/From computer");
+            dest = MediaStore.Downloads.EXTERNAL_CONTENT_URI;
+            where = "downloads";
+        } else {
+            File dir = new File(c.getExternalFilesDir(null), "From computer");
+            dir.mkdirs();
+            File f = new File(dir, name);
+            try (OutputStream o = new FileOutputStream(f)) { copy(in, o, len); }
+            Drops.addFile(c, name, mime, Uri.fromFile(f).toString(), len, "");
+            return ok().put("where", "files");
+        }
+        if (Build.VERSION.SDK_INT >= 29) v.put(MediaStore.MediaColumns.IS_PENDING, 1);
+        Uri u = cr.insert(dest, v);
+        if (u == null) return err("The phone wouldn't make room for it.");
+        try (OutputStream o = cr.openOutputStream(u)) {
+            if (o == null) throw new Exception("no place to write");
+            copy(in, o, len);
+        } catch (Exception e) {
+            cr.delete(u, null, null);
+            throw e;
+        }
+        if (Build.VERSION.SDK_INT >= 29) {
+            ContentValues done = new ContentValues();
+            done.put(MediaStore.MediaColumns.IS_PENDING, 0);
+            cr.update(u, done, null, null);
+        }
+        Drops.addFile(c, name, mime, u.toString(), len, "");
+        return ok().put("where", where);
+    }
+
+    static String mimeOf(String name) {
+        String ext = name.contains(".") ? name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.US) : "";
+        String m = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
+        return m != null ? m : "application/octet-stream";
+    }
+
+    // ---------------------------------------------------------------- off the phone
+
+    private static JSONObject photos(Context c, int offset) {
+        JSONArray a = new JSONArray();
+        boolean more = false;
+        try (Cursor q = c.getContentResolver().query(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                new String[]{MediaStore.Images.Media._ID, MediaStore.Images.Media.DISPLAY_NAME, MediaStore.Images.Media.DATE_TAKEN,
+                        MediaStore.Images.Media.DATE_ADDED, MediaStore.Images.Media.SIZE},
+                null, null, MediaStore.Images.Media.DATE_ADDED + " DESC")) {
+            if (q != null && q.moveToPosition(offset)) {
+                do {
+                    if (a.length() >= 60) { more = true; break; }
+                    long taken = q.getLong(2);
+                    a.put(new JSONObject().put("id", q.getLong(0)).put("name", q.getString(1))
+                            .put("when", taken > 0 ? taken : q.getLong(3) * 1000).put("size", q.getLong(4)));
+                } while (q.moveToNext());
+            }
+        } catch (SecurityException e) {
+            return err("Let the launcher see photos on the phone first (open the photos tool once).");
+        } catch (Exception ignored) {}
+        try { return new JSONObject().put("photos", a).put("more", more); } catch (Exception e) { return new JSONObject(); }
+    }
+
+    /** A photo: small for the grid, or the original file. Null if there's no such photo. */
+    static byte[] photo(Context c, long id, boolean full, String[] nameOut) throws Exception {
+        Uri u = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id);
+        if (full) {
+            try (Cursor q = c.getContentResolver().query(u, new String[]{MediaStore.Images.Media.DISPLAY_NAME}, null, null, null)) {
+                if (q != null && q.moveToFirst()) nameOut[0] = q.getString(0);
+            }
+            try (InputStream in = c.getContentResolver().openInputStream(u)) { return in == null ? null : readAll(in, -1); }
+        }
+        Bitmap b;
+        if (Build.VERSION.SDK_INT >= 29) b = c.getContentResolver().loadThumbnail(u, new android.util.Size(360, 360), null);
+        else b = MediaStore.Images.Thumbnails.getThumbnail(c.getContentResolver(), id, MediaStore.Images.Thumbnails.MINI_KIND, null);
+        if (b == null) return null;
+        ByteArrayOutputStream o = new ByteArrayOutputStream();
+        b.compress(Bitmap.CompressFormat.JPEG, 82, o);
+        return o.toByteArray();
+    }
+
+    static File memo(Context c, String id) {
+        if (id == null || !id.matches("[A-Za-z0-9_.\\-]+\\.m4a")) return null;
+        File f = new File(MemoActivity.dir(c), id);
+        return f.exists() ? f : null;
+    }
+
+    /** Saved words, the reading list or every note, as plain text to keep. */
+    static String export(Context c, String what) {
+        StringBuilder b = new StringBuilder();
+        String day = new SimpleDateFormat("d MMM yyyy", Locale.US).format(new Date());
+        if (what.equals("words")) {
+            b.append("SAVED WORDS · ").append(day).append("\n\n");
+            JSONArray l = Words.all(c);
+            for (int i = 0; i < l.length(); i++) {
+                JSONObject o = l.optJSONObject(i);
+                Ask.Answer a = Ask.Answer.decode(o.optString("a"));
+                b.append(a != null ? a.title : o.optString("w")).append('\n');
+                if (a != null) for (String line : a.lines) {
+                    if (line.isEmpty() || "@%+".indexOf(line.charAt(0)) >= 0) continue;
+                    String x = line.replaceAll("\\{([^}|]*)(\\|[^}]*)?\\}", "$1");
+                    if (x.startsWith("#")) x = "\n" + x.substring(1);
+                    else if (x.startsWith("=") || x.startsWith("~") || x.startsWith(">")) x = x.substring(1).replace('|', ' ');
+                    b.append("  ").append(x).append('\n');
+                }
+                b.append('\n');
+            }
+        } else if (what.equals("books")) {
+            b.append("READING · ").append(day).append('\n');
+            JSONArray l = Books.all(c);
+            for (String[] s : new String[][]{{Books.READING, "READING NOW"}, {Books.WANT, "WANT TO READ"}, {Books.DONE, "READ"}}) {
+                b.append('\n').append(s[1]).append('\n');
+                for (int i = 0; i < l.length(); i++) {
+                    JSONObject o = l.optJSONObject(i);
+                    if (!s[0].equals(o.optString("s", Books.WANT))) continue;
+                    b.append("- ").append(o.optString("t"));
+                    if (!o.optString("a").isEmpty()) b.append(" — ").append(o.optString("a"));
+                    if (s[0].equals(Books.READING) && o.optInt("p") > 0) b.append("  (p.").append(o.optInt("p")).append(o.optInt("n") > 0 ? " of " + o.optInt("n") : "").append(")");
+                    if (s[0].equals(Books.DONE) && o.optInt("r") > 0) b.append("  ").append(o.optInt("r")).append("/5");
+                    b.append('\n');
+                }
+            }
+        } else {
+            b.append("NOTES · ").append(day).append("\n");
+            for (File f : NotesActivity.all(c)) b.append("\n────────────\n").append(NotesActivity.read(f).trim()).append('\n');
+        }
+        return b.toString();
+    }
+
+    // ---------------------------------------------------------------- calendar
+
+    private static boolean can(Context c, String perm) {
+        return c.checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private static JSONObject calendar(Context c, int days) throws Exception {
+        if (!can(c, "android.permission.READ_CALENDAR")) return err("Let the launcher read the calendar first (open texts on computer on the phone and allow it).");
+        long now = System.currentTimeMillis();
+        java.util.Calendar from = java.util.Calendar.getInstance();
+        from.set(java.util.Calendar.HOUR_OF_DAY, 0); from.set(java.util.Calendar.MINUTE, 0); from.set(java.util.Calendar.SECOND, 0);
+        Uri.Builder u = CalendarContract.Instances.CONTENT_URI.buildUpon();
+        ContentUris.appendId(u, from.getTimeInMillis());
+        ContentUris.appendId(u, now + days * 86_400_000L);
+        JSONArray a = new JSONArray();
+        try (Cursor q = c.getContentResolver().query(u.build(), new String[]{CalendarContract.Instances.TITLE, CalendarContract.Instances.BEGIN,
+                        CalendarContract.Instances.END, CalendarContract.Instances.ALL_DAY, CalendarContract.Instances.EVENT_LOCATION,
+                        CalendarContract.Instances.CALENDAR_DISPLAY_NAME, CalendarContract.Instances.VISIBLE},
+                null, null, CalendarContract.Instances.BEGIN + " ASC")) {
+            while (q != null && q.moveToNext()) {
+                if (q.getInt(6) == 0) continue;
+                boolean allDay = q.getInt(3) == 1;
+                long b = q.getLong(1), e = q.getLong(2);
+                if (allDay) { b = utcDayToLocal(b); e = utcDayToLocal(e); }
+                a.put(new JSONObject().put("title", q.getString(0) == null ? "(no title)" : q.getString(0)).put("begin", b).put("end", e)
+                        .put("allDay", allDay).put("where", q.getString(4) == null ? "" : q.getString(4))
+                        .put("cal", q.getString(5) == null ? "" : q.getString(5)));
+            }
+        }
+        return new JSONObject().put("events", a).put("canAdd", can(c, "android.permission.WRITE_CALENDAR") && calendarId(c) >= 0);
+    }
+
+    /** All-day events are stored at UTC midnight: the same calendar day at local midnight. */
+    private static long utcDayToLocal(long t) {
+        java.util.Calendar u = java.util.Calendar.getInstance(TimeZone.getTimeZone("UTC"));
+        u.setTimeInMillis(t);
+        java.util.Calendar l = java.util.Calendar.getInstance();
+        l.clear();
+        l.set(u.get(java.util.Calendar.YEAR), u.get(java.util.Calendar.MONTH), u.get(java.util.Calendar.DAY_OF_MONTH));
+        return l.getTimeInMillis();
+    }
+
+    /** The calendar new events go in: the main one you can write to. */
+    private static long calendarId(Context c) {
+        try (Cursor q = c.getContentResolver().query(CalendarContract.Calendars.CONTENT_URI,
+                new String[]{CalendarContract.Calendars._ID, CalendarContract.Calendars.IS_PRIMARY, CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL},
+                CalendarContract.Calendars.VISIBLE + "=1 AND " + CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL + ">=" + CalendarContract.Calendars.CAL_ACCESS_CONTRIBUTOR,
+                null, null)) {
+            long any = -1;
+            while (q != null && q.moveToNext()) {
+                if (q.getInt(1) == 1) return q.getLong(0);
+                if (any < 0) any = q.getLong(0);
+            }
+            return any;
+        } catch (Exception e) { return -1; }
+    }
+
+    /** {title, date: "2026-12-24", time: "18:30" or "", minutes, where} */
+    private static JSONObject addEvent(Context c, JSONObject in) throws Exception {
+        if (!can(c, "android.permission.WRITE_CALENDAR")) return err("Let the launcher add to the calendar first: open texts on computer on the phone and allow it.");
+        long cal = calendarId(c);
+        if (cal < 0) return err("There's no calendar on the phone to add to.");
+        String title = in.optString("title").trim();
+        if (title.isEmpty()) return err("Give it a name.");
+        String date = in.optString("date"), time = in.optString("time");
+        boolean allDay = time.isEmpty();
+        SimpleDateFormat f = new SimpleDateFormat(allDay ? "yyyy-MM-dd" : "yyyy-MM-dd HH:mm", Locale.US);
+        if (allDay) f.setTimeZone(TimeZone.getTimeZone("UTC"));
+        long begin = f.parse(allDay ? date : date + " " + time).getTime();
+        long end = allDay ? begin + 86_400_000L : begin + Math.max(5, in.optInt("minutes", 60)) * 60_000L;
+        ContentValues v = new ContentValues();
+        v.put(CalendarContract.Events.CALENDAR_ID, cal);
+        v.put(CalendarContract.Events.TITLE, title);
+        v.put(CalendarContract.Events.DTSTART, begin);
+        v.put(CalendarContract.Events.DTEND, end);
+        v.put(CalendarContract.Events.ALL_DAY, allDay ? 1 : 0);
+        v.put(CalendarContract.Events.EVENT_TIMEZONE, allDay ? "UTC" : TimeZone.getDefault().getID());
+        if (!in.optString("where").trim().isEmpty()) v.put(CalendarContract.Events.EVENT_LOCATION, in.optString("where").trim());
+        Uri u = c.getContentResolver().insert(CalendarContract.Events.CONTENT_URI, v);
+        if (u == null) return err("The calendar wouldn't take it.");
+        return ok();
+    }
+
+    // ---------------------------------------------------------------- bits
+
+    private static JSONObject lists(Context c) throws Exception {
+        JSONArray t = new JSONArray(), g = new JSONArray();
+        for (Todos.Item i : Todos.load(c)) t.put(new JSONObject().put("text", i.text).put("done", i.done));
+        for (Groceries.Item i : Groceries.load(c)) g.put(new JSONObject().put("text", i.text).put("done", i.done));
+        return new JSONObject().put("todo", t).put("groceries", g);
+    }
+
+    private static JSONArray books(Context c) throws Exception {
+        JSONArray l = Books.all(c), out = new JSONArray();
+        for (int i = 0; i < l.length(); i++) {
+            JSONObject o = l.getJSONObject(i), b = new JSONObject();
+            for (String k : new String[]{"t", "a", "s", "p", "n", "r", "at", "st", "fin"}) if (o.has(k)) b.put(k, o.get(k));
+            Ask.Answer a = o.has("c") ? Ask.Answer.decode(o.optString("c")) : null;
+            if (a != null) {
+                StringBuilder about = new StringBuilder();
+                for (String line : a.lines) {
+                    if (line.isEmpty() || "@%+=".indexOf(line.charAt(0)) >= 0) continue;
+                    String x = line.replaceAll("\\{([^}|]*)(\\|[^}]*)?\\}", "$1");
+                    about.append(x.startsWith("#") ? "\n" + x.substring(1) + "\n" : x.startsWith("~") ? x.substring(1) + "\n" : x + "\n");
+                }
+                b.put("about", about.toString().trim());
+            }
+            out.put(b);
+        }
+        return out;
+    }
+
+    private static File note(Context c, String id) {
+        if (id == null || !id.matches("[A-Za-z0-9_.\\-]+\\.txt")) return null;
+        File f = new File(NotesActivity.dir(c), id);
+        return f.exists() ? f : null;
+    }
+
+    private static void write(File f, String text) throws Exception {
+        try (FileOutputStream o = new FileOutputStream(f)) { o.write(text.getBytes(StandardCharsets.UTF_8)); }
+    }
+
+    static byte[] readAll(InputStream in, long len) throws Exception {
+        ByteArrayOutputStream o = new ByteArrayOutputStream();
+        copy(in, o, len);
+        return o.toByteArray();
+    }
+
+    /** len < 0: to the end. */
+    private static void copy(InputStream in, OutputStream o, long len) throws Exception {
+        byte[] b = new byte[65536];
+        long left = len < 0 ? Long.MAX_VALUE : len;
+        while (left > 0) {
+            int r = in.read(b, 0, (int) Math.min(b.length, left));
+            if (r < 0) { if (len >= 0) throw new Exception("the upload stopped early"); break; }
+            o.write(b, 0, r);
+            left -= r;
+        }
+    }
+
+    private static int parse(String s, int d) { try { return Integer.parseInt(s); } catch (Exception e) { return d; } }
+
+    private static JSONObject ok() throws Exception { return new JSONObject().put("ok", true); }
+
+    static JSONObject err(String why) {
+        try { return new JSONObject().put("error", why); } catch (Exception e) { return new JSONObject(); }
+    }
+
+    private static JSONObject o(Object... kv) {
+        JSONObject o = new JSONObject();
+        try { for (int i = 0; i + 1 < kv.length; i += 2) o.put((String) kv[i], kv[i + 1]); } catch (Exception ignored) {}
+        return o;
+    }
+
+}

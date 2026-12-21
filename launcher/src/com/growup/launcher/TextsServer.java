@@ -201,11 +201,15 @@ public class TextsServer extends Service {
                 int k = h.indexOf(':');
                 if (k > 0) head.put(h.substring(0, k).trim().toLowerCase(Locale.US), h.substring(k + 1).trim());
             }
-            int len = 0;
-            try { len = Integer.parseInt(head.getOrDefault("content-length", "0")); } catch (NumberFormatException ignored) {}
-            if (len < 0 || len > 65536) { send(sock, 413, "text/plain", "too big".getBytes(StandardCharsets.UTF_8), null); return; }
-            byte[] body = new byte[len];
-            for (int got = 0; got < len; ) { int r = in.read(body, got, len - got); if (r < 0) break; got += r; }
+            long len = 0;
+            try { len = Long.parseLong(head.getOrDefault("content-length", "0")); } catch (NumberFormatException ignored) {}
+            if (method.equals("POST") && target.startsWith("/api/upload")) {        // a file: straight onto the phone, not into memory
+                upload(sock, target, head, in, len);
+                return;
+            }
+            if (len < 0 || len > 1_000_000) { send(sock, 413, "text/plain", "too big".getBytes(StandardCharsets.UTF_8), null); return; }
+            byte[] body = new byte[(int) len];
+            for (int got = 0; got < len; ) { int r = in.read(body, got, (int) len - got); if (r < 0) break; got += r; }
             String path = target, query = "";
             int q = target.indexOf('?');
             if (q >= 0) { path = target.substring(0, q); query = target.substring(q + 1); }
@@ -316,14 +320,64 @@ public class TextsServer extends Service {
                 json(s, 200, new JSONObject().put("ok", true));
                 return;
             }
+            case "/api/photo": {
+                String[] name = {"photo.jpg"};
+                boolean full = "1".equals(p.get("full"));
+                byte[] b = Desk.photo(c, Long.parseLong(p.getOrDefault("id", "-1")), full, name);
+                if (b == null) { send(s, 404, "text/plain", new byte[0], null); return; }
+                send(s, 200, full ? Desk.mimeOf(name[0]) : "image/jpeg", b, full
+                        ? "Content-Disposition: attachment; filename=\"" + safe(name[0]) + "\"\r\nCache-Control: no-store\r\n"
+                        : "Cache-Control: private, max-age=86400\r\n");
+                return;
+            }
+            case "/api/memo": {
+                java.io.File f = Desk.memo(c, p.get("id"));
+                if (f == null) { send(s, 404, "text/plain", new byte[0], null); return; }
+                try (java.io.FileInputStream fi = new java.io.FileInputStream(f)) {
+                    send(s, 200, "audio/mp4", Desk.readAll(fi, f.length()), "1".equals(p.get("dl"))
+                            ? "Content-Disposition: attachment; filename=\"" + safe(f.getName()) + "\"\r\nCache-Control: no-store\r\n" : null);
+                }
+                return;
+            }
+            case "/api/export": {
+                String what = p.getOrDefault("what", "notes");
+                if (!what.matches("words|books|notes")) what = "notes";
+                String day = new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new java.util.Date());
+                send(s, 200, "text/plain; charset=utf-8", Desk.export(c, what).getBytes(StandardCharsets.UTF_8),
+                        "Content-Disposition: attachment; filename=\"" + what + "-" + day + ".txt\"\r\nCache-Control: no-store\r\n");
+                return;
+            }
             case "/api/logout": {
                 tokens.remove(token);
                 json(s, 200, new JSONObject().put("ok", true));
                 return;
             }
         }
+        JSONObject desk = Desk.route(c, method, path, p, body);
+        if (desk != null) { json(s, desk.has("error") ? 400 : 200, desk); return; }
         send(s, 404, "text/plain", "not here".getBytes(StandardCharsets.UTF_8), null);
     }
+
+    /** POST /api/upload?name=…: the body is the file. Signed-in pages only, like every other post. */
+    private void upload(Socket s, String target, Map<String, String> head, InputStream in, long len) throws Exception {
+        String token = cookie(head.get("cookie"), "t");
+        if (!"1".equals(head.get("x-texts")) || token == null || !tokens.contains(token)) { json(s, 401, new JSONObject().put("error", "code")); return; }
+        if (len <= 0) { json(s, 400, Desk.err("That file is empty.")); return; }
+        if (len > Desk.MAX_UPLOAD) { json(s, 413, Desk.err("That's too big (500 MB at most).")); return; }
+        lastUsed = System.currentTimeMillis();
+        s.setSoTimeout(60_000);
+        int q = target.indexOf('?');
+        String name = params(q >= 0 ? target.substring(q + 1) : "").getOrDefault("name", "file");
+        try {
+            JSONObject r = Desk.receive(this, name, head.get("content-type"), in, len);
+            lastUsed = System.currentTimeMillis();
+            json(s, r.has("error") ? 400 : 200, r);
+        } catch (Exception e) {
+            json(s, 500, Desk.err("The phone couldn't save it: " + e.getMessage()));
+        }
+    }
+
+    private static String safe(String n) { return n.replaceAll("[\"\\\\\r\n]", "_"); }
 
     private static void login(Socket s, String typed) throws Exception {
         synchronized (TextsServer.class) {

@@ -2137,6 +2137,8 @@ public class LauncherActivity extends Activity {
         tool("calendar", CalendarActivity.status(this), activity(CalendarActivity.class));
         tool("notes", NotesActivity.status(this), activity(NotesActivity.class));
         tool("reading", Books.status(this), activity(ReadingActivity.class));
+        tool("groceries", Groceries.status(this), activity(GroceriesActivity.class));
+        tool("from computer", Drops.unseen(this) > 0 ? Drops.unseen(this) + " new" : Drops.all(this).length() + " kept", activity(DropsActivity.class));
         tool("photos", PhotosActivity.status(this), activity(PhotosActivity.class));
         tool("sounds", SoundsActivity.status(this), activity(SoundsActivity.class));
         tool("almanac", AlmanacActivity.status(this), activity(AlmanacActivity.class));
@@ -2187,8 +2189,8 @@ public class LauncherActivity extends Activity {
     private static final String[][] TOOL_FOLDERS = {
             {"listen", "spotify", "podcasts", "sounds", "memo", "tuner"},
             {"follow", "f1", "hockey", "films"},
-            {"plan", "reading", "to do", "calendar", "notes", "passes", "calculator", "wealthsimple"},
-            {"people", "contacts", "texts on computer", "signal"},
+            {"plan", "reading", "to do", "groceries", "calendar", "notes", "passes", "calculator", "wealthsimple"},
+            {"people", "contacts", "texts on computer", "from computer", "signal"},
             {"outside", "mount sima", "natureboy", "almanac", "strava", "camera", "photos"},
     };
     private String focusTool;
@@ -3684,9 +3686,19 @@ public class LauncherActivity extends Activity {
     private void renderEmailButton() {
         if (emailBox == null) return;
         emailBox.removeAllViews();
-        if (!Sections.on(this, "emailbtn")) return;
+        if (!Sections.on(this, "emailbtn")) { renderDropsRow(); return; }
         if (homeAppsBox.getChildCount() > 0) homeAppsBox.addView(divider());
         homeAppsBox.addView(homeRow("email", emailUnread(), new Runnable() { public void run() { openEmail(); } }, "home:email"));
+        renderDropsRow();
+    }
+
+    /** "from computer ..... **": only while something sent from the computer page waits; a star per new one. */
+    private void renderDropsRow() {
+        if (Drops.all(this).length() == 0) return;
+        if (homeAppsBox.getChildCount() > 0) homeAppsBox.addView(divider());
+        homeAppsBox.addView(homeRow("from computer", Drops.unseen(this), new Runnable() {
+            public void run() { go(new Intent(LauncherActivity.this, DropsActivity.class)); }
+        }, "home:drops"));
     }
 
     /** Unread mail: notifications from the mail apps (yours, and the usual ones). */
