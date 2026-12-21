@@ -31,10 +31,11 @@ public class WatchActivity extends ToolActivity {
 
     @Override protected void onResume() {
         super.onResume();
-        if (open == null) list(getCurrentFocus() == null ? null : String.valueOf(getCurrentFocus().getTag()));
+        if (open == null && !lb) list(getCurrentFocus() == null ? null : String.valueOf(getCurrentFocus().getTag()));
     }
 
     @Override public void onBackPressed() {
+        if (lb) { lb = false; list("lb"); return; }
         if (open != null) { String t = open; open = null; list("w:" + t); }
         else super.onBackPressed();
     }
@@ -83,6 +84,10 @@ public class WatchActivity extends ToolActivity {
         }
         row("+ add one", "", false, v -> addDialog(), "add");
 
+        label("LETTERBOXD");
+        if (Letterboxd.user(this).isEmpty()) row("see your Letterboxd watchlist", "▸", false, v -> lbUserDialog(), "lb");
+        else row("your Letterboxd watchlist", (Letterboxd.films(this).length() > 0 ? Letterboxd.total(this) + " films " : "") + "▸", false, v -> letterboxd(null), "lb");
+
         if (done > 0) {
             label("DONE  ·  " + done);
             section(l, o -> Watch.DONE.equals(o.optString("s")), false);
@@ -98,6 +103,81 @@ public class WatchActivity extends ToolActivity {
         android.content.Intent i = new android.content.Intent(this, ReadingActivity.class);
         if (book != null) i.putExtra("book", book);
         startActivity(i);
+    }
+
+    // ---- your Letterboxd watchlist ----
+
+    private boolean lb, lbBusy;
+
+    private void letterboxd(String focus) {
+        lb = true;
+        open = null;
+        JSONArray f = Letterboxd.films(this);
+        long at = Letterboxd.fetched(this);
+        top("Letterboxd", Letterboxd.user(this) + (f.length() > 0 ? " · " + Letterboxd.total(this) + " to watch" : ""));
+        row(lbBusy ? "bringing it up to date…" : "bring it up to date", at > 0 ? "updated " + ago(at) : "↻", f.length() == 0, v -> lbRefresh(), "lb:refresh");
+        if (f.length() == 0 && !lbBusy) small("Press above to bring in your watchlist. It has to be public on Letterboxd.");
+        if (f.length() > 0) {
+            small("OK puts a film on your list here (with what it's about), or opens it if it's there already. Newest added first.");
+            label("TO WATCH ON LETTERBOXD");
+        }
+        for (int i = 0; i < f.length(); i++) {
+            JSONObject o = f.optJSONObject(i);
+            final String n = o.optString("n"), t = Letterboxd.title(n);
+            boolean mine = Watch.find(this, t) != null;
+            row((mine ? "★ " : "") + t, Letterboxd.year(n), false, v -> {
+                if (Watch.find(this, t) == null) {
+                    Watch.add(this, t, "film", "", "on your Letterboxd watchlist", null);
+                    lookUpQuietly(t);
+                    toast("On your list: " + t);
+                }
+                lb = false;
+                item(t);
+            }, "lbf:" + o.optString("s"));
+        }
+        if (f.length() > Letterboxd.MAX_PAGES * 28 - 1) small("Showing the newest " + f.length() + ".");
+        label("");
+        row("change your Letterboxd name", Letterboxd.user(this), false, v -> lbUserDialog(), "lb:user");
+        if (focus != null && body.findViewWithTag(focus) != null) focus(focus);
+        else focus(f.length() > 0 ? "lbf:" + f.optJSONObject(0).optString("s") : "lb:refresh");
+        if (!lbBusy && (at == 0 || System.currentTimeMillis() - at > 12 * 3600000L)) lbRefresh();
+    }
+
+    private void lbRefresh() {
+        if (lbBusy) return;
+        lbBusy = true;
+        if (lb) letterboxd("lb:refresh");
+        new Thread(() -> {
+            String why = Letterboxd.refresh(getApplicationContext());
+            h.post(() -> {
+                lbBusy = false;
+                if (why != null) toast(why);
+                if (lb && !isFinishing()) letterboxd(String.valueOf(getCurrentFocus() == null ? "" : getCurrentFocus().getTag()));
+            });
+        }).start();
+    }
+
+    private void lbUserDialog() {
+        final EditText e = field("your Letterboxd name (or profile link)", 0);
+        e.setText(Letterboxd.user(this));
+        e.setSelection(e.length());
+        AlertDialog dlg = new AlertDialog.Builder(this).setTitle("Letterboxd").setView(e)
+                .setPositiveButton("Save", (dl, w) -> {
+                    String u = e.getText().toString().trim();
+                    if (u.isEmpty()) return;
+                    Letterboxd.setUser(this, u);
+                    letterboxd(null);
+                })
+                .setNegativeButton("Cancel", null).create();
+        dlg.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+        dlg.show();
+        Contrast.watch(dlg.getWindow());
+        e.requestFocus();
+    }
+
+    private static String ago(long t) {
+        long m = (System.currentTimeMillis() - t) / 60000;
+        return m < 1 ? "just now" : m < 60 ? m + " min ago" : m < 1440 ? m / 60 + " h ago" : m / 1440 + " d ago";
     }
 
     private interface Pick { boolean take(JSONObject o); }
@@ -122,6 +202,7 @@ public class WatchActivity extends ToolActivity {
         JSONObject o = Watch.find(this, title);
         if (o == null) { open = null; list(null); return; }
         open = o.optString("t");
+        lb = false;
         final String t = open;
         String s = o.optString("s"), k = o.optString("k");
         boolean ear = Watch.listens(o), episodes = ear || "tv".equals(k);

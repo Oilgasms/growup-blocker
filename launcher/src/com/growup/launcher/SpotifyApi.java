@@ -223,7 +223,7 @@ final class SpotifyApi {
             a.put(it.json());
             for (Item o : again(c)) {
                 if (o.uri.equals(it.uri)) continue;
-                if (a.length() >= 6) break;
+                if (a.length() >= 10) break;
                 a.put(o.json());
             }
         } catch (Exception ignored) {}

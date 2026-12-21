@@ -144,7 +144,7 @@ final class Spotify {
             a.put(new JSONObject().put("q", q).put("k", kind));
             for (String[] r : old) {
                 if (r[0].toLowerCase(Locale.US).equals(q.toLowerCase(Locale.US)) && r[1].equals(kind)) continue;
-                if (a.length() >= 8) break;
+                if (a.length() >= 10) break;
                 a.put(new JSONObject().put("q", r[0]).put("k", r[1]));
             }
         } catch (Exception ignored) {}
