@@ -1,0 +1,273 @@
+/**
+ * Relay for the Grow Up launcher's computer page: lets a computer use the phone when the two aren't on the
+ * same Wi-Fi (school, work, the phone on mobile data). Both talk to this script in your own Google account:
+ * the computer leaves a request here, the phone (which checks in every few seconds while you're using it)
+ * picks it up, answers, and the answer comes back to the computer. Nothing is kept: requests and answers
+ * live in this script's cache for two minutes at most.
+ *
+ * Setup (once):
+ *  1. script.google.com > New project. Delete the starter code, paste this in, Save.
+ *  2. Deploy > New deployment > gear > Web app. Execute as: Me. Who has access: Anyone. Deploy.
+ *     Approve the permissions, then copy the Web app URL (ends in /exec).
+ *  3. Project Settings > Script Properties > add RELAY_URL = that /exec URL.
+ *  4. Back in the editor, run setupRelay, and copy the link it logs (it ends in &relay=1).
+ *  5. Get that link onto the phone: on the computer page at home (DROP tab, paste it, send: the phone picks it
+ *     up by itself), or type it in on the phone (APPS > texts on computer > relay link).
+ *  6. On any computer, open the same link. Bookmark it.
+ * The link is a key: anyone with the whole link can use your phone's computer page. Run setupRelay again
+ * to make a new one (the old one stops working; put the new one on the phone).
+ */
+
+var CHUNK = 30000;          // the cache keeps values up to 100 KB; text can be 3 bytes a letter
+var CACHE = CacheService.getScriptCache();
+
+function relayOk_(t) {
+  var k = PropertiesService.getScriptProperties().getProperty("RELAY_TOKEN");
+  return !!k && t === k;
+}
+
+function out_(o) {
+  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
+}
+
+/** Long values in pieces: key → piece count, key:0, key:1 … */
+function put_(k, s, ttl) {
+  var n = Math.max(1, Math.ceil(s.length / CHUNK)), o = {};
+  for (var i = 0; i < n; i++) o[k + ":" + i] = s.substr(i * CHUNK, CHUNK);
+  CACHE.putAll(o, ttl);
+  CACHE.put(k, String(n), ttl);
+}
+
+function get_(k) {
+  var n = Number(CACHE.get(k) || 0);
+  if (!n) return null;
+  var keys = [];
+  for (var i = 0; i < n; i++) keys.push(k + ":" + i);
+  var m = CACHE.getAll(keys), s = "";
+  for (var j = 0; j < keys.length; j++) {
+    if (m[keys[j]] == null) return null;
+    s += m[keys[j]];
+  }
+  return s;
+}
+
+function drop_(k) {
+  var n = Number(CACHE.get(k) || 0), keys = [k];
+  for (var i = 0; i < n; i++) keys.push(k + ":" + i);
+  CACHE.removeAll(keys);
+}
+
+function queue_(fn) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var q = JSON.parse(CACHE.get("q") || "[]");
+    var r = fn(q);
+    CACHE.put("q", JSON.stringify(r.q), 300);
+    return r.out;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** The page: a small loader that fetches the phone's own page through the relay. */
+function doGet(e) {
+  var p = (e && e.parameter) || {};
+  if (!relayOk_(p.t)) {
+    return HtmlService.createHtmlOutput("<p style='font-family:monospace;padding:30px'>This link isn't valid. Use the link setupRelay logged.</p>");
+  }
+  return HtmlService.createHtmlOutput(PAGE.replace("%TOKEN%", p.t))
+    .setTitle("Phone")
+    .addMetaTag("viewport", "width=device-width, initial-scale=1");
+}
+
+/** From the page (google.script.run): one request to the phone; waits up to 25 s for the answer. */
+function call(t, reqJson) {
+  if (!relayOk_(t)) return JSON.stringify({ status: 401, type: "application/json", body: "{\"error\":\"This link isn't valid.\"}" });
+  var id = Utilities.getUuid();
+  put_("r:" + id, reqJson, 120);
+  queue_(function (q) { q.push(id); return { q: q }; });
+  CACHE.put("wanted", String(Date.now()), 21600);
+  var end = Date.now() + 25000;
+  while (Date.now() < end) {
+    var a = get_("a:" + id);
+    if (a) { drop_("a:" + id); return a; }
+    Utilities.sleep(250);
+  }
+  var taken = queue_(function (q) {                      // nobody took it: take it back
+    var i = q.indexOf(id);
+    if (i >= 0) q.splice(i, 1);
+    return { q: q, out: i < 0 };
+  });
+  drop_("r:" + id);
+  return JSON.stringify({ status: 504, taken: taken, seen: Number(CACHE.get("seen") || 0) });
+}
+
+/** From the phone: v=poll (waits up to `wait` seconds for requests), v=answer (answers to them). */
+function doPost(e) {
+  var b = {};
+  try { b = JSON.parse((e && e.postData && e.postData.contents) || "{}"); } catch (x) {}
+  if (!relayOk_(b.t)) return out_({ error: "This link isn't valid. Use the link setupRelay logged." });
+  if (b.v === "poll") {
+    CACHE.put("seen", String(Date.now()), 21600);
+    var end = Date.now() + Math.min(25, Math.max(0, Number(b.wait) || 0)) * 1000;
+    while (true) {
+      var ids = queue_(function (q) { return { q: [], out: q }; });
+      if (ids.length) {
+        var reqs = [];
+        for (var i = 0; i < ids.length; i++) {
+          var r = get_("r:" + ids[i]);
+          drop_("r:" + ids[i]);
+          if (r) reqs.push({ id: ids[i], r: JSON.parse(r) });
+        }
+        return out_({ reqs: reqs, active: true });
+      }
+      if (Date.now() >= end) break;
+      Utilities.sleep(250);
+    }
+    return out_({ reqs: [], active: Date.now() - Number(CACHE.get("wanted") || 0) < 10 * 60000 });
+  }
+  if (b.v === "answer") {
+    var as = b.answers || [];
+    for (var k = 0; k < as.length; k++) put_("a:" + as[k].id, JSON.stringify(as[k]), 120);
+    return out_({ ok: true });
+  }
+  return out_({ error: "?" });
+}
+
+/** Run once from the editor: makes the key and logs your link. Run again for a new key. */
+function setupRelay() {
+  var props = PropertiesService.getScriptProperties();
+  var url = props.getProperty("RELAY_URL");
+  if (!url) throw new Error("Add RELAY_URL (the /exec web app URL) in Project Settings > Script Properties first.");
+  var tok = Utilities.getUuid().replace(/-/g, "") + Utilities.getUuid().replace(/-/g, "").slice(0, 8);
+  props.setProperty("RELAY_TOKEN", tok);
+  Logger.log("Your relay link (keep it private):\n" + url + "?t=" + tok + "&relay=1");
+}
+
+var PAGE = [
+  "<!DOCTYPE html><html><head><meta charset='utf-8'>",
+  "<style>body{font-family:ui-monospace,Menlo,Consolas,monospace;background:#fbfaf6;color:#111;margin:0}",
+  "#wake{padding:60px 30px;font-size:14px;line-height:1.6}</style></head><body>",
+  "<div id='wake'>Waking your phone…<br><span id='why' style='color:#777'></span></div>",
+  "<script>",
+  "(function () {",                                // all in here: the phone's page brings its own names
+  "window.RELAY = true;",
+  "var TOKEN = '%TOKEN%';",
+  // one request through Google, at most 4 at a time; after the phone misses one, fail fast for 15 s
+  "var busy = 0, waiting = [], downUntil = 0;",
+  "function relay(m, u, b, b64) {",
+  "  if (Date.now() < downUntil) return Promise.reject(new TypeError('phone not answering'));",
+  "  return new Promise(function (ok, no) {",
+  "    function go() {",
+  "      busy++;",
+  "      google.script.run.withSuccessHandler(function (s) {",
+  "        busy--; next(); var a = JSON.parse(s);",
+  "        if (a.status === 504) { downUntil = Date.now() + 15000; no(new TypeError('phone not answering')); } else ok(a);",
+  "      }).withFailureHandler(function (e) { busy--; next(); no(new TypeError(String(e))); })",
+  "        .call(TOKEN, JSON.stringify({ m: m, u: u, b: b || '', b64: !!b64 }));",
+  "    }",
+  "    if (busy < 4) go(); else waiting.push(go);",
+  "  });",
+  "}",
+  "function next() { if (waiting.length && busy < 4) waiting.shift()(); }",
+  "function bytes(a) {",
+  "  if (!a.b64) return new TextEncoder().encode(a.body || '');",
+  "  var bin = atob(a.body || ''), u = new Uint8Array(bin.length);",
+  "  for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);",
+  "  return u;",
+  "}",
+  "function resp(a) {",
+  "  return { status: a.status, ok: a.status >= 200 && a.status < 300,",
+  "    headers: { get: function (k) { k = k.toLowerCase(); return k === 'content-type' ? a.type : k === 'content-disposition' ? a.disp : null; } },",
+  "    json: function () { return Promise.resolve(JSON.parse(new TextDecoder().decode(bytes(a)))); },",
+  "    text: function () { return Promise.resolve(new TextDecoder().decode(bytes(a))); },",
+  "    blob: function () { return Promise.resolve(new Blob([bytes(a)], { type: a.type || '' })); } };",
+  "}",
+  // the page's own fetch('/api/…') goes through the relay; anything else (Google's own) is left alone
+  "var realFetch = window.fetch.bind(window);",
+  "window.fetch = function (url, opt) {",
+  "  url = String(url); if (url.charAt(0) !== '/') return realFetch(url, opt);",
+  "  opt = opt || {};",
+  "  return relay(opt.method || 'GET', url, typeof opt.body === 'string' ? opt.body : '').then(resp);",
+  "};",
+  // file uploads: read the file, send it whole (8 MB at most)
+  "var RelayXHR = window.RelayXHR = function () { this.upload = {}; this.status = 0; this.responseText = ''; };",
+  "RelayXHR.prototype.open = function (m, u) { this.m = m; this.u = u; };",
+  "RelayXHR.prototype.setRequestHeader = function () {};",
+  "RelayXHR.prototype.send = function (file) {",
+  "  var x = this;",
+  "  if (file.size > 8 * 1024 * 1024) { x.status = 413; x.responseText = JSON.stringify({ error: 'Through the relay, 8 MB at most.' }); x.onload && x.onload(); return; }",
+  "  var fr = new FileReader();",
+  "  fr.onload = function () {",
+  "    var b64 = String(fr.result).split(',')[1] || '';",
+  "    x.upload.onprogress && x.upload.onprogress({ lengthComputable: true, loaded: file.size * 0.3, total: file.size });",
+  "    relay('POST', x.u + '&type=' + encodeURIComponent(file.type || ''), b64, true).then(function (a) {",
+  "      x.status = a.status; x.responseText = new TextDecoder().decode(bytes(a));",
+  "      x.upload.onprogress && x.upload.onprogress({ lengthComputable: true, loaded: file.size, total: file.size });",
+  "      x.onload && x.onload();",
+  "    }, function (e) { x.onerror && x.onerror(e); });",
+  "  };",
+  "  fr.readAsDataURL(file);",
+  "};",
+  // pictures: <img src='/api/…'> fetched through the relay when they come into view
+  "var seenImg = new WeakSet(), lazy = new IntersectionObserver(function (es) {",
+  "  es.forEach(function (e) { if (e.isIntersecting) { lazy.unobserve(e.target); load(e.target); } });",
+  "}, { rootMargin: '200px' });",
+  "function load(img) {",
+  "  var u = img.getAttribute('data-relay');",
+  "  relay('GET', u).then(function (a) { if (a.status === 200) img.src = 'data:' + (a.type || 'image/jpeg') + ';base64,' + (a.b64 ? a.body : btoa(a.body)); }, function () {});",
+  "}",
+  "function fix(n) {",
+  "  if (!n || n.nodeType !== 1) return;",
+  "  var imgs = n.tagName === 'IMG' ? [n] : n.querySelectorAll ? n.querySelectorAll('img') : [];",
+  "  for (var i = 0; i < imgs.length; i++) {",
+  "    var img = imgs[i], s = img.getAttribute('src') || '';",
+  "    if (s.indexOf('/api/') !== 0) continue;",
+  "    img.setAttribute('data-relay', s); img.removeAttribute('src');",
+  "    if (img.loading === 'lazy') lazy.observe(img); else load(img);",
+  "  }",
+  "}",
+  "new MutationObserver(function (ms) {",
+  "  ms.forEach(function (m) {",
+  "    if (m.type === 'attributes') fix(m.target); else m.addedNodes.forEach(fix);",
+  "  });",
+  "}).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['src'] });",
+  // links to /api/… (exports, full photos, memos): fetched through the relay, then saved
+  "document.addEventListener('click', function (ev) {",
+  "  var a = ev.target.closest && ev.target.closest('a'); if (!a) return;",
+  "  var h = a.getAttribute('href') || ''; if (h.indexOf('/api/') !== 0) return;",
+  "  ev.preventDefault();",
+  "  var plain = !a.children.length, was = a.textContent;",          // a picture inside: dim it instead
+  "  if (plain) a.textContent = 'getting it…'; else a.style.opacity = '0.4';",
+  "  function back() { if (plain) a.textContent = was; else a.style.opacity = ''; }",
+  "  relay('GET', h).then(function (r) {",
+  "    back();",
+  "    if (r.status !== 200) { alert(r.status === 413 ? 'Too big to come through the relay.' : 'The phone said no (' + r.status + ').'); return; }",
+  "    var name = (/filename=\"([^\"]+)\"/.exec(r.disp || '') || [])[1] || a.getAttribute('download') || 'file';",
+  "    var url = URL.createObjectURL(new Blob([bytes(r)], { type: r.type || '' }));",
+  "    var d = document.createElement('a'); d.href = url; d.download = name; document.body.appendChild(d); d.click(); d.remove();",
+  "    setTimeout(function () { URL.revokeObjectURL(url); }, 60000);",
+  "  }, function () { back(); alert(\"Couldn't reach the phone.\"); });",
+  "}, true);",
+  // the phone's own page, put in place of this one
+  "function boot(tries) {",
+  "  relay('GET', '/').then(function (a) {",
+  "    var doc = new DOMParser().parseFromString(new TextDecoder().decode(bytes(a)), 'text/html');",
+  "    document.title = doc.title || 'Phone';",
+  "    doc.head.querySelectorAll('style').forEach(function (s) { document.head.appendChild(s); });",
+  "    document.body.innerHTML = doc.body.innerHTML;",
+  "    document.body.querySelectorAll('script').forEach(function (old) {",
+  "      var s = document.createElement('script'); s.textContent = old.textContent; old.replaceWith(s);",
+  "    });",
+  "  }, function () {",
+  "    downUntil = 0;",
+  "    document.getElementById('why').textContent = tries < 2 ? 'When nobody has used it for a while, the phone only checks in every 30 seconds.'",
+  "      : 'Still waiting. Is the phone on and online, with the computer page turned on and the relay link in it?';",
+  "    setTimeout(function () { boot(tries + 1); }, 4000);",
+  "  });",
+  "}",
+  "boot(0);",
+  "})();",
+  "</script></body></html>"
+].join("\n");

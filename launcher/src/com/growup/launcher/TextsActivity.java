@@ -21,7 +21,8 @@ public class TextsActivity extends ToolActivity {
     private String shown = "";
 
     private static String state() {
-        return TextsServer.on + "|" + TextsServer.code + "|" + TextsServer.address + "|" + TextsServer.signedIn() + "|" + TextsServer.problem;
+        return TextsServer.on + "|" + TextsServer.code + "|" + TextsServer.address + "|" + TextsServer.signedIn() + "|" + TextsServer.problem
+                + "|" + Relay.problem + "|" + (Relay.lastHeard > 0) + "|" + (Relay.lastAsked / 60000);
     }
 
     static String status(Context c) {
@@ -105,6 +106,7 @@ public class TextsActivity extends ToolActivity {
                 h.postDelayed(this::render, 600);
             }, "on").requestFocus();
             stayRow();
+            relayRow();
             label("HOW IT WORKS");
             para("1. Turn it on here.\n2. On the computer, open a web browser and type the address this page shows.\n"
                     + "3. Type the 6-digit code from this page.\n\nA computer stays signed in for a month, so the code is only "
@@ -124,11 +126,64 @@ public class TextsActivity extends ToolActivity {
         row("computers signed in", String.valueOf(n), false, null, null);
         if (n > 0) row("sign them all out", "new code ▸", false, v -> { TextsServer.signOutAll(this); render(); }, "out");
         stayRow();
+        relayRow();
         button("TURN OFF", v -> { TextsServer.stop(this); h.postDelayed(this::render, 400); }, "off");
         para("Same Wi-Fi only. The connection isn't encrypted, so use it on your own Wi-Fi, not a café's. "
                 + "Group texts can be read on the computer but answered only from the phone.", FADE, 10);
         if (keep != null && body.findViewWithTag(keep) != null) body.findViewWithTag(keep).requestFocus();
         else if (body.findViewWithTag("off") != null) body.findViewWithTag("off").requestFocus();
+    }
+
+    /** FROM ANYWHERE: the relay through your Google account, for when the computer isn't on this Wi-Fi. */
+    private void relayRow() {
+        label("FROM ANYWHERE");
+        String u = Relay.url(this);
+        if (u == null) {
+            para("Not on the same Wi-Fi (school, work, this phone on mobile data)? A relay in your own Google account can "
+                    + "pass things between them. Set it up once on a computer (relay.gs in the launcher's files), then send its "
+                    + "link to this phone from the DROP tab at home, or type it here.", FADE, 10.5f);
+            row("add a relay link", "▸", false, v -> relayDialog(), "relay");
+            return;
+        }
+        String st = !TextsServer.on ? "works while this is on" : !Relay.problem.isEmpty() ? Relay.problem
+                : Relay.lastHeard == 0 ? "connecting…" : "connected ✓";
+        row("relay", st, false, v -> relayDialog(), "relay");
+        if (Relay.lastAsked > 0) para("a computer last used it " + ago(Relay.lastAsked), FADE, 10);
+        para("On any computer with internet, open your relay link (the same one this phone has). "
+                + (TextsServer.always(this) ? "" : "Set STAYS ON to always, or the relay sleeps when nobody has used it for a while and a computer can't wake it. ")
+                + "It's slower than the Wi-Fi page: a second or two each time, and files up to 5 MB.", FADE, 10);
+    }
+
+    private void relayDialog() {
+        final android.widget.EditText e = new android.widget.EditText(this);
+        e.setHint("https://script.google.com/…/exec?t=…&relay=1");
+        e.setSingleLine(false);
+        e.setTypeface(Fonts.mono(this));
+        e.setTextColor(INK);
+        String have = getSharedPreferences(ReaderActivity.PREFS, MODE_PRIVATE).getString(Relay.PREF, "");
+        e.setText(have);
+        e.setSelection(e.length());
+        android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(this).setTitle("Relay link").setView(e)
+                .setPositiveButton("Save", (dl, w) -> {
+                    String t = e.getText().toString().trim();
+                    if (!t.isEmpty() && !Relay.looksLikeOne(t)) { toast("That isn't a relay link. It starts https://script.google.com/ and has ?t= in it."); return; }
+                    Relay.setUrl(this, t);
+                    Relay.problem = "";
+                    Relay.lastHeard = 0;
+                    render();
+                })
+                .setNegativeButton("Cancel", null);
+        if (!have.isEmpty()) b.setNeutralButton("Remove", (dl, w) -> { Relay.setUrl(this, ""); render(); });
+        android.app.AlertDialog dlg = b.create();
+        dlg.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+        dlg.show();
+        Contrast.watch(dlg.getWindow());
+        e.requestFocus();
+    }
+
+    private static String ago(long t) {
+        long m = (System.currentTimeMillis() - t) / 60000;
+        return m < 1 ? "just now" : m < 60 ? m + " min ago" : m < 1440 ? m / 60 + " h ago" : m / 1440 + " d ago";
     }
 
     private void big(String s, float sp) {

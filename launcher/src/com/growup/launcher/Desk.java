@@ -48,6 +48,11 @@ final class Desk {
                 if (!post) return null;
                 String t = in.optString("text").trim();
                 if (t.isEmpty()) return err("Nothing to send.");
+                String relayLink = Relay.find(t);
+                if (relayLink != null) {                                     // the relay's link: kept, not dropped
+                    Relay.setUrl(c, relayLink);
+                    return ok().put("relay", true);
+                }
                 Drops.addText(c, t);
                 return ok();
             case "/api/drop/remove":

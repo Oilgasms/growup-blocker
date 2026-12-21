@@ -518,7 +518,11 @@ function show(v) {
 $("dropSend").addEventListener("click", async () => {
   const t = $("dropText").value.trim();
   if (!t) return;
-  try { await api("/api/drop", { text: t }); $("dropText").value = ""; say("dropMsg", "Sent. It's on the phone under ‘from computer’."); loadDrops(); }
+  try {
+    const r = await api("/api/drop", { text: t }); $("dropText").value = "";
+    say("dropMsg", r.relay ? "That's your relay link: the phone has it now. Open the same link on any computer." : "Sent. It's on the phone under ‘from computer’.");
+    loadDrops();
+  }
   catch (e) { say("dropMsg", e.message, true); }
 });
 $("dropText").addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) $("dropSend").click(); });
@@ -537,7 +541,7 @@ function upload(f) {
   const col = el("div", "what"); col.append(what, bar);
   box.append(col, st);
   $("uploads").prepend(box);
-  const x = new XMLHttpRequest();
+  const x = new (window.RelayXHR || XMLHttpRequest)();       // through the relay, a stand-in that sends it via Google
   x.open("POST", "/api/upload?name=" + encodeURIComponent(f.name));
   x.setRequestHeader("X-Texts", "1");
   x.setRequestHeader("Content-Type", f.type || "application/octet-stream");
@@ -863,7 +867,8 @@ async function loadMemos() {
   if (!j.memos.length) box.append(el("p", "note", "No voice memos."));
   for (const m of j.memos) {
     const row = el("div", "item");
-    const au = el("audio"); au.controls = true; au.preload = "none"; au.src = "/api/memo?id=" + encodeURIComponent(m.id);
+    const au = el("audio"); au.controls = true; au.preload = "none";
+    if (!window.RELAY) au.src = "/api/memo?id=" + encodeURIComponent(m.id); else au.style.display = "none";   // relay: download to play
     const dl = el("a", "btn", "download"); dl.href = "/api/memo?dl=1&id=" + encodeURIComponent(m.id); dl.setAttribute("download", m.id);
     row.append(el("div", "what", (m.song ? "♪ song idea" : "memo") + " · " + when(m.when, true) + " · " + Math.floor(m.secs / 60) + ":" + String(m.secs % 60).padStart(2, "0")), au, dl);
     box.append(row);
@@ -871,14 +876,15 @@ async function loadMemos() {
 }
 // ---------------------------------------------------------------- go
 function start() {
+  if (window.RELAY) $("logout").style.display = "none";        // the relay link is the key: nothing to sign out of here
   $("login").classList.add("hidden");
   $("shell").classList.remove("hidden");
   loadThreads();
   clearInterval(threadsTimer); clearInterval(logTimer);
-  threadsTimer = setInterval(loadThreads, 6000);
+  threadsTimer = setInterval(loadThreads, window.RELAY ? 20000 : 6000);   // the relay is slower: ask less often
   // Coming back to the tab after a while: catch up at once rather than waiting for the next tick.
   document.addEventListener("visibilitychange", () => { if (!document.hidden) { loadThreads(); loadLog(false); } });
-  logTimer = setInterval(() => loadLog(false), 3000);
+  logTimer = setInterval(() => loadLog(false), window.RELAY ? 8000 : 3000);
 }
 
 // Signed in on this computer before (it lasts a month)? Straight in. Phone not answering? Wait for it.

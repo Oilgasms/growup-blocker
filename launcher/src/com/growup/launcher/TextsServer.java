@@ -45,7 +45,7 @@ import java.util.concurrent.Executors;
  * changes. Only computers on the same local network are answered, and it turns itself off after an hour
  * with no computer using it.
  */
-public class TextsServer extends Service {
+public class TextsServer extends Service implements Relay.Answerer {
     static final int PORT = 8765;
     private static final String CH = "texts";
     private static final int ID = 43;
@@ -127,6 +127,10 @@ public class TextsServer extends Service {
 
     static int signedIn() { return tokens.size(); }
 
+    /** The relay's key inside the phone: requests that came through the relay script count as signed in. */
+    private static final String RELAY = Long.toHexString(new SecureRandom().nextLong()) + Long.toHexString(new SecureRandom().nextLong());
+    private Relay relay;
+
     private static void newCode() { code = String.format(Locale.US, "%06d", RANDOM.nextInt(1_000_000)); }
 
     @Override public IBinder onBind(Intent i) { return null; }
@@ -163,6 +167,8 @@ public class TextsServer extends Service {
         pool = Executors.newFixedThreadPool(4);
         Thread accept = new Thread(this::serve, "texts");
         accept.start();
+        relay = new Relay(this, this);                           // from anywhere, when there's a relay link
+        relay.start();
         return sticky;
     }
 
@@ -172,6 +178,7 @@ public class TextsServer extends Service {
         if (setStayOff || !always(this)) prefs(this).edit().putBoolean("running", false).apply();
         setStayOff = false;
         tokens.clear();
+        if (relay != null) relay.stop();
         try { if (server != null) server.close(); } catch (Exception ignored) {}
         if (pool != null) pool.shutdownNow();
         if (wake != null && wake.isHeld()) wake.release();
@@ -289,7 +296,7 @@ public class TextsServer extends Service {
             return;
         }
         String token = cookie(head.get("cookie"), "t");
-        if (token == null || !tokens.contains(token)) { json(s, 401, new JSONObject().put("error", "code")); return; }
+        if (token == null || !(tokens.contains(token) || RELAY.equals(token))) { json(s, 401, new JSONObject().put("error", "code")); return; }
         lastUsed = System.currentTimeMillis();
         Context c = this;
         switch (path) {
@@ -415,6 +422,62 @@ public class TextsServer extends Service {
         JSONObject desk = Desk.route(c, method, path, p, body);
         if (desk != null) { json(s, desk.has("error") ? 400 : 200, desk); return; }
         send(s, 404, "text/plain", "not here".getBytes(StandardCharsets.UTF_8), null);
+    }
+
+    // ---------------------------------------------------------------- through the relay
+    /** Stands in for a connection: what the page would have been sent is kept to hand back to the relay. */
+    private static final class Captured extends Socket {
+        final ByteArrayOutputStream out = new ByteArrayOutputStream();
+        @Override public OutputStream getOutputStream() { return out; }
+        @Override public void setSoTimeout(int t) {}
+    }
+
+    private static final int RELAY_MAX = 5 * 1024 * 1024;
+
+    /** One request that came through the relay, answered as the Wi-Fi page would be. */
+    @Override public JSONObject answer(String id, JSONObject req) {
+        JSONObject a = new JSONObject();
+        try {
+            a.put("id", id);
+            lastUsed = System.currentTimeMillis();
+            String m = req.optString("m", "GET"), target = req.optString("u", "/"), body = req.optString("b", "");
+            String path = target, query = "";
+            int q = target.indexOf('?');
+            if (q >= 0) { path = target.substring(0, q); query = target.substring(q + 1); }
+            if (m.equals("POST") && path.equals("/api/upload")) {
+                byte[] data = android.util.Base64.decode(body, android.util.Base64.DEFAULT);
+                Map<String, String> p = params(query);
+                JSONObject r = data.length == 0 ? Desk.err("That file is empty.")
+                        : Desk.receive(this, p.getOrDefault("name", "file"), p.get("type"), new java.io.ByteArrayInputStream(data), data.length);
+                return a.put("status", r.has("error") ? 400 : 200).put("type", "application/json").put("b64", false).put("body", r.toString());
+            }
+            Map<String, String> head = new HashMap<>();
+            head.put("x-texts", "1");
+            head.put("cookie", "t=" + RELAY);
+            Captured s = new Captured();
+            route(s, m, path, params(query), head, body);
+            byte[] all = s.out.toByteArray();
+            int split = 0;
+            for (int i = 0; i + 3 < all.length; i++) if (all[i] == '\r' && all[i + 1] == '\n' && all[i + 2] == '\r' && all[i + 3] == '\n') { split = i; break; }
+            String headers = new String(all, 0, split, StandardCharsets.UTF_8);
+            byte[] payload = java.util.Arrays.copyOfRange(all, Math.min(all.length, split + 4), all.length);
+            int status = 500;
+            try { status = Integer.parseInt(headers.split(" ")[1]); } catch (Exception ignored) {}
+            String type = "", disp = "";
+            for (String h : headers.split("\r\n")) {
+                String low = h.toLowerCase(Locale.US);
+                if (low.startsWith("content-type:")) type = h.substring(13).trim();
+                if (low.startsWith("content-disposition:")) disp = h.substring(20).trim();
+            }
+            if (payload.length > RELAY_MAX) return a.put("status", 413).put("type", "application/json").put("b64", false)
+                    .put("body", Desk.err("Too big to come through the relay (5 MB at most).").toString());
+            boolean text = type.startsWith("text/") || type.startsWith("application/json");
+            a.put("status", status).put("type", type).put("disp", disp).put("b64", !text)
+                    .put("body", text ? new String(payload, StandardCharsets.UTF_8) : android.util.Base64.encodeToString(payload, android.util.Base64.NO_WRAP));
+        } catch (Exception e) {
+            try { a.put("status", 500).put("type", "application/json").put("b64", false).put("body", Desk.err("The phone tripped: " + e.getMessage()).toString()); } catch (Exception ignored) {}
+        }
+        return a;
     }
 
     /** POST /api/upload?name=…: the body is the file. Signed-in pages only, like every other post. */
