@@ -12,7 +12,7 @@ import java.util.Locale;
  * The reading list: books you want to read, are reading, and have read. Each keeps its look-up card (so the
  * synopsis reads back with no signal), the page you're on, and your own stars when you finish.
  * Fields: t title, a author, s want|reading|done, p page, n pages, at added, st started, fin finished,
- * r your stars (0 = none), c the card.
+ * r your stars (0 = none), c the card, who who suggested it.
  */
 final class Books {
     private Books() {}

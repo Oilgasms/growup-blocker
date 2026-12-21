@@ -25,7 +25,8 @@ public class ReadingActivity extends ToolActivity {
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
-        list(null);
+        String want = getIntent().getStringExtra("book");
+        if (want != null && Books.find(this, want) != null) book(want); else list(null);
         String u = BookTracker.url(this);                       // a new link: bring the sheet's books in once
         if (u != null && !u.equals(getSharedPreferences("books", MODE_PRIVATE).getString("pulled", ""))) pullSheet(true);
     }
@@ -53,7 +54,7 @@ public class ReadingActivity extends ToolActivity {
                 if (!Books.READING.equals(o.optString("s"))) continue;
                 final String t = o.optString("t");
                 row(t, o.optInt("p") > 0 ? "p." + o.optInt("p") + " ▸" : "▸", true, v -> book(t), "b:" + t);
-                String under = by(o);
+                String under = byFrom(o);
                 if (o.optInt("n") > 0) under += (under.isEmpty() ? "" : "  ") + bar(o.optInt("p"), o.optInt("n"));
                 if (!under.isEmpty()) small(under);
             }
@@ -65,7 +66,7 @@ public class ReadingActivity extends ToolActivity {
             if (Books.READING.equals(s) || Books.DONE.equals(s)) continue;
             final String t = o.optString("t");
             row(t, "▸", false, v -> book(t), "b:" + t);
-            if (!by(o).isEmpty()) small(by(o));
+            if (!byFrom(o).isEmpty()) small(byFrom(o));
         }
         if (want == 0) para("Look a book up (the ? line on the apps page) and pick ☆ want to read, or add one here.", FADE, 10.5f);
         row("+ add a book", "", false, v -> addDialog(), "add");
@@ -138,6 +139,9 @@ public class ReadingActivity extends ToolActivity {
             if (o.optLong("at") > 0) small("on your list since " + day(o.optLong("at")));
         }
 
+        label("WHO SUGGESTED IT");
+        row(o.optString("who").isEmpty() ? "add who suggested it" : o.optString("who"), "✎", false, v -> whoDialog(t), "who");
+
         // the look-up card, kept: facts, synopsis, what critics said
         Ask.Answer a = o.has("c") ? Ask.Answer.decode(o.optString("c")) : null;
         if (a != null) {
@@ -201,13 +205,17 @@ public class ReadingActivity extends ToolActivity {
         box.setPadding(p, (int) (8 * d), p, 0);
         final EditText title = field("title", InputType.TYPE_TEXT_FLAG_CAP_WORDS);
         final EditText author = field("author (if you like)", InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        final EditText who = field("who suggested it (if you like)", InputType.TYPE_TEXT_FLAG_CAP_WORDS);
         box.addView(title);
         box.addView(author);
+        box.addView(who);
         AlertDialog dlg = new AlertDialog.Builder(this).setTitle("Add a book").setView(box)
                 .setPositiveButton("Add", (dl, w) -> {
                     String t = title.getText().toString().trim();
                     if (t.isEmpty()) return;
                     Books.add(this, t, author.getText().toString().trim(), 0, null);
+                    String w2 = who.getText().toString().trim();
+                    if (!w2.isEmpty()) Books.update(this, t, obj("who", w2));
                     list("b:" + Books.find(this, t).optString("t"));
                 })
                 .setNegativeButton("Cancel", null).create();
@@ -215,6 +223,21 @@ public class ReadingActivity extends ToolActivity {
         dlg.show();
         Contrast.watch(dlg.getWindow());
         title.requestFocus();
+    }
+
+    private void whoDialog(final String t) {
+        JSONObject o = Books.find(this, t);
+        if (o == null) return;
+        final EditText e = field("who suggested it", InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        e.setText(o.optString("who"));
+        e.setSelection(e.length());
+        AlertDialog dlg = new AlertDialog.Builder(this).setTitle(t).setView(e)
+                .setPositiveButton("Save", (dl, w) -> { Books.update(this, t, obj("who", e.getText().toString().trim())); book(t); focus("who"); })
+                .setNegativeButton("Cancel", null).create();
+        dlg.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+        dlg.show();
+        Contrast.watch(dlg.getWindow());
+        e.requestFocus();
     }
 
     private void pageDialog(final String t) {
@@ -276,6 +299,12 @@ public class ReadingActivity extends ToolActivity {
     }
 
     private static String by(JSONObject o) { return o.optString("a").isEmpty() ? "" : "by " + o.optString("a"); }
+
+    /** "by Cormac McCarthy · from Sam" */
+    private static String byFrom(JSONObject o) {
+        String b = by(o), w = o.optString("who");
+        return w.isEmpty() ? b : b + (b.isEmpty() ? "" : " · ") + "from " + w;
+    }
 
     /** ▰▰▰▰▱▱▱▱▱▱ */
     private static String bar(int p, int n) {

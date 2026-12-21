@@ -111,6 +111,10 @@
   .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 34px; }
   .item input[type=checkbox] { width: 17px; height: 17px; accent-color: #111; }
   /* reading */
+  .cols2 { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; align-items: start; }
+  @media (max-width: 860px) { .cols2 { grid-template-columns: 1fr; } }
+  h1.sect { font-size: 13px; letter-spacing: .2em; margin: 18px 0 0; border-bottom: 2px solid var(--ink); padding-bottom: 4px; }
+  .book .who { color: #555; font-size: 12px; padding-left: 16px; }
   .book { border-bottom: 1px dotted var(--line); padding: 8px 0; }
   .book .head { display: flex; gap: 10px; align-items: baseline; cursor: pointer; }
   .book .head .t { font-weight: bold; flex: 1; }
@@ -165,7 +169,7 @@
   <button class="tab" data-v="dropView">DROP</button>
   <button class="tab" data-v="notesView">NOTES</button>
   <button class="tab" data-v="listsView">LISTS</button>
-  <button class="tab" data-v="readView">READING</button>
+  <button class="tab" data-v="readView">READ &amp; WATCH</button>
   <button class="tab" data-v="calView">CALENDAR</button>
   <button class="tab" data-v="fromView">FROM PHONE</button>
   <span class="grow"></span>
@@ -235,10 +239,19 @@
 </div></div></section>
 
 <section id="readView" class="view hidden"><div class="page">
-  <h2>ADD A BOOK</h2>
-  <form id="bookForm" class="row"><input id="bTitle" class="grow1" placeholder="title"><input id="bAuthor" class="grow1" placeholder="author (helps find it)"><button>ADD ▸</button></form>
+  <h2>SOMEONE TOLD YOU ABOUT…</h2>
+  <form id="addForm" class="row">
+    <select id="aKind"><option value="book">a book</option><option value="film">a film</option><option value="tv">a show</option><option value="podcast">a podcast</option><option value="other">something else</option></select>
+    <input id="aTitle" class="grow1" placeholder="title">
+    <input id="aWho" placeholder="who told you">
+    <input id="aExtra" class="grow1" placeholder="author (helps find it)">
+    <button>ADD ▸</button>
+  </form>
   <div class="msg" id="bookMsg"></div>
-  <div id="books"></div>
+  <div class="cols2">
+    <div><h1 class="sect">BOOKS</h1><div id="books"></div></div>
+    <div><h1 class="sect">FILMS · SHOWS · PODCASTS</h1><div id="watch"></div></div>
+  </div>
   <p><a class="btn" href="/api/export?what=books">download the list as text</a></p>
 </div></section>
 
@@ -497,7 +510,7 @@ function show(v) {
   view = v;
   for (const b of document.querySelectorAll("#tabs .tab")) b.classList.toggle("on", b.dataset.v === v);
   for (const id of ["app", "dropView", "notesView", "listsView", "readView", "calView", "fromView"]) $(id).classList.toggle("hidden", id !== v);
-  ({ dropView: loadDrops, notesView: loadNotes, listsView: loadLists, readView: loadBooks, calView: loadCal, fromView: loadFrom })[v]?.();
+  ({ dropView: loadDrops, notesView: loadNotes, listsView: loadLists, readView: () => { loadBooks(); loadWatch(); }, calView: loadCal, fromView: loadFrom })[v]?.();
   if (v === "app") $("text").focus();
 }
 
@@ -652,6 +665,7 @@ function drawBooks(list) {
       h.append(el("span", "t", b.t), el("span", "note", right));
       h.addEventListener("click", () => { openBook = openBook === b.t ? null : b.t; drawBooks(list); });
       d.append(h);
+      if (b.who) d.append(el("div", "who", "from " + b.who));
       if (openBook === b.t) {
         const m = el("div", "more"), act = el("div", "row");
         const btn = (label, o) => { const x = el("button", null, label); x.addEventListener("click", () => bookOp(Object.assign({ title: b.t }, o))); act.append(x); };
@@ -691,6 +705,11 @@ function drawBooks(list) {
           }
           after.push(rv, rvSave, tr);
         }
+        const whoIn = el("input"); whoIn.placeholder = "who suggested it"; whoIn.value = b.who || "";
+        const whoSave = el("button", null, "save");
+        whoSave.addEventListener("click", () => bookOp({ title: b.t, op: "who", who: whoIn.value }));
+        const whoRow = el("div", "row"); whoRow.style.marginTop = "8px"; whoRow.append(el("span", null, "suggested by"), whoIn, whoSave);
+        after.push(whoRow);
         const rm = el("button", "x", "take it off the list");
         rm.addEventListener("click", () => { if (confirm("Take “" + b.t + "” off the list?")) bookOp({ title: b.t, op: "remove" }); });
         act.append(rm);
@@ -702,17 +721,97 @@ function drawBooks(list) {
     }
   }
 }
-$("bookForm").addEventListener("submit", async e => {
+$("aKind").addEventListener("change", () => {
+  const k = $("aKind").value;
+  $("aExtra").placeholder = k === "book" ? "author (helps find it)" : "a note (where to find it…)";
+});
+$("addForm").addEventListener("submit", async e => {
   e.preventDefault();
-  const t = $("bTitle").value.trim(); if (!t) return;
-  say("bookMsg", "Looking it up on the phone…");
+  const t = $("aTitle").value.trim(), k = $("aKind").value, who = $("aWho").value.trim(), extra = $("aExtra").value.trim();
+  if (!t) return;
+  const look = k === "book" || k === "film" || k === "tv";
+  say("bookMsg", look ? "Looking it up on the phone…" : "Adding…");
   try {
-    const r = await api("/api/book", { op: "add", title: t, author: $("bAuthor").value.trim() });
-    say("bookMsg", r.found ? "Added “" + r.title + "”, with its synopsis." : "Added. (The phone couldn't find it to look up, so it's just the title.)");
-    $("bTitle").value = ""; $("bAuthor").value = "";
-    drawBooks(r.books);
+    if (k === "book") {
+      const r = await api("/api/book", { op: "add", title: t, author: extra, who });
+      say("bookMsg", r.found ? "Added “" + r.title + "”, with its synopsis." : "Added. (The phone couldn't find it to look up, so it's just the title.)");
+      drawBooks(r.books);
+    } else {
+      const r = await api("/api/watch/item", { op: "add", title: t, kind: k, who, note: extra });
+      say("bookMsg", r.found ? "Added “" + r.title + "”, with what it's about." : "Added “" + r.title + "”.");
+      drawWatch(r.watch);
+    }
+    $("aTitle").value = ""; $("aWho").value = ""; $("aExtra").value = "";
+    $("aTitle").focus();
   } catch (err) { say("bookMsg", err.message, true); }
 });
+
+// ---- the watchlist
+let openWatch = null;
+const KIND = { film: "film", tv: "show", podcast: "podcast", other: "" };
+async function loadWatch() { try { drawWatch((await api("/api/watch")).watch); } catch (e) {} }
+async function watchOp(o) { try { drawWatch((await api("/api/watch/item", o)).watch); } catch (e) { say("bookMsg", e.message, true); } }
+function drawWatch(list) {
+  const box = $("watch"); box.textContent = "";
+  const listens = w => w.k === "podcast";
+  for (const [head, pick, empty] of [
+    ["ON THE GO", w => w.s === "on", null],
+    ["TO WATCH", w => (w.s || "want") === "want" && !listens(w), "Add one above, or pick ☆ add to watchlist on a film or show you look up on the phone."],
+    ["TO LISTEN", w => (w.s || "want") === "want" && listens(w), null],
+    ["DONE", w => w.s === "done", null]]) {
+    const these = list.filter(pick);
+    if (!these.length && !empty) continue;
+    box.append(el("h2", null, head + (these.length ? "  ·  " + these.length : "")));
+    if (!these.length) box.append(el("p", "note", empty));
+    for (const w of these) {
+      const d = el("div", "book"), h = el("div", "head");
+      let right = KIND[w.k] || "";
+      if (w.up) right += (right ? " · " : "") + w.up;
+      if (w.s === "done" && w.r) right += (right ? " · " : "") + stars(w.r);
+      h.append(el("span", "t", w.t), el("span", "note", right));
+      h.addEventListener("click", () => { openWatch = openWatch === w.t ? null : w.t; drawWatch(list); });
+      d.append(h);
+      const under = [w.who ? "from " + w.who : "", w.note || ""].filter(Boolean).join(" · ");
+      if (under) d.append(el("div", "who", under));
+      if (openWatch === w.t) {
+        const m = el("div", "more"), act = el("div", "row"), after = [];
+        const btn = (label, o) => { const x = el("button", null, label); x.addEventListener("click", () => watchOp(Object.assign({ title: w.t }, o))); act.append(x); };
+        const ear = listens(w), eps = ear || w.k === "tv";
+        if (w.s !== "on" && w.s !== "done") btn(ear ? "START LISTENING" : "START WATCHING", { op: "start" });
+        if (w.s === "on") {
+          if (eps) {
+            const up = el("input"); up.placeholder = ear ? "ep 112" : "S2 E4"; up.value = w.up || "";
+            const save = el("button", null, "save");
+            save.addEventListener("click", () => watchOp({ title: w.t, op: "up", up: up.value }));
+            act.append(el("span", null, "up to"), up, save);
+          }
+          btn(ear ? "DONE WITH IT" : "WATCHED IT", { op: "finish" });
+          btn("back to the list", { op: "want" });
+        }
+        if (w.s === "done") {
+          const sel = el("select");
+          for (let v = 0; v <= 5; v += 0.5) { const op = el("option", null, v ? stars(v) : "no stars"); op.value = v; if (v === (w.r || 0)) op.selected = true; sel.append(op); }
+          sel.addEventListener("change", () => watchOp({ title: w.t, op: "stars", stars: +sel.value }));
+          act.append(el("span", null, "your stars"), sel);
+          btn(ear ? "listen again" : "watch again", { op: "start" });
+        }
+        const whoIn = el("input"); whoIn.placeholder = "who told you"; whoIn.value = w.who || "";
+        const noteIn = el("input", "grow1"); noteIn.placeholder = "a note"; noteIn.value = w.note || "";
+        const whoSave = el("button", null, "save");
+        whoSave.addEventListener("click", () => watchOp({ title: w.t, op: "who", who: whoIn.value, note: noteIn.value }));
+        const whoRow = el("div", "row"); whoRow.style.marginTop = "8px"; whoRow.append(el("span", null, "from"), whoIn, noteIn, whoSave);
+        after.push(whoRow);
+        const rm = el("button", "x", "take it off the list");
+        rm.addEventListener("click", () => { if (confirm("Take “" + w.t + "” off the list?")) watchOp({ title: w.t, op: "remove" }); });
+        act.append(rm);
+        m.append(act, ...after);
+        if (w.about) m.append(el("div", "about", w.about));
+        d.append(m);
+      }
+      box.append(d);
+    }
+  }
+}
 
 // ---- calendar
 $("evDate").value = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);

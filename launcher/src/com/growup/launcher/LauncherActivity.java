@@ -1941,6 +1941,25 @@ public class LauncherActivity extends Activity {
             });
             card.addView(dpad(want, listed ? INK : BLUE, "ask:want"));
         }
+        if (Watch.isWatchable(a) && links != null) {                    // onto the watchlist
+            final Ask.Answer kept = a;
+            final boolean listed = Watch.find(this, a.title) != null;
+            TextView watch = make(11, listed ? INK : BLUE);
+            watch.setTypeface(Fonts.monoBold(this));
+            watch.setText(listed ? "★ on your watchlist ▸" : "☆ add to watchlist");
+            watch.setPadding(0, (int) (8 * d), 0, (int) (4 * d));
+            watch.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View x) {
+                    if (listed) { go(new Intent(LauncherActivity.this, WatchActivity.class)); return; }
+                    Watch.add(LauncherActivity.this, kept.title, Watch.kindOf(kept), "", "", kept);
+                    android.widget.Toast.makeText(LauncherActivity.this, "On your watchlist: " + kept.title + " (add who told you there)",
+                            android.widget.Toast.LENGTH_SHORT).show();
+                    renderAsk();
+                    renderTools();
+                }
+            });
+            card.addView(dpad(watch, listed ? INK : BLUE, "ask:watch"));
+        }
         TextView hint = make(9, FADE);
         hint.setText("tap: ask again · hold: clear");
         hint.setGravity(Gravity.END);
@@ -2114,6 +2133,17 @@ public class LauncherActivity extends Activity {
     }
 
     /** APPS page: TOOLS. The folding TODAY lines that moved here open as a sheet; the rest are pages or apps. */
+    /** The read & watch row: the book you're on, else the show, else what's waiting. */
+    private String readWatch() {
+        String b = Books.status(this), w = Watch.status(this);
+        if (!b.endsWith("▸") && !b.endsWith("to read")) return b;
+        if (!w.endsWith("▸") && !w.endsWith("waiting")) return w;
+        int n = 0;
+        try { n += Integer.parseInt(b.split(" ")[0]); } catch (Exception ignored) {}
+        try { n += Integer.parseInt(w.split(" ")[0]); } catch (Exception ignored) {}
+        return n > 0 ? n + " waiting" : "books, films, shows ▸";
+    }
+
     private void renderTools() {
         if (toolsBox == null) return;
         toolsBox.removeAllViews();
@@ -2136,7 +2166,7 @@ public class LauncherActivity extends Activity {
         tool("calculator", CalculatorActivity.status(this), activity(CalculatorActivity.class));
         tool("calendar", CalendarActivity.status(this), activity(CalendarActivity.class));
         tool("notes", NotesActivity.status(this), activity(NotesActivity.class));
-        tool("reading", Books.status(this), activity(ReadingActivity.class));
+        tool("read & watch", readWatch(), activity(WatchActivity.class));
         tool("groceries", Groceries.status(this), activity(GroceriesActivity.class));
         tool("from computer", Drops.unseen(this) > 0 ? Drops.unseen(this) + " new" : Drops.all(this).length() + " kept", activity(DropsActivity.class));
         tool("photos", PhotosActivity.status(this), activity(PhotosActivity.class));
@@ -2189,7 +2219,7 @@ public class LauncherActivity extends Activity {
     private static final String[][] TOOL_FOLDERS = {
             {"listen", "spotify", "podcasts", "sounds", "memo", "tuner"},
             {"follow", "f1", "hockey", "films"},
-            {"plan", "reading", "to do", "groceries", "calendar", "notes", "passes", "calculator", "wealthsimple"},
+            {"plan", "read & watch", "to do", "groceries", "calendar", "notes", "passes", "calculator", "wealthsimple"},
             {"people", "contacts", "texts on computer", "from computer", "signal"},
             {"outside", "mount sima", "natureboy", "almanac", "strava", "camera", "photos"},
     };

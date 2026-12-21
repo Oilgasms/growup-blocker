@@ -110,6 +110,8 @@ final class Desk {
                     try { a = Ask.answer(c, title + (author.isEmpty() ? "" : " " + author)); } catch (Exception ignored) {}
                     if (Books.isBook(a)) Books.addCard(c, a);
                     else Books.add(c, title, author, 0, null);
+                    String who = in.optString("who").trim();
+                    if (!who.isEmpty()) Books.update(c, Books.isBook(a) ? a.title : title, o("who", who));
                     return new JSONObject().put("books", books(c)).put("found", Books.isBook(a)).put("title", Books.isBook(a) ? a.title : title);
                 }
                 if (Books.find(c, title) == null) return err("Not on the list.");
@@ -119,12 +121,41 @@ final class Desk {
                 else if (op.equals("page")) Books.update(c, title, o("p", Math.max(0, in.optInt("page")), "n", Math.max(0, in.optInt("pages"))));
                 else if (op.equals("stars")) Books.update(c, title, o("r", Math.max(0, Math.min(5, Math.round(in.optDouble("stars", 0) * 2) / 2.0))));
                 else if (op.equals("review")) Books.update(c, title, o("review", in.optString("review").trim()));
+                else if (op.equals("who")) Books.update(c, title, o("who", in.optString("who").trim()));
                 else if (op.equals("sheet")) {
                     String why = BookTracker.send(c, title);
                     if (why != null) return err(why);
                 }
                 else if (op.equals("remove")) Books.remove(c, title);
                 return new JSONObject().put("books", books(c)).put("tracker", BookTracker.setUp(c));
+            }
+
+            // ---- watchlist
+            case "/api/watch": return new JSONObject().put("watch", watch(c));
+            case "/api/watch/item": {
+                if (!post) return null;
+                String op = in.optString("op"), title = in.optString("title").trim();
+                if (op.equals("add")) {
+                    if (title.isEmpty()) return err("Type a title.");
+                    String kind = in.optString("kind", "film");
+                    if (java.util.Arrays.asList(Watch.KINDS).indexOf(kind) < 0) kind = "other";
+                    Ask.Answer a = null;
+                    if (kind.equals("film") || kind.equals("tv"))
+                        try { a = Ask.answer(c, title + (kind.equals("tv") ? " tv series" : " film")); } catch (Exception ignored) {}
+                    boolean found = Watch.isWatchable(a);
+                    String name = found ? a.title : title;
+                    Watch.add(c, name, found ? Watch.kindOf(a) : kind, in.optString("who").trim(), in.optString("note").trim(), found ? a : null);
+                    return new JSONObject().put("watch", watch(c)).put("found", found).put("title", name);
+                }
+                if (Watch.find(c, title) == null) return err("Not on the list.");
+                if (op.equals("start")) Watch.update(c, title, o("s", Watch.ON, "st", System.currentTimeMillis()));
+                else if (op.equals("want")) Watch.update(c, title, o("s", Watch.WANT));
+                else if (op.equals("finish")) Watch.update(c, title, o("s", Watch.DONE, "fin", System.currentTimeMillis()));
+                else if (op.equals("up")) Watch.update(c, title, o("up", in.optString("up").trim()));
+                else if (op.equals("stars")) Watch.update(c, title, o("r", Math.max(0, Math.min(5, Math.round(in.optDouble("stars", 0) * 2) / 2.0))));
+                else if (op.equals("who")) Watch.update(c, title, o("who", in.optString("who").trim(), "note", in.optString("note").trim()));
+                else if (op.equals("remove")) Watch.remove(c, title);
+                return new JSONObject().put("watch", watch(c));
             }
 
             // ---- calendar
@@ -398,11 +429,32 @@ final class Desk {
         return new JSONObject().put("todo", t).put("groceries", g);
     }
 
+    private static JSONArray watch(Context c) throws Exception {
+        JSONArray l = Watch.all(c), out = new JSONArray();
+        for (int i = 0; i < l.length(); i++) {
+            JSONObject o = l.getJSONObject(i), w = new JSONObject();
+            for (String k : new String[]{"t", "k", "who", "note", "s", "at", "st", "fin", "up", "r"}) if (o.has(k)) w.put(k, o.get(k));
+            Ask.Answer a = o.has("c") ? Ask.Answer.decode(o.optString("c")) : null;
+            if (a != null) {
+                StringBuilder about = new StringBuilder();
+                for (String line : a.lines) {
+                    if (line.isEmpty() || "@%+>".indexOf(line.charAt(0)) >= 0) continue;
+                    String x = line.replaceAll("\\{([^}|]*)(\\|[^}]*)?\\}", "$1");
+                    if (x.startsWith("=")) { int b = x.indexOf('|'); x = b > 1 ? x.substring(1, b).toLowerCase(java.util.Locale.US) + ": " + x.substring(b + 1) : x.substring(1); }
+                    about.append(x.startsWith("#") ? "\n" + x.substring(1) + "\n" : x.startsWith("~") ? x.substring(1) + "\n" : x + "\n");
+                }
+                w.put("about", about.toString().trim());
+            }
+            out.put(w);
+        }
+        return out;
+    }
+
     private static JSONArray books(Context c) throws Exception {
         JSONArray l = Books.all(c), out = new JSONArray();
         for (int i = 0; i < l.length(); i++) {
             JSONObject o = l.getJSONObject(i), b = new JSONObject();
-            for (String k : new String[]{"t", "a", "s", "p", "n", "r", "at", "st", "fin", "review", "sheet", "cover"}) if (o.has(k)) b.put(k, o.get(k));
+            for (String k : new String[]{"t", "a", "s", "p", "n", "r", "at", "st", "fin", "review", "sheet", "cover", "who"}) if (o.has(k)) b.put(k, o.get(k));
             Ask.Answer a = o.has("c") ? Ask.Answer.decode(o.optString("c")) : null;
             if (a != null) {
                 StringBuilder about = new StringBuilder();

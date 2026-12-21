@@ -140,6 +140,12 @@
             android:configChanges="orientation|screenSize" />
 
         <activity
+            android:name=".WatchActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize"
+            android:screenOrientation="portrait" />
+
+        <activity
             android:name=".ReadingActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize"
