@@ -112,9 +112,12 @@ public class TextsActivity extends ToolActivity {
                     + "computer has used it for as long as STAYS ON says.", FADE, 11);
             return;
         }
-        String addr = TextsServer.address.isEmpty() ? TextsServer.localAddress() : TextsServer.address;
+        String addr = TextsServer.localAddress();                  // now, not when it started: the Wi-Fi can change
         label("ON THE COMPUTER, OPEN");
         big(addr.isEmpty() ? "(not on Wi-Fi)" : "http://" + addr + ":" + TextsServer.PORT, 19);
+        if (!addr.isEmpty()) para("Page won't load? The computer has to be on this same Wi-Fi, with any work VPN off. "
+                + "Work and guest Wi-Fi often keep devices apart: then turn on this phone's hotspot, join it from the computer, "
+                + "and come back here for the new address.", FADE, 10);
         label("THEN TYPE THE CODE");
         big(TextsServer.code.substring(0, 3) + " " + TextsServer.code.substring(3), 34);
         int n = TextsServer.signedIn();

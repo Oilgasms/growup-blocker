@@ -210,8 +210,13 @@ public class TextsServer extends Service {
                 if (!n.isUp() || n.isLoopback()) continue;
                 for (InetAddress a : Collections.list(n.getInetAddresses())) {
                     if (!(a instanceof Inet4Address) || !a.isSiteLocalAddress()) continue;
-                    if (n.getName().startsWith("wlan")) return a.getHostAddress();
-                    if (any.isEmpty()) any = a.getHostAddress();
+                    String nm = n.getName();
+                    if (nm.startsWith("wlan")) return a.getHostAddress();
+                    // the phone's own hotspot, or a cable to the computer; never mobile data (rmnet, ccmni…) or a VPN,
+                    // whose addresses no computer can reach
+                    if (any.isEmpty() && (nm.startsWith("swlan") || nm.startsWith("ap") || nm.startsWith("softap")
+                            || nm.startsWith("rndis") || nm.startsWith("usb") || nm.startsWith("eth") || nm.startsWith("bt-pan")))
+                        any = a.getHostAddress();
                 }
             }
         } catch (Exception ignored) {}
