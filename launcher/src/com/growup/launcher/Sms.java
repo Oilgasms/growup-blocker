@@ -287,6 +287,7 @@ final class Sms {
         } finally {
             if (q != null) q.close();
         }
+        addOutgoing(c, thread, out);
         Collections.sort(out, new java.util.Comparator<Msg>() {
             public int compare(Msg a, Msg b) { return Long.compare(b.date, a.date); }
         });
@@ -381,13 +382,90 @@ final class Sms {
         return null;
     }
 
-    /** Send a text; long ones go in parts. The phone files it under Sent itself. */
+    /** A text on its way out. Some phones take minutes to file what was sent, so we remember it until they do. */
+    static final class Out {
+        final String to, body; final long at; volatile int state; // 0 sending, 1 sent, 2 failed
+        int parts;
+        Out(String to, String body) { this.to = to; this.body = body; this.at = System.currentTimeMillis(); }
+    }
+    private static final List<Out> OUT = new ArrayList<>();
+    private static final String SENT = "com.growup.launcher.SMS_SENT";
+    private static boolean listening;
+
+    private static synchronized void listen(Context c) {
+        if (listening) return;
+        listening = true;
+        android.content.BroadcastReceiver r = new android.content.BroadcastReceiver() {
+            public void onReceive(Context x, android.content.Intent i) {
+                long at = i.getLongExtra("at", -1);
+                boolean ok = getResultCode() == android.app.Activity.RESULT_OK;
+                synchronized (OUT) {
+                    for (Out o : OUT) if (o.at == at) {
+                        if (!ok) o.state = 2;                     // one part failing fails the text
+                        else if (--o.parts <= 0 && o.state == 0) o.state = 1;
+                    }
+                }
+            }
+        };
+        android.content.IntentFilter f = new android.content.IntentFilter(SENT);
+        if (Build.VERSION.SDK_INT >= 33) c.getApplicationContext().registerReceiver(r, f, Context.RECEIVER_NOT_EXPORTED);
+        else c.getApplicationContext().registerReceiver(r, f);
+    }
+
+    /** Send a text; long ones go in parts. The phone files it under Sent itself, sometimes slowly. */
     @SuppressWarnings("deprecation")
     static void send(Context c, String address, String text) {
+        listen(c);
         SmsManager sm = Build.VERSION.SDK_INT >= 31 ? c.getSystemService(SmsManager.class) : SmsManager.getDefault();
         ArrayList<String> parts = sm.divideMessage(text);
-        if (parts.size() == 1) sm.sendTextMessage(address, null, text, null, null);
-        else sm.sendMultipartTextMessage(address, null, parts, null, null);
+        Out o = new Out(address, text);
+        o.parts = parts.size();
+        android.content.Intent i = new android.content.Intent(SENT).setPackage(c.getPackageName()).putExtra("at", o.at);
+        android.app.PendingIntent pi = android.app.PendingIntent.getBroadcast(c, (int) o.at, i,
+                android.app.PendingIntent.FLAG_IMMUTABLE | android.app.PendingIntent.FLAG_UPDATE_CURRENT);
+        synchronized (OUT) {
+            OUT.add(o);
+            while (OUT.size() > 50) OUT.remove(0);
+        }
+        try {
+            if (parts.size() == 1) sm.sendTextMessage(address, null, text, pi, null);
+            else {
+                ArrayList<android.app.PendingIntent> pis = new ArrayList<>();
+                for (int k = 0; k < parts.size(); k++) pis.add(pi);
+                sm.sendMultipartTextMessage(address, null, parts, pis, null);
+            }
+        } catch (RuntimeException e) {
+            synchronized (OUT) { OUT.remove(o); }
+            throw e;
+        }
+    }
+
+    private static String tail(String n) {
+        String d = n == null ? "" : n.replaceAll("[^0-9]", "");
+        return d.length() > 7 ? d.substring(d.length() - 7) : d;
+    }
+
+    /** Texts sent to this conversation that the phone hasn't filed yet: shown as sending (or failed) till it does. */
+    private static void addOutgoing(Context c, long thread, List<Msg> out) {
+        List<Out> mine;
+        synchronized (OUT) {
+            if (OUT.isEmpty()) return;
+            mine = new ArrayList<>(OUT);
+        }
+        List<String> who = recipients(c, thread);
+        if (who.size() != 1) return;
+        String t = tail(who.get(0));
+        long now = System.currentTimeMillis();
+        for (Out o : mine) {
+            if (!tail(o.to).equals(t)) continue;
+            boolean filed = false;
+            for (Msg m : out) if (m.mine && o.body.equals(m.body) && m.date >= o.at - 120000) { filed = true; break; }
+            if (filed || now - o.at > 6 * 3600000L) { synchronized (OUT) { OUT.remove(o); } continue; }
+            Msg m = new Msg();
+            m.body = o.body; m.date = o.at; m.mine = true;
+            m.pending = o.state == 0; m.failed = o.state == 2;
+            out.add(m);
+        }
     }
 
     private static final Map<String, String> NAMES = new HashMap<>();
