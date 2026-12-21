@@ -4,8 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Phone</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
 <style>
-  :root { --ink: #111; --fade: #777; --line: #c8c8c8; --paper: #fff; --red: #111; --blue: #111; }
+  :root { --ink: #111; --fade: #777; --line: #d6d0c2; --paper: #fffdf7; --red: #111; --blue: #111; --blush: #ef9a9a; }
   /* the phone's Messages colours, when colour is on there: new in red, drafts in blue */
   body.colour { --red: #c81e2e; --blue: #1f4fb8; }
   * { box-sizing: border-box; }
@@ -19,10 +20,32 @@
   input:focus, textarea:focus { box-shadow: 0 0 0 2px var(--ink); }
   .hidden { display: none !important; }
 
+  /* handmade bits: a highlighter, stamped buttons, the little phone, a torn receipt edge */
+  ::selection { background: #ffe680; color: var(--ink); }
+  .page button:not(.x), #compose button, #loginForm button { box-shadow: 2px 2px 0 var(--ink); transition: transform .06s, box-shadow .06s; }
+  .page button:not(.x):active, #compose button:active, #loginForm button:active { transform: translate(2px, 2px); box-shadow: 0 0 0 var(--ink); }
+  .ico { width: 1em; height: 1em; vertical-align: -0.15em; color: var(--ink); }
+  .doodle { display: block; margin: 0 auto 10px; width: 56px; height: 56px; color: var(--ink); }
+  .doodle.sleepy { animation: bob 3.2s ease-in-out infinite; }
+  @keyframes bob { 50% { transform: translateY(-3px) rotate(-2deg); } }
+  .zz { display: inline-block; font-size: 11px; color: var(--fade); animation: zz 2.4s ease-in-out infinite; }
+  @keyframes zz { 0% { opacity: 0; transform: translate(0, 4px); } 50% { opacity: 1; } 100% { opacity: 0; transform: translate(6px, -8px); } }
+  .tear { height: 7px; background:
+      linear-gradient(135deg, var(--paper) 33%, transparent 33%) 0 0 / 10px 10px,
+      linear-gradient(225deg, var(--paper) 33%, transparent 33%) 0 0 / 10px 10px, var(--ink); }
+  .receipt-end { text-align: center; color: var(--fade); font-size: 11px; letter-spacing: .12em; margin-top: 46px; }
+  .receipt-end .ico { width: 22px; height: 22px; display: block; margin: 0 auto 6px; }
+  .scissors { position: relative; }
+  .scissors::before { content: "✂"; position: absolute; left: -2px; top: -11px; font-size: 13px; background: var(--paper); padding-right: 4px; }
+
   #offline { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 9; max-width: 560px;
     background: var(--ink); color: var(--paper); padding: 10px 16px; font-size: 13px; }
   /* the code screen */
-  #login { max-width: 360px; margin: 14vh auto 0; padding: 0 20px; }
+  #login { max-width: 380px; margin: 10vh auto 0; padding: 26px 26px 18px; background: var(--paper);
+    border: 1.5px solid var(--ink); border-bottom: 0; transform: rotate(-.6deg); box-shadow: 4px 5px 0 rgba(0,0,0,.07); position: relative; }
+  #login .tear { position: absolute; left: -1.5px; right: -1.5px; bottom: -7px; transform: scaleY(-1); }
+  #login .doodle { width: 64px; height: 64px; margin: -60px auto 8px; background: var(--paper); border-radius: 50%; padding: 4px; }
+  #login .bye { text-align: center; color: var(--fade); font-size: 11px; letter-spacing: .15em; margin-top: 8px; }
   #login h1, header h1 { font-size: 22px; letter-spacing: .04em; margin: 0 0 4px; }
   .fade { color: var(--fade); }
   .rule { border: 0; border-top: 1.5px dashed var(--ink); margin: 14px 0; }
@@ -71,6 +94,7 @@
   #err { color: #b00; padding: 0 22px; min-height: 0; }
   /* the tabs along the top */
   #tabs { display: flex; align-items: stretch; border-bottom: 1.5px solid var(--ink); height: 44px; overflow-x: auto; }
+  #tabs button.tab:not(.on):hover { background: transparent; color: var(--ink); text-decoration: underline wavy var(--ink) 1px; text-underline-offset: 5px; }
   #tabs .brand { padding: 0 16px; display: flex; align-items: center; font-weight: bold; letter-spacing: .08em; border-right: 1.5px dashed var(--ink); white-space: nowrap; }
   #tabs button.tab { border: 0; border-right: 1px solid var(--line); padding: 0 14px; letter-spacing: .08em; white-space: nowrap; }
   #tabs button.tab.on { background: var(--ink); color: var(--paper); }
@@ -147,24 +171,39 @@
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="ph" viewBox="0 0 64 64">
+  <g transform="rotate(-14 32 32)" stroke="currentColor" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M46 21 L46 28" />
+    <rect x="18.5" y="7.5" width="27" height="49" rx="6" style="fill:var(--paper)"/>
+    <rect x="23.5" y="15.5" width="17" height="17.5" rx="1.5" fill="none" stroke-width="2.4"/>
+    <path d="M28.5 11.8 L35.5 11.8" stroke-width="2.2"/>
+    <circle cx="32" cy="43" r="5" fill="none" stroke-width="2.4"/>
+  </g>
+  <g transform="rotate(-14 32 32)" fill="currentColor">
+    <circle cx="32" cy="43" r="1.6"/>
+  </g>
+</symbol></svg>
 
-<div id="offline" class="hidden">The phone isn't answering: it may be asleep, off the Wi-Fi, or turned off. This page keeps trying, and picks up where it was.</div>
+<div id="offline" class="hidden"><span class="zz">z</span><span class="zz" style="animation-delay:.8s">z</span> The phone isn't answering: it may be asleep, off the Wi-Fi, or turned off. This page keeps trying, and picks up where it was.</div>
 
 <section id="login" class="hidden">
+  <svg class="doodle"><use href="#ph"/></svg>
   <h1>PHONE</h1>
   <div class="fade">texts, notes, lists and files, on this computer</div>
-  <hr class="rule">
+  <div class="rule scissors"></div>
   <div>Type the 6-digit code showing on the phone<br><span class="fade">(Tools ▸ texts on computer)</span></div>
   <form id="loginForm" autocomplete="off">
     <input id="code" inputmode="numeric" maxlength="6" placeholder="······" autofocus>
     <button type="submit" style="width:100%">OPEN ▸</button>
   </form>
   <p id="loginErr" class="fade"></p>
+  <div class="bye">* * thank you · come again * *</div>
+  <div class="tear"></div>
 </section>
 
 <div id="shell" class="hidden">
 <nav id="tabs">
-  <span class="brand">PHONE</span>
+  <span class="brand"><svg class="ico" style="width:20px;height:20px;margin-right:7px"><use href="#ph"/></svg>PHONE</span>
   <button class="tab on" data-v="app">TEXTS <span class="badge" id="tb-texts"></span></button>
   <button class="tab" data-v="dropView">DROP</button>
   <button class="tab" data-v="notesView">NOTES</button>
@@ -191,7 +230,7 @@
     <header>
       <div><h1 id="title">—</h1><div class="fade" id="sub"></div></div>
     </header>
-    <div id="log"><div id="empty">Pick a conversation on the left,<br>or start a new text.</div></div>
+    <div id="log"><div id="empty"><svg class="doodle sleepy"><use href="#ph"/></svg>Pick a conversation on the left,<br>or start a new text.</div></div>
     <div id="err"></div>
     <form id="compose" class="hidden">
       <textarea id="text" rows="1" placeholder="Text message · Enter sends, Shift+Enter for a new line"></textarea>
@@ -505,7 +544,25 @@ function fmtSize(b) { return b < 1024 ? b + " B" : b < 1048576 ? Math.round(b / 
 function say(id, text, bad) { const m = $(id); m.textContent = text || ""; m.classList.toggle("bad", !!bad); }
 let view = "app";
 for (const b of document.querySelectorAll("#tabs .tab")) b.addEventListener("click", () => show(b.dataset.v));
+// the little phone, drawn big: sleepy = bobbing a little
+function doodle(sleepy) {
+  const ns = "http://www.w3.org/2000/svg", sv = document.createElementNS(ns, "svg"), u = document.createElementNS(ns, "use");
+  sv.setAttribute("class", "doodle" + (sleepy ? " sleepy" : "")); u.setAttribute("href", "#ph"); sv.append(u); return sv;
+}
+// the bottom of each page, like the end of a receipt
+for (const pg of document.querySelectorAll(".page")) {
+  const end = el("div", "receipt-end");
+  const ns = "http://www.w3.org/2000/svg", sv = document.createElementNS(ns, "svg"), u = document.createElementNS(ns, "use");
+  sv.setAttribute("class", "ico"); u.setAttribute("href", "#ph"); sv.append(u);
+  end.append(sv, el("span", "stamp"));
+  pg.append(end);
+}
+function stampTime() {
+  const t = new Date().toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  for (const s of document.querySelectorAll(".receipt-end .stamp")) s.textContent = "* * *  " + t.toUpperCase() + "  * * *";
+}
 function show(v) {
+  stampTime();
   if (view === "notesView" && v !== view) flushNote();
   view = v;
   for (const b of document.querySelectorAll("#tabs .tab")) b.classList.toggle("on", b.dataset.v === v);
@@ -558,7 +615,7 @@ function upload(f) {
 async function loadDrops() {
   let j; try { j = await api("/api/drops"); } catch (e) { return; }
   const box = $("drops"); box.textContent = "";
-  if (!j.drops.length) box.append(el("p", "note", "Nothing waiting. Things stay until you let them go, here or on the phone."));
+  if (!j.drops.length) { const n = el("p", "note", "Nothing waiting. Things stay until you let them go, here or on the phone."); n.style.textAlign = "center"; n.prepend(doodle(true)); box.append(n); }
   for (const d of j.drops) {
     const row = el("div", "item");
     const what = d.k === "file" ? (d.mime === "note" ? "✎ " : "▢ ") + d.name + " · " + fmtSize(d.size) : d.text;

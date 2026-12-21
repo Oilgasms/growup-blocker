@@ -287,6 +287,10 @@ public class TextsServer extends Service implements Relay.Answerer {
             send(s, 200, "text/html; charset=utf-8", asset("texts/index.html"), null);
             return;
         }
+        if (path.equals("/icon.svg") || path.equals("/favicon.ico")) {          // the raccoon, for the browser tab
+            send(s, 200, "image/svg+xml", asset("texts/icon.svg"), "Cache-Control: max-age=604800\r\n");
+            return;
+        }
         if (method.equals("POST") && !"1".equals(head.get("x-texts"))) {    // only our own page can post
             send(s, 403, "text/plain", "no".getBytes(StandardCharsets.UTF_8), null);
             return;
