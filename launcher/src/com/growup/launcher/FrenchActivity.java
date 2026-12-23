@@ -331,7 +331,10 @@ public class FrenchActivity extends ToolActivity {
         body.addView(big, full());
         if (ar[1] != null) {
             int lo = (Integer) ar[0][1], hi = (Integer) ar[1][1];
-            para(bar((hrs - lo) / (hi - lo), 22) + "  " + ar[1][0] + " at about " + hi + " h", INK, 10);
+            LinearLayout.LayoutParams sp = full();
+            sp.topMargin = (int) (6 * d);
+            body.addView(new Stipple(this, (hrs - lo) / (float) (hi - lo)), sp);
+            para(ar[1][0] + " at about " + hi + " h", INK, 10);
         } else para("past C1: keep going", INK, 10);
         para("lessons & cards " + h1(secs(this, "s_study") / 3600f) + " h · listening " + h1(secs(this, "s_listen") / 3600f)
                 + " h · elsewhere " + h1(secs(this, "s_other") / 3600f) + " h"

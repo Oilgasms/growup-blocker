@@ -388,6 +388,7 @@ public class BibleActivity extends ToolActivity {
                 sb.setSpan(new TypefaceSpan("monospace"), s, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 sb.setSpan(new StyleSpan(Typeface.BOLD), s, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 sb.setSpan(new AbsoluteSizeSpan(11, true), s, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                sb.setSpan(new DoubleRule(d), s, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);   // thick over thin
                 brk(sb, 2);
             }
             boolean poem = body.startsWith(">");
@@ -401,6 +402,17 @@ public class BibleActivity extends ToolActivity {
                 poetryLine = true;
             } else {
                 if (poetryLine) { brk(sb, 1); poetryLine = false; }
+                boolean opens = v == 1 && lastV == -1 && (sb.length() == 0 || sb.charAt(sb.length() - 1) == '\n')
+                        && body.length() > 40;                      // a chapter's first words: a drop cap, like a book
+                if (opens) {
+                    int cut = Character.isLetter(body.charAt(0)) ? 1 : 2;
+                    int s = sb.length();
+                    sb.append(body.substring(cut));
+                    sb.setSpan(new DropCap(body.substring(0, cut), 16 * getResources().getDisplayMetrics().scaledDensity, d),
+                            s, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    lastV = v;
+                    continue;
+                }
                 if (sb.length() > 0 && sb.charAt(sb.length() - 1) != '\n') sb.append(' ');
                 if (v != lastV) num(sb, v);
                 sb.append(body);
@@ -409,6 +421,52 @@ public class BibleActivity extends ToolActivity {
         }
         while (sb.length() > 0 && sb.charAt(0) == '\n') sb.delete(0, 1);
         return sb;
+    }
+
+    /** A big serif first letter two lines tall, with the text wrapping beside it. */
+    static final class DropCap implements android.text.style.LeadingMarginSpan.LeadingMarginSpan2 {
+        private final String letter;
+        private final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final int width;
+
+        DropCap(String letter, float textPx, float d) {
+            this.letter = letter;
+            p.setTypeface(Typeface.create(Typeface.SERIF, Typeface.BOLD));
+            p.setTextSize(textPx * 3.1f);
+            p.setColor(0xFF000000);
+            width = (int) (p.measureText(letter) + 7 * d);
+        }
+
+        @Override public int getLeadingMarginLineCount() { return 2; }
+        @Override public int getLeadingMargin(boolean first) { return first ? width : 0; }
+
+        @Override public void drawLeadingMargin(android.graphics.Canvas c, android.graphics.Paint paint, int x, int dir, int top,
+                                                int baseline, int bottom, CharSequence text, int start, int end, boolean first,
+                                                android.text.Layout layout) {
+            if (!(text instanceof Spanned) || ((Spanned) text).getSpanStart(this) != start) return;   // once, on line one
+            int line = layout.getLineForOffset(start);
+            int base = layout.getLineBaseline(Math.min(line + 1, layout.getLineCount() - 1));
+            c.drawText(letter, x, base, p);
+        }
+    }
+
+    /** A thick rule over a thin one under a chapter heading, the width of the page. */
+    static final class DoubleRule implements android.text.style.LineBackgroundSpan {
+        private final float d;
+        DoubleRule(float d) { this.d = d; }
+
+        @Override public void drawBackground(android.graphics.Canvas c, android.graphics.Paint p, int left, int right, int top,
+                                             int baseline, int bottom, CharSequence text, int start, int end, int lnum) {
+            int color = p.getColor();
+            android.graphics.Paint.Style st = p.getStyle();
+            p.setColor(0xFF000000);
+            p.setStyle(android.graphics.Paint.Style.FILL);
+            float y = baseline + 6 * d;
+            c.drawRect(left, y, right, y + 2.5f * d, p);
+            c.drawRect(left, y + 4.5f * d, right, y + 5.5f * d, p);
+            p.setColor(color);
+            p.setStyle(st);
+        }
     }
 
     private static boolean in(int ch, int v, int c1, int v1, int c2, int v2) {

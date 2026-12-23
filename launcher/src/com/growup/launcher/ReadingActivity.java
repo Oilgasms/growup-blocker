@@ -105,7 +105,12 @@ public class ReadingActivity extends ToolActivity {
             label("WHERE YOU ARE");
             int p = o.optInt("p"), n = o.optInt("n");
             row("page " + p + (n > 0 ? " of " + n : ""), "◂ ▸", true, v -> pageDialog(t), "page");
-            if (n > 0) small(bar(p, n) + "  " + Math.round(100f * p / n) + "%");
+            if (n > 0) {
+                LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+                sp.topMargin = (int) (6 * d);
+                body.addView(new Stipple(this, Math.min(p, n) / (float) n), sp);
+                small(Math.round(100f * Math.min(p, n) / n) + "% through");
+            }
             small("◂ ▸ a page at a time (hold to go faster) · OK to type it");
             if (o.optLong("st") > 0) small("started " + day(o.optLong("st")));
             row("finished it", "✓", false, v -> {

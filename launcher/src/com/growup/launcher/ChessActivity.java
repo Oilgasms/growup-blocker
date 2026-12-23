@@ -512,7 +512,7 @@ public class ChessActivity extends ToolActivity {
     }
 
     // ================================================================ the board
-    /** 8×8 in ink: grey dark squares, a box cursor that the d-pad moves, OK to pick and to drop. */
+    /** 8×8 in ink: hatched dark squares, a box cursor that the d-pad moves, OK to pick and to drop. */
     static final class Board extends View {
         Pos pos;
         final boolean flip;
@@ -554,12 +554,32 @@ public class ChessActivity extends ToolActivity {
                     float x = col * sz, y = row * sz;
                     boolean dark = (s / 8 + s % 8) % 2 == 0;
                     p.setStyle(Paint.Style.FILL);
-                    p.setColor(dark ? 0xFFBDBDBD : PAPER);
-                    if (last != null && (s == last.from || s == last.to)) p.setColor(dark ? 0xFF9A9A9A : 0xFFDDDDDD);
+                    p.setColor(PAPER);
                     c.drawRect(x, y, x + sz, y + sz, p);
+                    if (dark) {                                   // engraved: fine 45° lines, no grey to ghost on e-ink
+                        c.save();
+                        c.clipRect(x, y, x + sz, y + sz);
+                        p.setStyle(Paint.Style.STROKE);
+                        p.setColor(INK);
+                        p.setStrokeWidth(Math.max(1f, d));
+                        float gap = 3.5f * d;
+                        for (float k = -sz; k < sz; k += gap) c.drawLine(x + k, y + sz, x + k + sz, y, p);
+                        c.restore();
+                    }
+                    if (last != null && (s == last.from || s == last.to)) {   // the last move: corner marks
+                        p.setStyle(Paint.Style.FILL);
+                        p.setColor(INK);
+                        float t = 2.5f * d, l = sz * 0.28f;
+                        c.drawRect(x, y, x + l, y + t, p); c.drawRect(x, y, x + t, y + l, p);
+                        c.drawRect(x + sz - l, y, x + sz, y + t, p); c.drawRect(x + sz - t, y, x + sz, y + l, p);
+                        c.drawRect(x, y + sz - t, x + l, y + sz, p); c.drawRect(x, y + sz - l, x + t, y + sz, p);
+                        c.drawRect(x + sz - l, y + sz - t, x + sz, y + sz, p); c.drawRect(x + sz - t, y + sz - l, x + sz, y + sz, p);
+                    }
                     char pc = pos.b[s];
                     if (pc != '.') {
                         g.setTextSize(sz * 0.82f);
+                        g.setColor(PAPER);                        // the piece's solid shape in white first, so the
+                        c.drawText(glyph(Character.toLowerCase(pc)), x + sz / 2, y + sz * 0.8f, g);   // lines stop at it
                         g.setColor(INK);
                         c.drawText(glyph(pc), x + sz / 2, y + sz * 0.8f, g);
                     }

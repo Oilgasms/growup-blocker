@@ -122,6 +122,15 @@ public class ClockActivity extends Activity {
         date.setLetterSpacing(0.12f);
         date.setPadding(0, (int) (12 * d), 0, 0);
         body.addView(date);
+        final SunArc arc = new SunArc(this);                     // today's sun and tonight's moon over the horizon
+        LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        ap.topMargin = (int) (10 * d);
+        body.addView(arc, ap);
+        final int[] arcMin = {-1};
+        live.add(() -> {                                         // a new minute only: e-ink redraws are costly
+            int m = Calendar.getInstance().get(Calendar.MINUTE);
+            if (m != arcMin[0]) { arcMin[0] = m; arc.invalidate(); }
+        });
         final TextView light = text(9, FADE, false);
         light.setGravity(Gravity.CENTER);
         light.setPadding(0, (int) (3 * d), 0, 0);
