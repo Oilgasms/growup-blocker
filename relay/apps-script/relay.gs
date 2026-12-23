@@ -333,7 +333,7 @@ var PAGE = [
   "    });",
   "  }, function () {",
   "    downUntil = 0;",
-  "    document.getElementById('why').textContent = tries < 2 ? 'When nobody has used it for a while, the phone only checks in every 30 seconds.'",
+  "    document.getElementById('why').textContent = tries < 11 ? 'To save battery, a resting phone only checks in every few minutes. Give it up to 5.'",
   "      : 'Still waiting. Is the phone on and online, with the computer page turned on and the relay link in it?';",
   "    setTimeout(function () { boot(tries + 1); }, 4000);",
   "  });",

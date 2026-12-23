@@ -138,6 +138,11 @@ public class TextsServer extends Service implements Relay.Answerer {
     @Override
     public int onStartCommand(Intent i, int flags, int id) {
         if (i != null && "stop".equals(i.getAction())) { setStayOff = true; stopSelf(); return START_NOT_STICKY; }
+        if (i != null && "relay".equals(i.getAction())) {                 // the relay's alarm: check in now
+            if (!on) { stopSelf(); return START_NOT_STICKY; }
+            Relay.alarmed();
+            return always(this) ? START_STICKY : START_NOT_STICKY;
+        }
         int sticky = always(this) ? START_STICKY : START_NOT_STICKY;      // "always": Android brings it back if it has to stop it
         if (on) return sticky;
         newCode();
@@ -158,12 +163,13 @@ public class TextsServer extends Service implements Relay.Answerer {
         on = true;
         PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
         wake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "growup:texts");
-        wake.acquire();                                          // let go in onDestroy
+        wake.setReferenceCounted(false);
         WifiManager wm = (WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
         if (wm != null) {
             wifi = wm.createWifiLock(Build.VERSION.SDK_INT >= 29 ? WifiManager.WIFI_MODE_FULL_HIGH_PERF : WifiManager.WIFI_MODE_FULL, "growup:texts");
-            wifi.acquire();
+            wifi.setReferenceCounted(false);
         }
+        busy();
         pool = Executors.newFixedThreadPool(4);
         Thread accept = new Thread(this::serve, "texts");
         accept.start();
@@ -241,6 +247,7 @@ public class TextsServer extends Service implements Relay.Answerer {
                     continue;
                 }
                 s.setSoTimeout(15_000);
+                busy();
                 pool.execute(() -> handle(s));
             } catch (java.net.SocketTimeoutException quiet) {
                 // nobody for a while: fall through to the idle check
@@ -248,7 +255,22 @@ public class TextsServer extends Service implements Relay.Answerer {
                 if (!on) return;
             }
             if (System.currentTimeMillis() - lastUsed > idleOff(this)) { setStayOff = true; stopSelf(); return; }
+            if (System.currentTimeMillis() - busyAt > 9 * 60_000L && wifi != null && wifi.isHeld()) wifi.release();
         }
+    }
+
+    private volatile long busyAt;
+
+    /**
+     * A computer is using the page: keep the phone awake and Wi-Fi at full speed for ten minutes. Otherwise the
+     * phone sleeps as usual; a computer knocking wakes it (the first page can take a moment longer).
+     */
+    private void busy() {
+        busyAt = System.currentTimeMillis();
+        try {
+            if (wake != null) wake.acquire(10 * 60_000L);
+            if (wifi != null && !wifi.isHeld()) wifi.acquire();
+        } catch (Exception ignored) {}
     }
 
     /** One request, then the connection closes. */

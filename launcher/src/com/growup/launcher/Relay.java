@@ -1,6 +1,12 @@
 package com.growup.launcher;
 
+import android.app.AlarmManager;
+import android.app.PendingIntent;
 import android.content.Context;
+import android.content.Intent;
+import android.os.Build;
+import android.os.PowerManager;
+import android.os.SystemClock;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -18,7 +24,10 @@ import java.util.concurrent.Executors;
  * The computer page from anywhere: while the computer page is on, the phone checks in with your relay script
  * (relay/apps-script/relay.gs, in your Google account), picks up what a computer asked for, and answers it with
  * the same code the Wi-Fi page uses. While a computer is using it the phone waits on the line, so answers come in
- * a second or two; when nobody has for ten minutes it checks every 30 seconds.
+ * a second or two. When nobody is using it the phone sleeps between check-ins (an alarm wakes it): every 30
+ * seconds for a quarter of an hour after a computer last used it, then every 2 minutes, then every 5 after
+ * two hours, so it costs next to nothing in a pocket. Android may stretch those a little when the phone has
+ * sat still for a long time.
  */
 final class Relay {
     static final String PREF = "url_relay";
@@ -38,6 +47,8 @@ final class Relay {
 
     static void setUrl(Context c, String u) {
         c.getSharedPreferences(ReaderActivity.PREFS, Context.MODE_PRIVATE).edit().putString(PREF, u == null ? "" : u.trim()).apply();
+        Relay r = current;
+        if (r != null) r.wake();
     }
 
     /** A relay link somewhere in some text (a drop from the computer), or null. */
@@ -55,44 +66,105 @@ final class Relay {
     private final ExecutorService work = Executors.newFixedThreadPool(3);
     private Thread loop;
 
+    private static volatile Relay current;
+    private final Object kick = new Object();
+    private boolean kicked;
+    private PowerManager.WakeLock lock;
+    private PendingIntent alarm;
+
     Relay(Context c, Answerer srv) { this.c = c.getApplicationContext(); this.srv = srv; }
 
+    /** The alarm went off (or the link changed): check in now. */
+    void wake() {
+        if (lock != null) lock.acquire(60_000);
+        synchronized (kick) { kicked = true; kick.notifyAll(); }
+    }
+
+    static void alarmed() {
+        Relay r = current;
+        if (r != null) r.wake();
+    }
+
+    /** Let the phone sleep until ms from now (or forever with 0), then check in again. */
+    private void rest(long ms) {
+        AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+        if (ms > 0 && am != null && alarm != null) {
+            long at = SystemClock.elapsedRealtime() + ms;
+            try {
+                if (Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms()) am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, alarm);
+                else am.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, alarm);
+            } catch (Exception e) { am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, alarm); }
+        }
+        if (lock != null && lock.isHeld()) lock.release();
+        synchronized (kick) {
+            long end = ms > 0 ? SystemClock.elapsedRealtime() + ms : Long.MAX_VALUE;
+            while (run && !kicked) {
+                long left = end - SystemClock.elapsedRealtime();     // counts time asleep, unlike wait()
+                if (left <= 0) break;
+                try { kick.wait(Math.min(left, 60_000)); } catch (InterruptedException e) { break; }
+            }
+            kicked = false;
+        }
+        if (am != null && alarm != null) am.cancel(alarm);
+        if (lock != null) lock.acquire(60_000);
+    }
+
+    /** How long to sleep between check-ins when nobody is using it. */
+    private static long idleGap() {
+        long since = System.currentTimeMillis() - Math.max(lastAsked, started);
+        return since < 15 * 60_000L ? 30_000 : since < 2 * 3600_000L ? 120_000 : 300_000;
+    }
+
+    private static long started;
+
     void start() {
+        started = System.currentTimeMillis();
+        lock = ((PowerManager) c.getSystemService(Context.POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "growup:relay");
+        lock.setReferenceCounted(false);
+        alarm = PendingIntent.getService(c, 5, new Intent(c, TextsServer.class).setAction("relay"),
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        current = this;
         loop = new Thread(this::loop, "relay");
         loop.start();
     }
 
     void stop() {
         run = false;
+        if (current == this) current = null;
         if (loop != null) loop.interrupt();
         work.shutdownNow();
+        AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+        if (am != null && alarm != null) am.cancel(alarm);
+        if (lock != null && lock.isHeld()) lock.release();
     }
 
     private void loop() {
         boolean active = false;
+        if (lock != null) lock.acquire(60_000);
         while (run) {
             String u = url(c);
-            if (u == null) { problem = ""; nap(60_000); continue; }
+            if (u == null) { problem = ""; rest(0); continue; }             // no link: nothing to do until one comes
             String base = u.substring(0, u.indexOf('?')), token = param(u, "t");
             try {
                 JSONObject r = new JSONObject(post(base, new JSONObject().put("v", "poll").put("t", token).put("wait", active ? 20 : 0).toString(), 45_000));
-                if (r.has("error")) { problem = r.optString("error"); nap(60_000); continue; }
+                if (r.has("error")) { problem = r.optString("error"); rest(10 * 60_000L); continue; }
                 lastHeard = System.currentTimeMillis();
                 problem = "";
                 JSONArray reqs = r.optJSONArray("reqs");
                 active = r.optBoolean("active") || (reqs != null && reqs.length() > 0);
+                if (active && lock != null) lock.acquire(3 * 60_000L);      // a computer's on it: stay on the line
                 if (reqs != null && reqs.length() > 0) {
                     lastAsked = System.currentTimeMillis();
                     for (int i = 0; i < reqs.length(); i++) {
                         final JSONObject q = reqs.getJSONObject(i);
                         work.execute(() -> answer(base, token, q));
                     }
-                } else if (!active) nap(30_000);
+                } else if (!active) rest(idleGap());
             } catch (Exception e) {
                 if (!run) return;
                 problem = "Can't reach the relay (no signal?)";
                 active = false;
-                nap(30_000);
+                rest(Math.max(60_000, idleGap()));
             }
         }
     }
@@ -104,7 +176,6 @@ final class Relay {
         } catch (Exception ignored) {}
     }
 
-    private void nap(long ms) { try { Thread.sleep(ms); } catch (InterruptedException ignored) {} }
 
     static String param(String u, String k) {
         int q = u.indexOf('?');
