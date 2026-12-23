@@ -177,8 +177,9 @@ final class Mixtape {
                     weeks.put(weekJson(c, thisWeek - 7 * DAY, thisWeek, false));
                     weeks.put(weekJson(c, thisWeek, now, true));
                     String base = u.substring(0, u.indexOf('?'));
-                    Relay.post(base, new org.json.JSONObject().put("v", "mixtape").put("t", Relay.param(u, "t"))
+                    String r = Relay.post(base, new org.json.JSONObject().put("v", "mixtape").put("t", Relay.param(u, "t"))
                             .put("at", now).put("weeks", weeks).toString(), 30_000);
+                    if (!new org.json.JSONObject(r).optBoolean("ok")) throw new Exception("relay said no");   // e.g. an old relay link
                 } catch (Exception e) {
                     prefs(c).edit().putString("sharedDay", "").apply();            // try again next time
                 }
