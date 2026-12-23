@@ -101,6 +101,8 @@ public class LauncherActivity extends Activity {
     private volatile String rollSig = "";
     private LinearLayout mixtapeBox;
     private Raccoon raccoon;
+    private World world;                     // the overworld (null: the old five pages)
+    private View pagesRoot;                  // the old pages, shown when a room goes deeper
     private boolean torchOn;
     private String torchId;
     private List<ScreenTime.App> screenApps = new ArrayList<ScreenTime.App>();
@@ -155,6 +157,13 @@ public class LauncherActivity extends Activity {
         root.addView(footer);
         android.widget.FrameLayout stage = new android.widget.FrameLayout(this);
         stage.addView(root);
+        pagesRoot = root;
+        if (Sections.on(this, "overworld")) {
+            world = new World(this, worldHost);
+            stage.addView(world, new android.widget.FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            root.setVisibility(View.GONE);
+        }
         raccoon = new Raccoon(this);
         stage.addView(raccoon, new android.widget.FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));   // d-pad buddy
@@ -193,6 +202,7 @@ public class LauncherActivity extends Activity {
     private final BroadcastReceiver tick = new BroadcastReceiver() {
         public void onReceive(Context c, Intent i) {
             refreshHome();
+            if (world != null && world.getVisibility() == View.VISIBLE) world.redraw();
             if (Intent.ACTION_POWER_CONNECTED.equals(i.getAction())) armNightstand();
         }
     };
@@ -238,6 +248,7 @@ public class LauncherActivity extends Activity {
         renderTools();
         renderWeather();
         restorePlace();
+        if (world != null && world.getVisibility() == View.VISIBLE) world.redraw();
         if ((Sections.on(this, "nhl") || Sections.on(this, "standings") || Sections.on(this, "leaders"))
                 && Hockey.isStale(this)) {
             Hockey.refresh(this, new Runnable() {
@@ -361,9 +372,88 @@ public class LauncherActivity extends Activity {
         savedFocus = null;
     }
 
+    // ---------------------------------------------------------------- the overworld's hands
+    /** Back to the map from one of the old pages. */
+    private void showWorld() {
+        if (world == null) return;
+        pagesRoot.setVisibility(View.GONE);
+        world.setVisibility(View.VISIBLE);
+        world.redraw();
+    }
+
+    /** A room went deeper into one of the old pages: show it, Back comes out to the map. */
+    private void showOld(int page) {
+        if (world != null) {
+            world.setVisibility(View.GONE);
+            pagesRoot.setVisibility(View.VISIBLE);
+        }
+        showPage(page);
+        View np = flipper.getCurrentView();
+        if (np instanceof ViewGroup) {
+            View first = FocusFinder.getInstance().findNextFocus((ViewGroup) np, null, View.FOCUS_DOWN);
+            if (first != null) first.requestFocus();
+        }
+    }
+
+    private final World.Host worldHost = new World.Host() {
+        public void go(Intent i) { LauncherActivity.this.go(i); }
+
+        public void open(String what) {
+            if (what.startsWith("page:")) {
+                String p = what.substring(5);
+                showOld(p.equals("weather") ? WEATHER : p.equals("near") ? NEAR : p.equals("inbox") ? INBOX
+                        : p.equals("apps") ? APPS : HOME);
+            } else if (what.startsWith("app:")) {
+                openApp(resolvePkg(what.substring(4)));
+            } else if (what.equals("email")) {
+                openEmail();
+            } else if (what.equals("ask")) {
+                showOld(APPS);
+                askDialog();
+            } else if (what.equals("todo:add")) {
+                askTodo();
+            } else if (what.startsWith("today:")) {
+                String t = what.substring(6);
+                Config.Shortcut hit = null;
+                for (Config.Shortcut s : Config.SHORTCUTS) if (t.equals(s.target)) hit = s;
+                launchTarget(hit != null ? hit : new Config.Shortcut(t.replaceFirst("^read:", ""), t));
+            } else if (what.equals("sheet:hockey")) {
+                renderHockey(); sheetOpener("Hockey", hockeyBox, "hockey").run();
+            } else if (what.equals("sheet:f1")) {
+                renderF1(); sheetOpener("F1", f1Box, "f1").run();
+            } else if (what.equals("sheet:films")) {
+                renderFilms(); sheetOpener("Films", filmsBox, "films").run();
+            }
+        }
+
+        public int count(String what) {
+            if (what.equals("email")) return Sections.on(LauncherActivity.this, "emailbtn") ? emailUnread() : -1;
+            if (what.startsWith("app:")) {
+                String pkg = resolvePkg(what.substring(4));
+                if (pkg == null || getPackageManager().getLaunchIntentForPackage(pkg) == null) return -1;
+                return NotifService.count(pkg);
+            }
+            return -1;
+        }
+
+        public String summary(String what) {
+            if (what.equals("hockey")) { renderHockey(); return summaryOf(hockeyBox); }
+            if (what.equals("f1")) { renderF1(); return summaryOf(f1Box); }
+            if (what.equals("films")) { renderFilms(); return Films.setUp(LauncherActivity.this) ? summaryOf(filmsBox) : "set up ▸"; }
+            return "";
+        }
+    };
+
     @Override
     public void onBackPressed() {
         if (lyricsDlg != null) { lyricsDlg.dismiss(); return; }
+        if (world != null) {
+            if (world.getVisibility() != View.VISIBLE) {
+                if (flipper.getDisplayedChild() == NEAR && !nearStack.isEmpty()) { nearBack(); return; }
+                showWorld();
+            } else world.back();
+            return;
+        }
         if (flipper != null && flipper.getDisplayedChild() == NEAR && !nearStack.isEmpty()) { nearBack(); return; }
         if (flipper.getDisplayedChild() != HOME) showPage(HOME);
         else if (homeScroll != null) homeScroll.snapTo(0);
@@ -373,6 +463,7 @@ public class LauncherActivity extends Activity {
     protected void onNewIntent(Intent i) {          // Home button pressed: back to the clock
         super.onNewIntent(i);
         forgetPlace();
+        if (world != null) { showWorld(); world.home(); return; }
         if (flipper == null) return;
         if (flipper.getDisplayedChild() != HOME) showPage(HOME);
         if (homeScroll != null) homeScroll.snapTo(0);
@@ -1518,6 +1609,15 @@ public class LauncherActivity extends Activity {
         if (e.getAction() == KeyEvent.ACTION_DOWN) armNightstand();
         if (raccoon != null && e.getAction() == KeyEvent.ACTION_DOWN) raccoon.poke();
         int k = e.getKeyCode();
+        if (world != null && world.getVisibility() == View.VISIBLE) {
+            if (world.key(e)) return true;
+            if (e.getAction() == KeyEvent.ACTION_DOWN && Sections.on(this, "ask")
+                    && (k == KeyEvent.KEYCODE_SLASH || k == KeyEvent.KEYCODE_SEARCH)) {
+                worldHost.open("ask");
+                return true;
+            }
+            return super.dispatchKeyEvent(e);
+        }
         int dir = k == KeyEvent.KEYCODE_DPAD_LEFT ? View.FOCUS_LEFT
                 : k == KeyEvent.KEYCODE_DPAD_RIGHT ? View.FOCUS_RIGHT
                 : k == KeyEvent.KEYCODE_DPAD_UP ? View.FOCUS_UP
