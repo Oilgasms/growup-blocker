@@ -143,6 +143,20 @@ final class Desk {
             }
 
             // ---- watchlist
+            // ---- Letterboxd friends
+            case "/api/letterboxd": {
+                if (post) {
+                    String op = in.optString("op");
+                    if (op.equals("add")) { String why = Letterboxd.addFriend(c, in.optString("name")); if (why != null) return err(why); }
+                    else if (op.equals("remove")) Letterboxd.removeFriend(c, Letterboxd.clean(in.optString("name")));
+                    else if (op.equals("refresh")) { String why = Letterboxd.refreshFeed(c); if (why != null) return err(why); }
+                }
+                JSONArray feed = Letterboxd.feed(c), top = new JSONArray();
+                for (int i = 0; i < Math.min(40, feed.length()); i++) top.put(feed.get(i));
+                return new JSONObject().put("user", Letterboxd.user(c)).put("friends", Letterboxd.friends(c))
+                        .put("feed", top).put("at", Letterboxd.feedAt(c));
+            }
+
             // ---- French
             case "/api/french": return french(c);
             case "/api/french/phrase": {
@@ -188,6 +202,12 @@ final class Desk {
                 else if (op.equals("stars")) Watch.update(c, title, o("r", Math.max(0, Math.min(5, Math.round(in.optDouble("stars", 0) * 2) / 2.0))));
                 else if (op.equals("who")) Watch.update(c, title, o("who", in.optString("who").trim(), "note", in.optString("note").trim()));
                 else if (op.equals("remove")) Watch.remove(c, title);
+                else if (op.equals("review")) {
+                    String rv = in.optString("review").trim();
+                    if (rv.length() > 8000) return err("That's long: keep it under 8,000 characters.");
+                    Watch.update(c, title, o("rv", rv, "pst", false, "rvAt", System.currentTimeMillis()));
+                }
+                else if (op.equals("posted")) Watch.update(c, title, o("pst", in.optBoolean("posted", true)));
                 return new JSONObject().put("watch", watch(c));
             }
 
@@ -466,7 +486,8 @@ final class Desk {
         JSONArray l = Watch.all(c), out = new JSONArray();
         for (int i = 0; i < l.length(); i++) {
             JSONObject o = l.getJSONObject(i), w = new JSONObject();
-            for (String k : new String[]{"t", "k", "who", "note", "s", "at", "st", "fin", "up", "r"}) if (o.has(k)) w.put(k, o.get(k));
+            for (String k : new String[]{"t", "k", "who", "note", "s", "at", "st", "fin", "up", "r", "rv", "pst"}) if (o.has(k)) w.put(k, o.get(k));
+            if (!o.optString("rv").isEmpty()) w.put("lb", Letterboxd.filmUrl(c, o.optString("t")));
             Ask.Answer a = o.has("c") ? Ask.Answer.decode(o.optString("c")) : null;
             if (a != null) {
                 StringBuilder about = new StringBuilder();

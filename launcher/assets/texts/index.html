@@ -125,6 +125,16 @@
   .page h2:first-child { margin-top: 0; }
   .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
   .grow1 { flex: 1; min-width: 160px; }
+  #lbPost .post { border: 1.5px solid var(--ink); padding: 12px 14px; margin: 10px 0; box-shadow: 2px 2px 0 var(--ink); }
+  #lbPost .post .rv { white-space: pre-wrap; margin: 8px 0; font-family: Georgia, serif; font-size: 15px; }
+  #lbFriends { margin-top: 28px; }
+  .lbe { padding: 8px 0; border-bottom: 1px dotted var(--line); }
+  .lbe .head { display: flex; gap: 10px; align-items: baseline; }
+  .lbe .head .t { flex: 1; font-weight: bold; }
+  .lbe .rv { white-space: pre-wrap; color: var(--ink); margin-top: 4px; font-family: Georgia, serif; }
+  .lbe .rv.sp { color: var(--fade); cursor: pointer; font-family: inherit; }
+  .lbe button { margin-top: 4px; padding: 2px 8px; }
+  #lbWho button { border: 0; background: none; padding: 0 4px; color: var(--fade); box-shadow: none; }
   .frbig { font: bold 40px/1.1 Georgia, serif; margin: 4px 0 2px; }
   .frbar { letter-spacing: 1px; font-size: 15px; }
   #frLog button { padding: 4px 10px; }
@@ -312,9 +322,17 @@
     <button>ADD ▸</button>
   </form>
   <div class="msg" id="bookMsg"></div>
+  <div id="lbPost"></div>
   <div class="cols2">
     <div><h1 class="sect">BOOKS</h1><div id="books"></div></div>
     <div><h1 class="sect">FILMS · SHOWS · PODCASTS</h1><div id="watch"></div></div>
+  </div>
+  <div id="lbFriends">
+    <h1 class="sect">FRIENDS ON LETTERBOXD</h1>
+    <form id="lbAdd" class="row"><input id="lbName" placeholder="a friend's Letterboxd name or profile link" class="grow1"><button>ADD ▸</button><button type="button" id="lbRefresh">↻ UPDATE</button></form>
+    <div class="msg" id="lbMsg"></div>
+    <div id="lbWho" class="note"></div>
+    <div id="lbFeed"></div>
   </div>
   <p><a class="btn" href="/api/export?what=books">download the list as text</a></p>
 </div></section>
@@ -637,7 +655,7 @@ function show(v) {
   view = v;
   for (const b of document.querySelectorAll("#tabs .tab")) b.classList.toggle("on", b.dataset.v === v);
   for (const id of ["app", "dropView", "notesView", "listsView", "readView", "frView", "calView", "fromView"]) $(id).classList.toggle("hidden", id !== v);
-  ({ dropView: loadDrops, notesView: loadNotes, listsView: loadLists, readView: () => { loadBooks(); loadWatch(); }, frView: loadFrench, calView: loadCal, fromView: loadFrom })[v]?.();
+  ({ dropView: loadDrops, notesView: loadNotes, listsView: loadLists, readView: () => { loadBooks(); loadWatch(); loadLb(); }, frView: loadFrench, calView: loadCal, fromView: loadFrom })[v]?.();
   if (v === "app") $("text").focus();
   const pg = document.querySelector("#" + v + " .page");      // the page feeds out like a receipt
   if (pg) reprint(pg, "feed");
@@ -883,6 +901,80 @@ $("addForm").addEventListener("submit", async e => {
 // ---- the watchlist
 let openWatch = null;
 const KIND = { film: "film", tv: "show", podcast: "podcast", other: "" };
+// ---- letterboxd: reviews to post, friends' activity
+function drawPost(list) {
+  const box = $("lbPost"); box.textContent = "";
+  const waiting = list.filter(w => w.rv && !w.pst);
+  if (!waiting.length) return;
+  box.append(el("h1", "sect", "TO POST ON LETTERBOXD  ·  " + waiting.length));
+  box.append(el("p", "note", "Letterboxd doesn't let other apps post, so: copy the review, open the film, click ‘Review or log’ and paste. Once it's up, the phone ticks it off by itself (or click posted)."));
+  for (const w of waiting) {
+    const d = el("div", "post"), h = el("div", "head");
+    h.append(el("b", null, w.t), el("span", "note", "  " + (w.r ? stars(w.r) : "no stars") + (w.fin ? " · watched " + new Date(w.fin).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" }) : "")));
+    const row = el("div", "row"), copy = el("button", null, "COPY REVIEW"), open = el("a", "btn", "OPEN ON LETTERBOXD ↗"), done = el("button", null, "POSTED ✓");
+    open.href = w.lb; open.target = "_blank"; open.rel = "noopener";
+    copy.addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(w.rv); copy.textContent = "COPIED ✓"; }
+      catch (e) { const r = document.createRange(); r.selectNodeContents(rv); getSelection().removeAllRanges(); getSelection().addRange(r); copy.textContent = "SELECTED: PRESS CTRL+C"; }
+    });
+    done.addEventListener("click", () => watchOp({ title: w.t, op: "posted", posted: true }));
+    row.append(copy, open, done);
+    const rv = el("div", "rv", w.rv);
+    d.append(h, rv, row);
+    box.append(d);
+  }
+}
+const lbSpoil = new Set();
+async function loadLb(op) {
+  try { drawLb(await api("/api/letterboxd", op)); }
+  catch (e) { say("lbMsg", e.message, true); if (op) loadLb(); }
+}
+function lbStars(r) { if (!(r >= 0)) return ""; let t = "★".repeat(Math.floor(r)); if (r % 1 >= 0.5) t += "½"; return t; }
+function drawLb(j) {
+  const who = $("lbWho"); who.textContent = "";
+  if (!j.friends.length) who.textContent = "Add the people you follow: their diary entries and reviews show up here and on the phone.";
+  else {
+    who.append("following: ");
+    for (const u of j.friends) {
+      const x = el("button", null, "×"); x.title = "remove " + u;
+      x.addEventListener("click", () => { if (confirm("Stop showing " + u + "'s activity?")) loadLb({ op: "remove", name: u }); });
+      who.append(el("span", null, u), x, " ");
+    }
+    if (j.at) who.append(el("span", null, " · updated " + when(j.at)));
+  }
+  const box = $("lbFeed"); box.textContent = "";
+  for (const e of j.feed) {
+    const d = el("div", "lbe"), h = el("div", "head"), st = lbStars(e.r);
+    h.append(el("span", "t", e.t + (e.y ? " (" + e.y + ")" : "")), el("span", "note", [st, e.lk ? "♥" : "", e.rw ? "↻" : "", e.u, e.at ? when(e.at) : ""].filter(Boolean).join("  ")));
+    d.append(h);
+    if (e.rv) {
+      const key = e.u + e.at, hidden = e.sp && !lbSpoil.has(key);
+      const r = el("div", "rv" + (hidden ? " sp" : ""), hidden ? "review has spoilers: click to show" : e.rv);
+      if (hidden) r.addEventListener("click", () => { lbSpoil.add(key); drawLb(j); });
+      d.append(r);
+    }
+    const add = el("button", null, "☆ ADD TO WATCHLIST");
+    add.addEventListener("click", async () => {
+      const note = e.rv && !e.sp ? e.u + (st ? " " + st : "") + ": “" + (e.rv.length > 160 ? e.rv.slice(0, 158).trim() + "…" : e.rv).replace(/\n/g, " ") + "”" : (st ? e.u + " gave it " + st : "");
+      try { drawWatch((await api("/api/watch/item", { op: "add", kind: "film", title: e.t, who: e.u, note })).watch); add.textContent = "ON YOUR LIST ✓"; add.disabled = true; }
+      catch (x) { say("lbMsg", x.message, true); }
+    });
+    d.append(add);
+    box.append(d);
+  }
+}
+$("lbAdd").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const n = $("lbName").value.trim(); if (!n) return;
+  say("lbMsg", "Looking for " + n + "…");
+  try { drawLb(await api("/api/letterboxd", { op: "add", name: n })); $("lbName").value = ""; say("lbMsg", "Added."); }
+  catch (e) { say("lbMsg", e.message, true); }
+});
+$("lbRefresh").addEventListener("click", async () => {
+  say("lbMsg", "Bringing it up to date…");
+  try { drawLb(await api("/api/letterboxd", { op: "refresh" })); say("lbMsg", ""); } catch (e) { say("lbMsg", e.message, true); }
+});
+
 // ---- français
 let frLast = null;
 async function loadFrench() { try { drawFrench(await api("/api/french")); } catch (e) { say("frMsg", e.message, true); } }
@@ -942,6 +1034,7 @@ $("frUndo").addEventListener("click", async () => {
 async function loadWatch() { try { drawWatch((await api("/api/watch")).watch); } catch (e) {} }
 async function watchOp(o) { try { drawWatch((await api("/api/watch/item", o)).watch); } catch (e) { say("bookMsg", e.message, true); } }
 function drawWatch(list) {
+  drawPost(list);
   const box = $("watch"); box.textContent = "";
   const listens = w => w.k === "podcast";
   for (const [head, pick, empty] of [
@@ -984,6 +1077,14 @@ function drawWatch(list) {
           sel.addEventListener("change", () => watchOp({ title: w.t, op: "stars", stars: +sel.value }));
           act.append(el("span", null, "your stars"), sel);
           btn(ear ? "listen again" : "watch again", { op: "start" });
+          if (!ear) {
+            const ta = el("textarea"); ta.rows = 4; ta.placeholder = "your review (it waits here until you post it on Letterboxd)"; ta.value = w.rv || ""; ta.style.width = "100%";
+            const sv = el("button", null, "save review");
+            sv.addEventListener("click", () => watchOp({ title: w.t, op: "review", review: ta.value }));
+            const rr = el("div"); rr.style.marginTop = "8px"; rr.append(ta, sv);
+            if (w.rv) rr.append(el("span", "note", w.pst ? "  ✓ on Letterboxd" : "  waiting to post: see TO POST ON LETTERBOXD above"));
+            after.push(rr);
+          }
         }
         const whoIn = el("input"); whoIn.placeholder = "who told you"; whoIn.value = w.who || "";
         const noteIn = el("input", "grow1"); noteIn.placeholder = "a note"; noteIn.value = w.note || "";

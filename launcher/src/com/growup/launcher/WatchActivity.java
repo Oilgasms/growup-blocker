@@ -31,10 +31,12 @@ public class WatchActivity extends ToolActivity {
 
     @Override protected void onResume() {
         super.onResume();
-        if (open == null && !lb) list(getCurrentFocus() == null ? null : String.valueOf(getCurrentFocus().getTag()));
+        if (open == null && !lb && !fr) list(getCurrentFocus() == null ? null : String.valueOf(getCurrentFocus().getTag()));
     }
 
     @Override public void onBackPressed() {
+        if (entry != null) { entry = null; friends(entryTag); return; }
+        if (fr) { fr = false; list("lbfr"); return; }
         if (lb) { lb = false; list("lb"); return; }
         if (open != null) { String t = open; open = null; list("w:" + t); }
         else super.onBackPressed();
@@ -87,6 +89,10 @@ public class WatchActivity extends ToolActivity {
         label("LETTERBOXD");
         if (Letterboxd.user(this).isEmpty()) row("see your Letterboxd watchlist", "▸", false, v -> lbUserDialog(), "lb");
         else row("your Letterboxd watchlist", (Letterboxd.films(this).length() > 0 ? Letterboxd.total(this) + " films " : "") + "▸", false, v -> letterboxd(null), "lb");
+        int news = Letterboxd.unseen(this);
+        row("friends' activity", Letterboxd.friends(this).length() == 0 ? "add friends ▸" : news > 0 ? news + " new ▸" : "▸", news > 0, v -> friends(null), "lbfr");
+        int waiting = Letterboxd.toPost(this);
+        if (waiting > 0) small(waiting + (waiting == 1 ? " review" : " reviews") + " waiting to go on Letterboxd: on the computer page, READ & WATCH.");
 
         if (done > 0) {
             label("DONE  ·  " + done);
@@ -141,6 +147,141 @@ public class WatchActivity extends ToolActivity {
         if (focus != null && body.findViewWithTag(focus) != null) focus(focus);
         else focus(f.length() > 0 ? "lbf:" + f.optJSONObject(0).optString("s") : "lb:refresh");
         if (!lbBusy && (at == 0 || System.currentTimeMillis() - at > 12 * 3600000L)) lbRefresh();
+    }
+
+    // ---- friends on Letterboxd ----
+    private boolean fr, frBusy;
+    private JSONObject entry;
+    private String entryTag;
+
+    private void friends(String focus) {
+        fr = true;
+        lb = false;
+        open = null;
+        entry = null;
+        JSONArray f = Letterboxd.friends(this), feed = Letterboxd.feed(this);
+        long at = Letterboxd.feedAt(this), seen = Letterboxd.seen(this);
+        top("Friends", f.length() == 0 ? "on Letterboxd" : f.length() + (f.length() == 1 ? " friend" : " friends") + " · on Letterboxd");
+        if (f.length() == 0) {
+            small("Add the people you follow by their Letterboxd name (the bit after letterboxd.com/ on their profile). "
+                    + "Their diary and reviews show up here, newest first.");
+        } else row(frBusy ? "bringing it up to date…" : "bring it up to date", at > 0 ? "updated " + ago(at) : "↻", false, v -> frRefresh(), "fr:refresh");
+        String day = null;
+        for (int i = 0; i < feed.length(); i++) {
+            final JSONObject o = feed.optJSONObject(i);
+            String d = dayLabel(o.optLong("at"));
+            if (!d.equals(day)) { label(d); day = d; }
+            String stars = LbFeed.stars(o.optDouble("r", -1));
+            String left = o.optString("t") + (stars.isEmpty() ? "" : "  " + stars) + (o.optBoolean("lk") ? " ♥" : "");
+            final String tag = "fe:" + i;
+            row(left, o.optString("u") + " ▸", o.optLong("at") > seen, v -> { entryTag = tag; showEntry(o); }, tag);
+            String rv = o.optString("rv");
+            if (!rv.isEmpty()) small(o.optBoolean("sp") ? "review (spoilers)" : "“" + (rv.length() > 110 ? rv.substring(0, 108).trim() + "…" : rv).replace("\n", " ") + "”");
+            else if (o.optBoolean("rw")) small("watched again");
+        }
+        label("");
+        row("+ add a friend", "", f.length() == 0, v -> friendDialog(), "fr:add");
+        for (int i = 0; i < f.length(); i++) {
+            final String u = f.optString(i);
+            row(u, "remove", false, v -> new AlertDialog.Builder(this).setMessage("Stop showing " + u + "'s activity?")
+                    .setPositiveButton("Remove", (dl, w) -> { Letterboxd.removeFriend(this, u); friends("fr:add"); })
+                    .setNegativeButton("Keep", null).show(), "fr:u:" + u);
+        }
+        Letterboxd.markSeen(this);
+        if (focus != null && body.findViewWithTag(focus) != null) focus(focus);
+        else focus(feed.length() > 0 ? "fe:0" : f.length() > 0 ? "fr:refresh" : "fr:add");
+        if (!frBusy && f.length() > 0 && System.currentTimeMillis() - at > 3600_000L) frRefresh();
+    }
+
+    private void frRefresh() {
+        if (frBusy) return;
+        frBusy = true;
+        if (fr && entry == null) friends("fr:refresh");
+        new Thread(() -> {
+            String why = Letterboxd.refreshFeed(getApplicationContext());
+            h.post(() -> {
+                frBusy = false;
+                if (why != null) toast(why);
+                if (fr && entry == null && !isFinishing()) friends(String.valueOf(getCurrentFocus() == null ? "" : getCurrentFocus().getTag()));
+            });
+        }).start();
+    }
+
+    private void friendDialog() {
+        final EditText e = field("their Letterboxd name (or profile link)", 0);
+        AlertDialog dlg = new AlertDialog.Builder(this).setTitle("Add a friend").setView(e)
+                .setPositiveButton("Add", (dl, w) -> {
+                    final String u = e.getText().toString().trim();
+                    if (u.isEmpty()) return;
+                    toast("Looking for " + u + "…");
+                    new Thread(() -> {
+                        String why = Letterboxd.addFriend(getApplicationContext(), u);
+                        h.post(() -> {
+                            toast(why != null ? why : "Added " + Letterboxd.clean(u));
+                            if (fr && entry == null) friends("fr:add");
+                        });
+                    }).start();
+                })
+                .setNegativeButton("Cancel", null).create();
+        dlg.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+        dlg.show();
+        Contrast.watch(dlg.getWindow());
+        e.requestFocus();
+    }
+
+    private boolean spoil;
+
+    /** One friend's entry: their stars and review, and a way onto your own list. */
+    private void showEntry(final JSONObject o) {
+        if (entry != o) spoil = false;
+        entry = o;
+        final String t = o.optString("t"), u = o.optString("u");
+        top(t + (o.optString("y").isEmpty() ? "" : " (" + o.optString("y") + ")"), u + (o.optString("w").isEmpty() ? "" : " · watched " + watchedDay(o.optString("w"))));
+        String stars = LbFeed.stars(o.optDouble("r", -1));
+        String how = (stars.isEmpty() ? "no stars" : stars) + (o.optBoolean("lk") ? "  ♥ liked it" : "") + (o.optBoolean("rw") ? "  ↻ a rewatch" : "");
+        para(how, INK, 14);
+        String rv = o.optString("rv");
+        if (!rv.isEmpty()) {
+            label(u.toUpperCase(Locale.US) + "'S REVIEW");
+            if (o.optBoolean("sp") && !spoil) row("it has spoilers: show it anyway", "▸", false, v -> { spoil = true; showEntry(o); focus("watch"); }, "spoil");
+            else para(rv, INK, 11.5f);
+        } else small("No review, just the diary entry.");
+        label("");
+        final JSONObject mine = Watch.find(this, t);
+        if (mine == null) row("☆ add to your watchlist", "from " + u, true, v -> {
+            String note = rv.isEmpty() || o.optBoolean("sp") ? (stars.isEmpty() ? "" : u + " gave it " + stars)
+                    : u + (stars.isEmpty() ? "" : " " + stars) + ": “" + (rv.length() > 160 ? rv.substring(0, 158).trim() + "…" : rv).replace("\n", " ") + "”";
+            Watch.add(this, t, "film", u, note, null);
+            lookUpQuietly(t);
+            toast("On your list, from " + u);
+            showEntry(o);
+            focus("watch");
+        }, "watch");
+        else row("★ on your list", "open ▸", false, v -> { fr = false; entry = null; item(mine.optString("t")); }, "watch");
+        if (!(o.optBoolean("sp") && !spoil) && body.findViewWithTag("spoil") == null) focus("watch");
+        else focus("spoil");
+    }
+
+    private static String dayLabel(long t) {
+        if (t <= 0) return "EARLIER";
+        long days = (startOfToday() - t) / 86400000L + (t >= startOfToday() ? 0 : 1);
+        if (t >= startOfToday()) return "TODAY";
+        if (days <= 1) return "YESTERDAY";
+        if (days < 7) return new SimpleDateFormat("EEEE", Locale.US).format(new Date(t)).toUpperCase(Locale.US);
+        return new SimpleDateFormat("d MMM", Locale.US).format(new Date(t)).toUpperCase(Locale.US);
+    }
+
+    private static long startOfToday() {
+        java.util.Calendar c = java.util.Calendar.getInstance();
+        c.set(java.util.Calendar.HOUR_OF_DAY, 0);
+        c.set(java.util.Calendar.MINUTE, 0);
+        c.set(java.util.Calendar.SECOND, 0);
+        c.set(java.util.Calendar.MILLISECOND, 0);
+        return c.getTimeInMillis();
+    }
+
+    private static String watchedDay(String ymd) {
+        try { return day(new SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(ymd).getTime()); } catch (Exception e) { return ymd; }
     }
 
     private void lbRefresh() {
@@ -203,6 +344,8 @@ public class WatchActivity extends ToolActivity {
         if (o == null) { open = null; list(null); return; }
         open = o.optString("t");
         lb = false;
+        fr = false;
+        entry = null;
         final String t = open;
         String s = o.optString("s"), k = o.optString("k");
         boolean ear = Watch.listens(o), episodes = ear || "tv".equals(k);
@@ -227,6 +370,21 @@ public class WatchActivity extends ToolActivity {
             row(ReadingActivity.stars(o.optDouble("r", 0)), "◂ ▸", true, v -> {}, "stars");
             if (o.optLong("fin") > 0) small((ear ? "finished " : "watched ") + day(o.optLong("fin")));
             row(ear ? "listen again" : "watch again", "", false, v -> { Watch.update(this, t, obj("s", Watch.ON, "st", System.currentTimeMillis())); item(t); }, "again");
+            if (!ear) {
+                label("YOUR REVIEW");
+                String rv = o.optString("rv");
+                if (rv.isEmpty()) row("write a review", "✎", false, v -> reviewDialog(t), "review");
+                else {
+                    para(rv, INK, 11.5f);
+                    row("change it", "✎", false, v -> reviewDialog(t), "review");
+                    if (o.optBoolean("pst")) small("✓ it's on Letterboxd");
+                    else {
+                        small("To post it: on the computer page, READ & WATCH → TO POST ON LETTERBOXD (copy it, open the film, paste). "
+                                + (Letterboxd.user(this).isEmpty() ? "" : "It ticks off here by itself once it's there."));
+                        row("it's on Letterboxd now", "✓", false, v -> { Watch.update(this, t, obj("pst", true)); item(t); focus("review"); }, "posted");
+                    }
+                }
+            }
         } else {
             row(ear ? "start listening" : "start watching", "▸", true, v -> {
                 if (episodes) {
@@ -408,6 +566,32 @@ public class WatchActivity extends ToolActivity {
         Contrast.watch(dlg.getWindow());
         who.requestFocus();
         who.setSelection(who.length());
+    }
+
+    private void reviewDialog(final String t) {
+        JSONObject o = Watch.find(this, t);
+        if (o == null) return;
+        final EditText e = field("what you thought", InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        e.setSingleLine(false);
+        e.setMinLines(4);
+        e.setMaxLines(10);
+        e.setGravity(android.view.Gravity.TOP);
+        e.setText(o.optString("rv"));
+        e.setSelection(e.length());
+        final double r = o.optDouble("r", 0);
+        AlertDialog dlg = new AlertDialog.Builder(this).setTitle(t + (r > 0 ? "  " + ReadingActivity.stars(r) : "")).setView(e)
+                .setPositiveButton("Save", (dl, w) -> {
+                    String rv = e.getText().toString().trim();
+                    Watch.update(this, t, obj("rv", rv, "pst", false, "rvAt", System.currentTimeMillis()));
+                    if (!rv.isEmpty()) toast("Saved. Post it from the computer page when you're at one.");
+                    item(t);
+                    focus("review");
+                })
+                .setNegativeButton("Cancel", null).create();
+        dlg.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+        dlg.show();
+        Contrast.watch(dlg.getWindow());
+        e.requestFocus();
     }
 
     private void upDialog(final String t) {
