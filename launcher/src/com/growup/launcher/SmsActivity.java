@@ -740,17 +740,26 @@ public class SmsActivity extends Activity {
         input.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             public void onFocusChange(View v, boolean has) { showEcho(input.getText().toString()); }
         });
+        final TextView quick = button("quick");                 // "On my way" and the like: one pick, then send
+        bar.addView(quick, new LinearLayout.LayoutParams((int) (70 * d), (int) (40 * d)));
         TextView write = button("write");                      // the way in: OK here (or tap) brings the keyboard up
-        LinearLayout.LayoutParams wp = new LinearLayout.LayoutParams((int) (76 * d), (int) (40 * d));
+        LinearLayout.LayoutParams wp = new LinearLayout.LayoutParams((int) (70 * d), (int) (40 * d));
+        wp.leftMargin = (int) (8 * d);
         bar.addView(write, wp);
         write.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) { openKeyboard(input.getSelectionEnd() < 0 ? input.length() : input.getSelectionEnd()); }
         });
-        TextView send = button("send");
-        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams((int) (76 * d), (int) (40 * d));
+        final TextView send = button("send");
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams((int) (70 * d), (int) (40 * d));
         sp.leftMargin = (int) (8 * d);
         bar.addView(send, sp);
         send.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { sendIt(); } });
+        quick.setOnClickListener(v -> QuickReplies.pick(this, t -> {
+            input.setText(t);
+            input.setSelection(t.length());
+            showEcho(t);
+            send.requestFocus();                                    // OK now sends it
+        }));
         input.setOnEditorActionListener(new TextView.OnEditorActionListener() {
             public boolean onEditorAction(TextView v, int a, KeyEvent e) {
                 if (a == EditorInfo.IME_ACTION_SEND) { sendIt(); return true; }

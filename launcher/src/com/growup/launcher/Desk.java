@@ -183,6 +183,17 @@ final class Desk {
                 FrenchActivity.addSeconds(c, "s_other", Math.max(-s0, m * 60L));
                 return french(c);
             }
+            case "/api/quick": {
+                if (post) {
+                    JSONArray l = in.optJSONArray("list");
+                    if (l == null) return err("Nothing to save.");
+                    java.util.List<String> out = new java.util.ArrayList<>();
+                    for (int i = 0; i < l.length(); i++) out.add(l.optString(i));
+                    String why = QuickReplies.set(c, out);
+                    if (why != null) return err(why);
+                }
+                return new JSONObject().put("list", new JSONArray(QuickReplies.all(c)));
+            }
             case "/api/watch": return new JSONObject().put("watch", watch(c));
             case "/api/watch/item": {
                 if (!post) return null;

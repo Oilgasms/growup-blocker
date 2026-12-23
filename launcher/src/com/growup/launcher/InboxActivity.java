@@ -279,6 +279,31 @@ public class InboxActivity extends Activity {
         sp.leftMargin = (int) (8 * d);
         bar.addView(send, sp);
         send.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { sendReply(); } });
+        TextView quick = text(12, INK);                             // "On my way" and the like: one pick, then send
+        quick.setTypeface(Fonts.monoBold(this));
+        quick.setGravity(Gravity.CENTER);
+        quick.setText("quick");
+        quick.setFocusable(true);
+        quick.setTextColor(inverted(INK));
+        GradientDrawable qOff = new GradientDrawable();
+        qOff.setColor(PAPER);
+        qOff.setStroke((int) (1.5f * d), INK);
+        GradientDrawable qOn = new GradientDrawable();
+        qOn.setColor(INK);
+        StateListDrawable qbg = new StateListDrawable();
+        qbg.addState(new int[]{android.R.attr.state_pressed}, qOn);
+        qbg.addState(new int[]{android.R.attr.state_focused}, qOn);
+        qbg.addState(new int[]{}, qOff);
+        quick.setBackground(qbg);
+        LinearLayout.LayoutParams qp = new LinearLayout.LayoutParams((int) (64 * d), (int) (40 * d));
+        qp.leftMargin = (int) (8 * d);
+        bar.addView(quick, 1, qp);
+        final TextView sendView = send;
+        quick.setOnClickListener(v -> QuickReplies.pick(this, t -> {
+            input.setText(t);
+            input.setSelection(t.length());
+            sendView.requestFocus();                                // OK now sends it
+        }));
         input.setOnEditorActionListener(new TextView.OnEditorActionListener() {
             public boolean onEditorAction(TextView v, int action, android.view.KeyEvent e) {
                 if (action == EditorInfo.IME_ACTION_SEND) { sendReply(); return true; }

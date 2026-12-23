@@ -312,7 +312,13 @@
     <div id="l-groceries"></div>
     <div class="row" style="margin-top:10px"><button id="clearGroc">clear the ticked ones</button></div>
   </div>
-</div></div></section>
+</div>
+  <h2>QUICK REPLIES</h2>
+  <p class="note">Texts you send a lot. On the phone, "quick" next to send puts one in the reply line. One per line, ten at most.</p>
+  <textarea id="quickList" rows="7" style="width:100%;box-sizing:border-box"></textarea>
+  <div class="row"><button id="quickSave" type="button">SAVE</button></div>
+  <div class="msg" id="quickMsg"></div>
+</div></section>
 
 <section id="readView" class="view hidden"><div class="page">
   <h2>SOMEONE TOLD YOU ABOUT…</h2>
@@ -810,7 +816,15 @@ function drawLists(j) {
     });
   }
 }
-async function loadLists() { try { drawLists(await api("/api/lists")); } catch (e) {} }
+async function loadLists() {
+  try { drawLists(await api("/api/lists")); } catch (e) {}
+  try { $("quickList").value = (await api("/api/quick")).list.join("\n"); } catch (e) {}
+}
+$("quickSave").addEventListener("click", async () => {
+  const list = $("quickList").value.split("\n").map(s => s.trim()).filter(Boolean);
+  try { $("quickList").value = (await api("/api/quick", { list })).list.join("\n"); say("quickMsg", "Saved. They're on the phone now."); }
+  catch (e) { say("quickMsg", e.message, true); }
+});
 async function listOp(o) { try { drawLists(await api("/api/list", o)); } catch (e) {} }
 for (const f of document.querySelectorAll(".addForm")) {
   const inp = f.querySelector("input");
