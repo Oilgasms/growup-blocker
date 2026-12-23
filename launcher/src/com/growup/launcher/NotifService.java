@@ -36,7 +36,8 @@ public class NotifService extends NotificationListenerService {
     static final String ACTION = "com.growup.launcher.NOTIF";
     /** In ReaderActivity.PREFS: comma-separated words; matching emails stay out of the inbox. */
     static final String PREF_EMAIL_SKIP = "email_skip";
-    private static final Map<String, Integer> COUNTS = new ConcurrentHashMap<String, Integer>();
+    private static volatile Map<String, Integer> COUNTS = new ConcurrentHashMap<String, Integer>();   // swapped whole, never half-filled
+    private static final java.util.concurrent.ExecutorService SONGS = java.util.concurrent.Executors.newSingleThreadExecutor();
     private static final Map<String, Convo> CONVOS = new ConcurrentHashMap<String, Convo>();
     private static final int MAX_CONVOS = 40;
 
@@ -54,8 +55,8 @@ public class NotifService extends NotificationListenerService {
     static final class Convo {
         final String key, pkg;
         String app = "", title = "";
-        List<Msg> msgs = new ArrayList<Msg>();
-        final List<Msg> sentHere = new ArrayList<Msg>();   // replies sent from the inbox
+        volatile List<Msg> msgs = new ArrayList<Msg>();
+        final List<Msg> sentHere = new java.util.concurrent.CopyOnWriteArrayList<Msg>();   // replies sent from the inbox (two threads)
         Notification.Action reply, markRead, callBack;
         PendingIntent open;
         boolean live;                                       // notification still showing
@@ -104,9 +105,7 @@ public class NotifService extends NotificationListenerService {
     @Override public void onNotificationPosted(StatusBarNotification sbn) {
         if (Media.label(sbn.getPackageName()) != null && Sections.on(this, "mixtape")) {   // a song: note it for the mixtape
             final Context app = getApplicationContext();
-            new Thread(new Runnable() {
-                public void run() { try { Mixtape.seen(app, Media.current(app)); } catch (Exception ignored) {} }
-            }).start();
+            SONGS.execute(() -> { try { Mixtape.seen(app, Media.current(app)); } catch (Exception ignored) {} });   // one at a time
         }
         capture(sbn);
         rebuild();
@@ -352,8 +351,7 @@ public class NotifService extends NotificationListenerService {
             // getActiveNotifications can throw if we're mid-disconnect; keep the old counts
             return;
         }
-        COUNTS.clear();
-        COUNTS.putAll(fresh);
+        COUNTS = new ConcurrentHashMap<String, Integer>(fresh);
         try { sendBroadcast(new Intent(ACTION).setPackage(getPackageName())); } catch (Exception ignored) {}
     }
 }

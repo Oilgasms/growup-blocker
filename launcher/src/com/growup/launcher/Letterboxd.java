@@ -69,6 +69,8 @@ final class Letterboxd {
         } catch (Exception e) {
             if (out.length() == 0) return "Couldn't reach Letterboxd. Is there signal?";
         }
+        if (out.length() == 0 && total != 0)                  // a changed page or a challenge page: keep what you had
+            return "Letterboxd's page didn't read right. Your saved watchlist is kept.";
         prefs(c).edit().putString("lb_list", out.toString()).putLong("lb_at", System.currentTimeMillis())
                 .putInt("lb_total", Math.max(total, out.length())).apply();
         return null;
@@ -95,13 +97,17 @@ final class Letterboxd {
         for (int i = 0; i < f.length(); i++) if (u.equals(f.optString(i))) return null;
         String xml = rss(u);
         if (xml == null || !xml.contains("<rss")) return "Couldn't find " + u + " on Letterboxd.";
-        f.put(u);
-        prefs(c).edit().putString("lb_friends", f.toString()).apply();
+        synchronized (Letterboxd.class) {
+            f = friends(c);
+            for (int i = 0; i < f.length(); i++) if (u.equals(f.optString(i))) return null;
+            f.put(u);
+            prefs(c).edit().putString("lb_friends", f.toString()).apply();
+        }
         merge(c, u, xml);
         return null;
     }
 
-    static void removeFriend(Context c, String u) {
+    static synchronized void removeFriend(Context c, String u) {
         JSONArray f = friends(c), out = new JSONArray(), feed = feed(c), keep = new JSONArray();
         for (int i = 0; i < f.length(); i++) if (!u.equals(f.optString(i))) out.put(f.optString(i));
         for (int i = 0; i < feed.length(); i++) if (!u.equals(feed.optJSONObject(i).optString("u"))) keep.put(feed.opt(i));
@@ -141,6 +147,10 @@ final class Letterboxd {
 
     /** One friend's latest entries in place of what was kept for them; newest first, 80 at most. */
     private static synchronized void merge(Context c, String u, String xml) {
+        JSONArray fr = friends(c);
+        boolean still = false;
+        for (int i = 0; i < fr.length(); i++) if (u.equals(fr.optString(i))) still = true;
+        if (!still) return;                                   // removed while their feed was loading
         java.util.List<JSONObject> all = new java.util.ArrayList<>();
         JSONArray old = feed(c);
         for (int i = 0; i < old.length(); i++) if (!u.equals(old.optJSONObject(i).optString("u"))) all.add(old.optJSONObject(i));

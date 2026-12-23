@@ -83,7 +83,10 @@ public class FrenchAudio extends Service {
                 askFocus();
                 begin();
                 break;
-            case "toggle": if (mp != null && mp.isPlaying()) pause(); else resume(); break;
+            case "toggle":
+                if ("loading".equals(state)) break;                          // still loading: it starts by itself
+                if (mp != null && mp.isPlaying()) pause(); else resume();
+                break;
             case "back": seek(-15000); break;
             case "ahead": seek(30000); break;
             case "speed": nextSpeed(); break;
@@ -188,15 +191,19 @@ public class FrenchAudio extends Service {
                 finish();
             });
             mp.setOnErrorListener((m, what, extra) -> {
-                if (g == gen) { state = "offline"; refreshNote(); }
+                if (g == gen) { state = "offline"; letSleep(); refreshNote(); }
                 return true;
             });
             mp.prepareAsync();
         } catch (Exception e) {
             state = "offline";
+            letSleep();
             refreshNote();
         }
     }
+
+    /** Nothing playing (couldn't load): no reason to keep the phone awake. */
+    private void letSleep() { if (lock != null && lock.isHeld()) lock.release(); }
 
     private boolean ticking;
 

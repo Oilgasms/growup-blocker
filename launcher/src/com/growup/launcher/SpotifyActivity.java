@@ -111,7 +111,7 @@ public class SpotifyActivity extends Activity {
             });
             return;
         }
-        if (!SpotifyApi.connected(this) || i.getBooleanExtra("setup", false)) setup(null);
+        if (!SpotifyApi.connected(this) || (i != null && i.getBooleanExtra("setup", false))) setup(null);
         else searchScreen();
     }
 

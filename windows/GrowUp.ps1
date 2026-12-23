@@ -57,7 +57,8 @@ $Script_ = Join-Path $Home_ 'GrowUp.ps1'
 $ReqDir  = Join-Path $Home_ 'requests'
 $Unlock  = Join-Path $ReqDir 'unlock-requested.txt'   # admins can create/delete this (it's only a flag)
 $Seen    = Join-Path $Home_ 'unlock-clock.txt'          # only SYSTEM can write this: the real timer
-$LogFile = Join-Path $ReqDir 'growup.log'
+$LogFile = Join-Path $Home_ 'growup.log'               # SYSTEM writes it; admins can only read it
+$Ticks   = Join-Path $Home_ 'unlock-ticks.txt'         # runs counted since the unlock request: a clock that can't be wound forward
 $Task    = 'GrowUp Enforcer'
 $Hosts   = Join-Path $env:SystemRoot 'System32\drivers\etc\hosts'
 $Begin   = '# >>> GrowUp block (managed automatically; removing it does nothing) >>>'
@@ -121,15 +122,20 @@ function Set-HostsBlock([bool]$on) {
     if ($null -eq $current) { $current = '' }
     $wanted = ($new -join "`r`n") + "`r`n"
     if ($current -ne $wanted) {
+        # a read-only hosts file would otherwise quietly keep the block off
+        try { if (Test-Path $Hosts) { (Get-Item $Hosts -Force).IsReadOnly = $false } } catch { }
         # hosts can be briefly locked by the DNS service; retry a few times
+        $done = $false
         for ($i = 0; $i -lt 5; $i++) {
             try {
                 [IO.File]::WriteAllText($Hosts, $wanted, [Text.Encoding]::ASCII)
+                $done = $true
                 break
             } catch { Start-Sleep -Milliseconds 400 }
         }
         try { Clear-DnsClientCache } catch { }
-        if ($on) { Write-Log 'Hosts file block put back' } else { Write-Log 'Hosts file block removed' }
+        if (-not $done) { Write-Log 'Could not write the hosts file (will try again in 5 minutes)' }
+        elseif ($on) { Write-Log 'Hosts file block put back' } else { Write-Log 'Hosts file block removed' }
     }
 }
 
@@ -209,12 +215,13 @@ function Set-BrowserPolicies([bool]$on) {
 }
 
 # ---------------- family DNS on the PC ----------------
-function Get-Adapters {
-    Get-NetAdapter -Physical -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq 'Up' }
+function Get-Adapters([switch]$All) {
+    if ($All) { Get-NetAdapter -Physical -ErrorAction SilentlyContinue }
+    else { Get-NetAdapter -Physical -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq 'Up' } }
 }
 
 function Set-FamilyDns([bool]$on) {
-    foreach ($a in Get-Adapters) {
+    foreach ($a in (Get-Adapters -All:(-not $on))) {         # turning off: unplugged adapters too
         if ($on) {
             $v4 = (Get-DnsClientServerAddress -InterfaceIndex $a.ifIndex -AddressFamily IPv4).ServerAddresses
             $v6 = (Get-DnsClientServerAddress -InterfaceIndex $a.ifIndex -AddressFamily IPv6).ServerAddresses
@@ -223,7 +230,11 @@ function Set-FamilyDns([bool]$on) {
                 Write-Log "Adult filter DNS put back on $($a.Name)"
             }
         } else {
-            Set-DnsClientServerAddress -InterfaceIndex $a.ifIndex -ResetServerAddresses
+            # only undo our own DNS: leave any you set yourself alone
+            $v4 = (Get-DnsClientServerAddress -InterfaceIndex $a.ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue).ServerAddresses
+            if (($v4 -join ',') -eq ($FamilyDnsV4 -join ',')) {
+                Set-DnsClientServerAddress -InterfaceIndex $a.ifIndex -ResetServerAddresses
+            }
         }
     }
     if (-not $on) { Write-Log 'PC DNS set back to automatic' }
@@ -260,10 +271,17 @@ function Update-UnlockClock {
     if (Test-Path $Unlock) {
         if (-not (Test-Path $Seen)) {
             [DateTime]::UtcNow.ToString('o') | Set-Content -Path $Seen -Encoding ASCII
+            '0' | Set-Content -Path $Ticks -Encoding ASCII
             Write-Log "Unlock request seen. Blocks come off in $UnlockDelayHours hours unless cancelled."
         }
+        else {
+            # one more 5-minute run has gone by: count it
+            $n = 0
+            try { $n = [int](Get-Content $Ticks -Raw).Trim() } catch { }
+            ($n + 1).ToString() | Set-Content -Path $Ticks -Encoding ASCII
+        }
     } elseif (Test-Path $Seen) {
-        Remove-Item $Seen -Force -ErrorAction SilentlyContinue
+        Remove-Item $Seen, $Ticks -Force -ErrorAction SilentlyContinue
         Write-Log 'Unlock request cancelled.'
     }
 }
@@ -280,13 +298,16 @@ function Get-UnlockTime {
 function Invoke-Enforce {
     Update-UnlockClock
     $when = Get-UnlockTime
-    if ($null -ne $when -and [DateTime]::UtcNow -ge $when) {
+    $ran = 0
+    try { $ran = [int](Get-Content $Ticks -Raw).Trim() } catch { }
+    # Both have to agree: the date (which can be changed) and the runs counted (which can't be hurried).
+    if ($null -ne $when -and [DateTime]::UtcNow -ge $when -and $ran -ge ($UnlockDelayHours * 12)) {
         Write-Log 'Unlock delay is over: removing all blocks.'
         Set-HostsBlock $false
         Set-BrowserPolicies $false
         if ($BlockAdult) { Set-FamilyDns $false }
         Unregister-ScheduledTask -TaskName $Task -Confirm:$false -ErrorAction SilentlyContinue
-        Remove-Item $Unlock, $Seen -Force -ErrorAction SilentlyContinue
+        Remove-Item $Unlock, $Seen, $Ticks -Force -ErrorAction SilentlyContinue
         Write-Log 'Grow Up is now off. Run Install again to turn it back on.'
         return
     }

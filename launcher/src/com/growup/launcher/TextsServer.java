@@ -125,6 +125,16 @@ public class TextsServer extends Service implements Relay.Answerer {
 
     private static final Map<String, Long> since = new ConcurrentHashMap<>();
 
+    /** Signed in, and less than a month ago. An old one is forgotten here and now. */
+    private static boolean valid(String t) {
+        if (!tokens.contains(t)) return false;
+        Long at = since.get(t);
+        if (at != null && System.currentTimeMillis() - at <= MONTH) return true;
+        tokens.remove(t);
+        since.remove(t);
+        return false;
+    }
+
     static int signedIn() { return tokens.size(); }
 
     /** The relay's key inside the phone: requests that came through the relay script count as signed in. */
@@ -170,7 +180,7 @@ public class TextsServer extends Service implements Relay.Answerer {
             wifi.setReferenceCounted(false);
         }
         busy();
-        pool = Executors.newFixedThreadPool(4);
+        pool = Executors.newFixedThreadPool(8);
         Thread accept = new Thread(this::serve, "texts");
         accept.start();
         relay = new Relay(this, this);                           // from anywhere, when there's a relay link
@@ -247,7 +257,6 @@ public class TextsServer extends Service implements Relay.Answerer {
                     continue;
                 }
                 s.setSoTimeout(15_000);
-                busy();
                 pool.execute(() -> handle(s));
             } catch (java.net.SocketTimeoutException quiet) {
                 // nobody for a while: fall through to the idle check
@@ -283,7 +292,12 @@ public class TextsServer extends Service implements Relay.Answerer {
             if (rq.length < 2) return;
             String method = rq[0], target = rq[1];
             Map<String, String> head = new HashMap<>();
-            for (String h; (h = readLine(in)) != null && !h.isEmpty(); ) {
+            int lines = 0;
+            for (String h; ; ) {
+                h = readLine(in);
+                if (h == null) return;                                         // cut off, or a line far too long
+                if (h.isEmpty()) break;
+                if (++lines > 64) return;                                      // no real browser sends this many
                 int k = h.indexOf(':');
                 if (k > 0) head.put(h.substring(0, k).trim().toLowerCase(Locale.US), h.substring(k + 1).trim());
             }
@@ -295,11 +309,15 @@ public class TextsServer extends Service implements Relay.Answerer {
             }
             if (len < 0 || len > 1_000_000) { send(sock, 413, "text/plain", "too big".getBytes(StandardCharsets.UTF_8), null); return; }
             byte[] body = new byte[(int) len];
-            for (int got = 0; got < len; ) { int r = in.read(body, got, (int) len - got); if (r < 0) break; got += r; }
+            for (int got = 0; got < len; ) { int r = in.read(body, got, (int) len - got); if (r < 0) return; got += r; }   // cut short: ignore it
             String path = target, query = "";
             int q = target.indexOf('?');
             if (q >= 0) { path = target.substring(0, q); query = target.substring(q + 1); }
-            route(sock, method, path, params(query), head, new String(body, StandardCharsets.UTF_8));
+            try {
+                route(sock, method, path, params(query), head, new String(body, StandardCharsets.UTF_8));
+            } catch (org.json.JSONException | NumberFormatException | java.text.ParseException bad) {   // an answer, not silence
+                try { json(sock, 400, Desk.err("The phone couldn't read that.")); } catch (Exception ignored) {}
+            }
         } catch (Exception ignored) {
         }
     }
@@ -322,8 +340,9 @@ public class TextsServer extends Service implements Relay.Answerer {
             return;
         }
         String token = cookie(head.get("cookie"), "t");
-        if (token == null || !(tokens.contains(token) || RELAY.equals(token))) { json(s, 401, new JSONObject().put("error", "code")); return; }
+        if (token == null || !(valid(token) || RELAY.equals(token))) { json(s, 401, new JSONObject().put("error", "code")); return; }
         lastUsed = System.currentTimeMillis();
+        if (!RELAY.equals(token)) busy();                                      // a signed-in computer: stay awake for it
         Context c = this;
         switch (path) {
             case "/api/threads": {
@@ -351,7 +370,7 @@ public class TextsServer extends Service implements Relay.Answerer {
                 List<String> who = Sms.recipients(c, thread);
                 StringBuilder names = new StringBuilder();
                 for (String w : who) names.append(names.length() > 0 ? ", " : "").append(Sms.name(c, w));
-                Sms.markSeen(c, thread);
+                if ("1".equals(p.get("seen"))) Sms.markSeen(c, thread);         // only while you're looking at it
                 String dr = who.size() == 1 ? drafts(c).getString(key(who.get(0)), "") : "";
                 json(s, 200, new JSONObject().put("name", names.toString()).put("group", who.size() > 1).put("draft", dr)
                         .put("number", who.size() == 1 ? who.get(0) : "").put("messages", a));
@@ -477,6 +496,9 @@ public class TextsServer extends Service implements Relay.Answerer {
                         : Desk.receive(this, p.getOrDefault("name", "file"), p.get("type"), new java.io.ByteArrayInputStream(data), data.length);
                 return a.put("status", r.has("error") ? 400 : 200).put("type", "application/json").put("b64", false).put("body", r.toString());
             }
+            if (path.equals("/api/drop") && body.contains("script.google.com"))   // links that change where the phone
+                return a.put("status", 400).put("type", "application/json").put("b64", false)   // listens are set at home only
+                        .put("body", Desk.err("Links to your scripts can only be set from a computer on your Wi-Fi, or on the phone.").toString());
             Map<String, String> head = new HashMap<>();
             head.put("x-texts", "1");
             head.put("cookie", "t=" + RELAY);
@@ -500,7 +522,7 @@ public class TextsServer extends Service implements Relay.Answerer {
             boolean text = type.startsWith("text/") || type.startsWith("application/json");
             a.put("status", status).put("type", type).put("disp", disp).put("b64", !text)
                     .put("body", text ? new String(payload, StandardCharsets.UTF_8) : android.util.Base64.encodeToString(payload, android.util.Base64.NO_WRAP));
-        } catch (Exception e) {
+        } catch (Throwable e) {                                                // a huge file can run out of memory
             try { a.put("status", 500).put("type", "application/json").put("b64", false).put("body", Desk.err("The phone tripped: " + e.getMessage()).toString()); } catch (Exception ignored) {}
         }
         return a;
@@ -509,7 +531,8 @@ public class TextsServer extends Service implements Relay.Answerer {
     /** POST /api/upload?name=…: the body is the file. Signed-in pages only, like every other post. */
     private void upload(Socket s, String target, Map<String, String> head, InputStream in, long len) throws Exception {
         String token = cookie(head.get("cookie"), "t");
-        if (!"1".equals(head.get("x-texts")) || token == null || !tokens.contains(token)) { json(s, 401, new JSONObject().put("error", "code")); return; }
+        if (!"1".equals(head.get("x-texts")) || token == null || !valid(token)) { json(s, 401, new JSONObject().put("error", "code")); return; }
+        busy();
         if (len <= 0) { json(s, 400, Desk.err("That file is empty.")); return; }
         if (len > Desk.MAX_UPLOAD) { json(s, 413, Desk.err("That's too big (500 MB at most).")); return; }
         lastUsed = System.currentTimeMillis();

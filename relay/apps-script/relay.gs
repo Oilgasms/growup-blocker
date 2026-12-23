@@ -117,20 +117,22 @@ function doPost(e) {
     CACHE.put("seen", String(Date.now()), 21600);
     var end = Date.now() + Math.min(25, Math.max(0, Number(b.wait) || 0)) * 1000;
     while (true) {
-      var ids = queue_(function (q) { return { q: [], out: q }; });
+      var peek = CACHE.get("q");                        // nothing waiting: don't take the lock just to look
+      var ids = !peek || peek === "[]" ? [] : queue_(function (q) { return { q: [], out: q }; });
       if (ids.length) {
         var reqs = [];
         for (var i = 0; i < ids.length; i++) {
           var r = get_("r:" + ids[i]);
           drop_("r:" + ids[i]);
-          if (r) reqs.push({ id: ids[i], r: JSON.parse(r) });
+          if (!r) continue;
+          try { reqs.push({ id: ids[i], r: JSON.parse(r) }); } catch (x) {}   // one bad one doesn't lose the rest
         }
         return out_({ reqs: reqs, active: true });
       }
       if (Date.now() >= end) break;
       Utilities.sleep(250);
     }
-    return out_({ reqs: [], active: Date.now() - Number(CACHE.get("wanted") || 0) < 10 * 60000 });
+    return out_({ reqs: [], active: Date.now() - Number(CACHE.get("wanted") || 0) < 3 * 60000 });
   }
   if (b.v === "answer") {
     var as = b.answers || [];
@@ -268,7 +270,7 @@ var PAGE = [
   "RelayXHR.prototype.setRequestHeader = function () {};",
   "RelayXHR.prototype.send = function (file) {",
   "  var x = this;",
-  "  if (file.size > 8 * 1024 * 1024) { x.status = 413; x.responseText = JSON.stringify({ error: 'Through the relay, 8 MB at most.' }); x.onload && x.onload(); return; }",
+  "  if (file.size > 4 * 1024 * 1024) { x.status = 413; x.responseText = JSON.stringify({ error: 'Through the relay, 4 MB at most. Bigger files: send them at home on the same Wi-Fi.' }); x.onload && x.onload(); return; }",
   "  var fr = new FileReader();",
   "  fr.onload = function () {",
   "    var b64 = String(fr.result).split(',')[1] || '';",
@@ -324,6 +326,7 @@ var PAGE = [
   // the phone's own page, put in place of this one
   "function boot(tries) {",
   "  relay('GET', '/').then(function (a) {",
+  "    if (a.status !== 200) throw new Error('not yet');",
   "    var doc = new DOMParser().parseFromString(new TextDecoder().decode(bytes(a)), 'text/html');",
   "    document.title = doc.title || 'Phone';",
   "    doc.head.querySelectorAll('style').forEach(function (s) { document.head.appendChild(s); });",
@@ -331,7 +334,7 @@ var PAGE = [
   "    document.body.querySelectorAll('script').forEach(function (old) {",
   "      var s = document.createElement('script'); s.textContent = old.textContent; old.replaceWith(s);",
   "    });",
-  "  }, function () {",
+  "  }).catch(function () {",
   "    downUntil = 0;",
   "    document.getElementById('why').textContent = tries < 11 ? 'To save battery, a resting phone only checks in every few minutes. Give it up to 5.'",
   "      : 'Still waiting. Is the phone on and online, with the computer page turned on and the relay link in it?';",

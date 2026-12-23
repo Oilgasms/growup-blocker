@@ -54,7 +54,7 @@ final class Sms {
 
     private static final Uri THREADS = Uri.parse("content://mms-sms/conversations?simple=true");
     private static final Uri MMS = Uri.parse("content://mms");
-    private static final Map<String, String> CANON = new HashMap<>();
+    private static final Map<String, String> CANON = new java.util.concurrent.ConcurrentHashMap<>();   // the phone and computer use it at once
 
     /** A thread's people, from the phone's list of numbers. */
     private static List<String> addresses(Context c, String ids) {
@@ -468,7 +468,7 @@ final class Sms {
         }
     }
 
-    private static final Map<String, String> NAMES = new HashMap<>();
+    private static final Map<String, String> NAMES = new java.util.concurrent.ConcurrentHashMap<>();   // the phone and computer use it at once
 
     /** The contact's name for a number, else the number. */
     static String name(Context c, String address) {

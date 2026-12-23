@@ -95,7 +95,7 @@ final class Relay {
                 else am.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, alarm);
             } catch (Exception e) { am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, alarm); }
         }
-        if (lock != null && lock.isHeld()) lock.release();
+        if (lock != null && lock.isHeld() && busy.get() == 0) lock.release();    // still answering: its own time runs out
         synchronized (kick) {
             long end = ms > 0 ? SystemClock.elapsedRealtime() + ms : Long.MAX_VALUE;
             while (run && !kicked) {
@@ -169,11 +169,18 @@ final class Relay {
         }
     }
 
+    private final java.util.concurrent.atomic.AtomicInteger busy = new java.util.concurrent.atomic.AtomicInteger();
+
     private void answer(String base, String token, JSONObject q) {
+        busy.incrementAndGet();
+        if (lock != null) lock.acquire(2 * 60_000L);                           // don't sleep halfway through a reply
         try {
             JSONObject a = srv.answer(q.getString("id"), q.getJSONObject("r"));
             post(base, new JSONObject().put("v", "answer").put("t", token).put("answers", new JSONArray().put(a)).toString(), 60_000);
-        } catch (Exception ignored) {}
+        } catch (Exception ignored) {
+        } finally {
+            busy.decrementAndGet();
+        }
     }
 
 
@@ -204,6 +211,7 @@ final class Relay {
         for (int hop = 0; hop < 5 && code >= 300 && code < 400 && con.getHeaderField("Location") != null; hop++) {
             String next = new URL(new URL(url), con.getHeaderField("Location")).toString();
             con.disconnect();
+            if (!next.startsWith("https://")) throw new Exception("refused a redirect off https");   // it carries your texts
             url = next;
             con = (HttpURLConnection) new URL(url).openConnection();
             con.setConnectTimeout(15_000);
@@ -212,12 +220,16 @@ final class Relay {
             con.setRequestProperty("User-Agent", Lookup.UA);
             code = con.getResponseCode();
         }
-        if (code != 200) throw new Exception("HTTP " + code);
-        try (InputStream in = con.getInputStream()) {
-            ByteArrayOutputStream b = new ByteArrayOutputStream();
-            byte[] buf = new byte[8192];
-            for (int n; (n = in.read(buf)) > 0; ) b.write(buf, 0, n);
-            return b.toString("UTF-8");
+        try {
+            if (code != 200) throw new Exception("HTTP " + code);
+            try (InputStream in = con.getInputStream()) {
+                ByteArrayOutputStream b = new ByteArrayOutputStream();
+                byte[] buf = new byte[8192];
+                for (int n; (n = in.read(buf)) > 0; ) b.write(buf, 0, n);
+                return b.toString("UTF-8");
+            }
+        } finally {
+            con.disconnect();
         }
     }
 }

@@ -79,7 +79,7 @@ final class Desk {
             case "/api/note": {
                 if (!post) return null;
                 String id = in.optString("id"), text = in.optString("text");
-                File f = id.isEmpty() ? new File(NotesActivity.dir(c), "n" + System.currentTimeMillis() + ".txt") : note(c, id);
+                File f = id.isEmpty() ? freshNote(c) : note(c, id);
                 if (f == null) return err("No such note.");
                 if (text.trim().isEmpty()) { f.delete(); return ok().put("id", ""); }
                 write(f, text);
@@ -243,7 +243,7 @@ final class Desk {
             if (len > 2_000_000) return err("That text file is too big for a note.");
             byte[] b = readAll(in, len);
             String text = new String(b, StandardCharsets.UTF_8);
-            File f = new File(NotesActivity.dir(c), "n" + System.currentTimeMillis() + ".txt");
+            File f = freshNote(c);
             String title = name.replaceAll("\\.(txt|md)$", "");
             write(f, text.startsWith(title) ? text : title + "\n" + text);
             Drops.addFile(c, name, "note", "", len, f.getName());
@@ -522,6 +522,15 @@ final class Desk {
             out.put(b);
         }
         return out;
+    }
+
+    /** A new note's file: never one that's already there, even two in the same moment. */
+    private static synchronized File freshNote(Context c) {
+        long t = System.currentTimeMillis();
+        File f;
+        while ((f = new File(NotesActivity.dir(c), "n" + t + ".txt")).exists()) t++;
+        try { f.createNewFile(); } catch (Exception ignored) {}
+        return f;
     }
 
     private static File note(Context c, String id) {

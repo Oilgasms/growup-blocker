@@ -35,6 +35,24 @@ public class SoundsService extends Service {
 
     private Thread thread;
     private volatile boolean run;
+    private volatile boolean hushed;                      // a call or other audio has the speaker for now
+    private android.media.AudioManager am;
+    private android.media.AudioFocusRequest focus;
+
+    /** Give way to calls and other audio: quiet while they last, stopped if something else takes over for good. */
+    private void askFocus() {
+        if (Build.VERSION.SDK_INT < 26) return;
+        am = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
+        if (focus != null) am.abandonAudioFocusRequest(focus);
+        focus = new android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN)
+                .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+                .setOnAudioFocusChangeListener(ch -> {
+                    if (ch == android.media.AudioManager.AUDIOFOCUS_LOSS) { playing = null; stopSelf(); }
+                    else hushed = ch < 0;                          // transient loss: quiet; gain: back on
+                }).build();
+        am.requestAudioFocus(focus);
+    }
     private PowerManager.WakeLock lock;
 
     /** Starts (or switches to) a scene. sleepMin <= 0 means all night. */
@@ -110,6 +128,8 @@ public class SoundsService extends Service {
             lock.setReferenceCounted(false);
         }
         lock.acquire(13 * 3600_000L);
+        hushed = false;
+        askFocus();
         run = true;
         thread = new Thread(() -> {
             int min = AudioTrack.getMinBufferSize(Synth.SR, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
@@ -128,7 +148,7 @@ public class SoundsService extends Service {
                     long now = System.currentTimeMillis();
                     float fadeIn = Math.min(1f, (now - started) / 4000f);                   // eases in over 4 s
                     float fadeOut = endsAt == 0 ? 1f : Math.max(0f, Math.min(1f, (endsAt - now) / (float) FADE));
-                    s.volume(level * fadeIn * fadeOut);
+                    s.volume(hushed ? 0f : level * fadeIn * fadeOut);
                     if (endsAt != 0 && now >= endsAt) break;
                     s.fill(buf);
                     t.write(buf, 0, buf.length);
@@ -158,6 +178,7 @@ public class SoundsService extends Service {
     @Override
     public void onDestroy() {
         end();
+        if (am != null && focus != null && Build.VERSION.SDK_INT >= 26) am.abandonAudioFocusRequest(focus);
         playing = null;
         if (lock != null && lock.isHeld()) lock.release();
         super.onDestroy();

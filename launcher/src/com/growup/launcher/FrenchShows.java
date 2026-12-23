@@ -186,7 +186,7 @@ final class FrenchShows {
                 if (tag.equals("item")) { cur = new Ep(); cur.show = show; }
                 else if (cur != null && tag.equals("enclosure")) {
                     String u = x.getAttributeValue(null, "url");
-                    if (u != null && cur.url == null) cur.url = u;
+                    if (u != null && cur.url == null) cur.url = u.startsWith("http://") ? "https://" + u.substring(7) : u;   // Android won't play plain http
                 }
             } else if (ev == XmlPullParser.TEXT && cur != null && tag != null) {
                 String t = x.getText().trim();
@@ -225,6 +225,7 @@ final class FrenchShows {
 
     // ---------------------------------------------------------------- the web
     static String fetch(String url) throws Exception {
+        if (url.startsWith("http://")) url = "https://" + url.substring(7);   // Android blocks plain http; feeds nearly all have https
         for (int hop = 0; hop < 6; hop++) {
             HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
             h.setConnectTimeout(12000);
@@ -234,10 +235,11 @@ final class FrenchShows {
             int code = h.getResponseCode();
             if (code >= 300 && code < 400 && h.getHeaderField("Location") != null) {
                 url = new URL(new URL(url), h.getHeaderField("Location")).toString();       // feeds hop http → https
+                if (url.startsWith("http://")) url = "https://" + url.substring(7);
                 h.disconnect();
                 continue;
             }
-            if (code != 200) throw new Exception("HTTP " + code);
+            if (code != 200) { h.disconnect(); throw new Exception("HTTP " + code); }
             try (InputStream in = h.getInputStream()) {
                 ByteArrayOutputStream o = new ByteArrayOutputStream();
                 byte[] b = new byte[16384];

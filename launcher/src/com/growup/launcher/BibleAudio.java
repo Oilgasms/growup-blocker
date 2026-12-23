@@ -339,7 +339,7 @@ public class BibleAudio extends Service {
             boolean ok = fetch(this, s);
             h.post(() -> {
                 if (g != gen) return;
-                if (!ok) { state = "offline"; refreshNote(); return; }
+                if (!ok) { state = "offline"; if (lock != null && lock.isHeld()) lock.release(); refreshNote(); return; }
                 start(s, g);
             });
             if (ok && index + 1 < queue.size()) fetch(this, queue.get(index + 1));
@@ -365,6 +365,7 @@ public class BibleAudio extends Service {
         } catch (Exception e) {
             file(this, s).delete();                                              // a bad download: get it again next time
             state = "offline";
+            if (lock != null && lock.isHeld()) lock.release();
             refreshNote();
         }
     }

@@ -93,7 +93,9 @@ final class SpotifyApi {
             String code = back.getQueryParameter("code");
             if (code == null) return "Spotify didn't send a code back";
             String st = back.getQueryParameter("state");
-            if (st != null && !st.equals(p(c).getString("state", st))) return "That sign-in was for an older attempt; try again";
+            String want = p(c).getString("state", null);
+            if (st == null || want == null || !st.equals(want)) return "That sign-in wasn't started here, or is an old one; try again";
+            p(c).edit().remove("state").apply();                              // good for one sign-in only
             Result r = token(c, "grant_type=authorization_code&code=" + enc(code) + "&redirect_uri=" + enc(REDIRECT)
                     + "&client_id=" + enc(clientId(c)) + "&code_verifier=" + enc(p(c).getString("verifier", "")));
             if (r.code != 200) return "Sign-in didn't take (" + r.code + "): " + reason(r.body);

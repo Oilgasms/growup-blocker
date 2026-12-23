@@ -76,6 +76,7 @@ final class LbFeed {
         while (m.find()) {
             int cp;
             try { cp = Integer.parseInt(m.group(2), m.group(1).isEmpty() ? 10 : 16); } catch (Exception e) { cp = '?'; }
+            if (!Character.isValidCodePoint(cp)) cp = '?';
             m.appendReplacement(b, Matcher.quoteReplacement(new String(Character.toChars(cp))));
         }
         m.appendTail(b);

@@ -500,7 +500,7 @@ async function loadLog(scroll) {
   if (!current || current.thread == null) return;
   const asked = current.thread;
   let j;
-  try { j = await api("/api/messages?thread=" + asked); } catch (e) { return; }
+  try { j = await api("/api/messages?thread=" + asked + (document.hidden ? "" : "&seen=1")); } catch (e) { return; }
   if (!current || current.thread !== asked) return;
   const key = JSON.stringify(j.messages.map(m => [m.date, m.pending, m.failed]));
   if (key === lastLogKey) return;                       // nothing new: leave it be
