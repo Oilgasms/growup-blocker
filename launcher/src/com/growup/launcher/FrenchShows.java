@@ -223,6 +223,80 @@ final class FrenchShows {
         } catch (Exception e) { return ""; }
     }
 
+    // ---------------------------------------------------------------- saved for offline
+    // On Wi-Fi, the episode you're playing (and the newest one you haven't heard) are saved on the phone, so they
+    // play with no signal and without the mobile radio running. Only the last few are kept.
+    private static final ExecutorService SAVE = Executors.newSingleThreadExecutor();
+    private static final int KEEP = 3;
+
+    static java.io.File saved(Context c, String key) {
+        return new java.io.File(new java.io.File(c.getFilesDir(), "french_eps"), key + ".mp3");
+    }
+
+    static boolean isSaved(Context c, String key) {
+        java.io.File f = saved(c, key);
+        return f.exists() && f.length() > 100_000;
+    }
+
+    static boolean onWifi(Context c) {
+        android.net.ConnectivityManager cm = (android.net.ConnectivityManager) c.getSystemService(Context.CONNECTIVITY_SERVICE);
+        return cm != null && cm.getActiveNetwork() != null && !cm.isActiveNetworkMetered();
+    }
+
+    /** Saves an episode in the background, on Wi-Fi only. */
+    static void save(Context c, final String url, final String key) {
+        final Context app = c.getApplicationContext();
+        if (url == null || url.isEmpty() || isSaved(app, key) || !onWifi(app)) return;
+        SAVE.execute(() -> {
+            if (isSaved(app, key) || !onWifi(app)) return;
+            java.io.File f = saved(app, key), part = new java.io.File(f.getPath() + ".part");
+            f.getParentFile().mkdirs();
+            HttpURLConnection h = null;
+            try {
+                String u = url.startsWith("http://") ? "https://" + url.substring(7) : url;
+                for (int hop = 0; ; hop++) {
+                    h = (HttpURLConnection) new URL(u).openConnection();
+                    h.setConnectTimeout(15000);
+                    h.setReadTimeout(30000);
+                    h.setInstanceFollowRedirects(false);
+                    h.setRequestProperty("User-Agent", "GrowUpLauncher (Android)");
+                    int code = h.getResponseCode();
+                    if (code >= 300 && code < 400 && h.getHeaderField("Location") != null && hop < 6) {
+                        u = new URL(new URL(u), h.getHeaderField("Location")).toString();
+                        if (u.startsWith("http://")) u = "https://" + u.substring(7);
+                        h.disconnect();
+                        continue;
+                    }
+                    if (code != 200) throw new Exception("HTTP " + code);
+                    break;
+                }
+                long n = 0;
+                try (InputStream in = h.getInputStream(); java.io.FileOutputStream o = new java.io.FileOutputStream(part)) {
+                    byte[] b = new byte[65536];
+                    for (int r; (r = in.read(b)) > 0; ) {
+                        o.write(b, 0, r);
+                        if ((n += r) > 400_000_000L) throw new Exception("too big");
+                    }
+                }
+                if (!part.renameTo(f)) throw new Exception("couldn't save");
+                trim(app);
+            } catch (Exception e) {
+                part.delete();
+            } finally {
+                if (h != null) h.disconnect();
+            }
+        });
+    }
+
+    /** Keeps the newest few; never the one playing. */
+    private static void trim(Context c) {
+        java.io.File[] all = saved(c, "x").getParentFile().listFiles((d, n) -> n.endsWith(".mp3"));
+        if (all == null || all.length <= KEEP) return;
+        java.util.Arrays.sort(all, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+        for (int i = KEEP; i < all.length; i++)
+            if (!all[i].getName().equals(FrenchAudio.key + ".mp3")) all[i].delete();
+    }
+
     // ---------------------------------------------------------------- the web
     static String fetch(String url) throws Exception {
         if (url.startsWith("http://")) url = "https://" + url.substring(7);   // Android blocks plain http; feeds nearly all have https

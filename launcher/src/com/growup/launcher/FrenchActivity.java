@@ -801,9 +801,14 @@ public class FrenchActivity extends ToolActivity {
         playerLine = playerToggle = playerSpeed = null;
         if (!FrenchAudio.active()) return;
         playerLine = para("", INK, 10.5f);
-        TextView[] a = pair("« 15", v -> FrenchAudio.command(this, "back"), "p:back",
+        TextView[] a = pair("« 5 AGAIN", v -> FrenchAudio.command(this, "back5"), "p:back5",
                 "‖ PAUSE", v -> { FrenchAudio.command(this, "toggle"); h.postDelayed(this::updatePlayer, 300); }, "p:toggle");
         playerToggle = a[1];
+        pair("« 15", v -> FrenchAudio.command(this, "back"), "p:back",
+                "★ MARK", v -> {
+                    FrenchAudio.command(this, "mark");
+                    toast("Marked at " + BibleAudio.clock(FrenchAudio.pos) + " · it's on the computer page, FRANÇAIS");
+                }, "p:mark");
         TextView[] b = pair("SPEED", v -> { FrenchAudio.command(this, "speed"); h.postDelayed(this::updatePlayer, 300); }, "p:speed",
                 "■ STOP", v -> { FrenchAudio.command(this, "stop"); h.postDelayed(() -> { if (screen == 0) { restore = "find"; home(); } else if (screen == 5) show(curShow, showFrom); }, 400); }, "p:stop");
         playerSpeed = b[0];
@@ -857,6 +862,7 @@ public class FrenchActivity extends ToolActivity {
                 boolean on = FrenchAudio.active() && e.key().equals(FrenchAudio.key);
                 String right = on ? "playing" : at > 0 ? "▸ from " + BibleAudio.clock(at) : heard ? "✓ heard"
                         : (e.when == null ? "" : e.when) + (e.length == null || e.length.isEmpty() ? "" : " · " + e.length);
+                if (!on && FrenchShows.isSaved(this, e.key())) right += " · saved";
                 View r = row(e.title, right, at > 0 && !on, v -> {
                     FrenchAudio.play(this, e);
                     toast("Playing · it counts toward your hours");
@@ -864,6 +870,9 @@ public class FrenchActivity extends ToolActivity {
                 }, "ep:" + e.key());
                 if (first == null) first = r;
             }
+            for (FrenchShows.Ep e : eps)                                  // on Wi-Fi: the newest one you haven't heard, for later
+                if (!prefs(this).getBoolean("heard_" + e.key(), false)) { FrenchShows.save(this, e.url, e.key()); break; }
+            para("On Wi-Fi the episode you play, and the newest you haven't heard, are saved for listening with no signal.", FADE, 9);
             if (s.mine) row("remove this show", "", false, v -> { FrenchShows.drop(this, name); home(); }, "drop");
             if (body.findFocus() == null || body.findViewWithTag("p:toggle") == null) { if (first != null) first.requestFocus(); }
         });

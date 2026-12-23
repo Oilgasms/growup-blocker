@@ -307,7 +307,8 @@ public class TextsServer extends Service implements Relay.Answerer {
                 upload(sock, target, head, in, len);
                 return;
             }
-            if (len < 0 || len > 1_000_000) { send(sock, 413, "text/plain", "too big".getBytes(StandardCharsets.UTF_8), null); return; }
+            long most = method.equals("POST") && target.startsWith("/api/restore") ? 40_000_000L : 1_000_000L;   // a backup can be big
+            if (len < 0 || len > most) { send(sock, 413, "text/plain", "too big".getBytes(StandardCharsets.UTF_8), null); return; }
             byte[] body = new byte[(int) len];
             for (int got = 0; got < len; ) { int r = in.read(body, got, (int) len - got); if (r < 0) return; got += r; }   // cut short: ignore it
             String path = target, query = "";
@@ -448,6 +449,22 @@ public class TextsServer extends Service implements Relay.Answerer {
                 }
                 return;
             }
+            case "/api/backup": {
+                String day = new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new java.util.Date());
+                send(s, 200, "application/json; charset=utf-8", Backup.make(c).getBytes(StandardCharsets.UTF_8),
+                        "Content-Disposition: attachment; filename=\"growup-backup-" + day + ".json\"\r\nCache-Control: no-store\r\n");
+                return;
+            }
+            case "/api/restore": {
+                if (!method.equals("POST")) break;
+                JSONObject r = Backup.restore(c, body);
+                json(s, r.has("error") ? 400 : 200, r);
+                if (!r.has("error")) new Thread(() -> {                   // start fresh, so nothing old in memory writes over it
+                    try { Thread.sleep(1500); } catch (InterruptedException ignored) {}
+                    android.os.Process.killProcess(android.os.Process.myPid());
+                }).start();
+                return;
+            }
             case "/api/export": {
                 String what = p.getOrDefault("what", "notes");
                 if (!what.matches("words|books|notes")) what = "notes";
@@ -496,6 +513,9 @@ public class TextsServer extends Service implements Relay.Answerer {
                         : Desk.receive(this, p.getOrDefault("name", "file"), p.get("type"), new java.io.ByteArrayInputStream(data), data.length);
                 return a.put("status", r.has("error") ? 400 : 200).put("type", "application/json").put("b64", false).put("body", r.toString());
             }
+            if (path.equals("/api/restore"))                                     // a restore changes everything: at home only
+                return a.put("status", 400).put("type", "application/json").put("b64", false)
+                        .put("body", Desk.err("Restore a backup from a computer on your Wi-Fi.").toString());
             if (path.equals("/api/drop") && body.contains("script.google.com"))   // links that change where the phone
                 return a.put("status", 400).put("type", "application/json").put("b64", false)   // listens are set at home only
                         .put("body", Desk.err("Links to your scripts can only be set from a computer on your Wi-Fi, or on the phone.").toString());

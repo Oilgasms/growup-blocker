@@ -88,6 +88,11 @@ public class FrenchAudio extends Service {
                 if (mp != null && mp.isPlaying()) pause(); else resume();
                 break;
             case "back": seek(-15000); break;
+            case "back5": seek(-5000); break;                               // once more: for shadowing a line
+            case "mark":
+                if (mp != null) try { pos = mp.getCurrentPosition(); } catch (Exception ignored) {}
+                mark(this);
+                break;
             case "ahead": seek(30000); break;
             case "speed": nextSpeed(); break;
             case "stop": finish(); break;
@@ -169,7 +174,14 @@ public class FrenchAudio extends Service {
             mp = new MediaPlayer();
             mp.setAudioAttributes(attrs());
             mp.setWakeMode(this, PowerManager.PARTIAL_WAKE_LOCK);
-            mp.setDataSource(url);
+            if (FrenchShows.isSaved(this, key)) {                              // saved on the phone: no signal needed
+                java.io.File f = FrenchShows.saved(this, key);
+                f.setLastModified(System.currentTimeMillis());
+                mp.setDataSource(f.getPath());
+            } else {
+                mp.setDataSource(url.startsWith("http://") ? "https://" + url.substring(7) : url);
+                FrenchShows.save(this, url, key);                             // on Wi-Fi: keep it for next time
+            }
             mp.setOnPreparedListener(m -> {
                 if (g != gen) return;
                 dur = m.getDuration();
@@ -262,6 +274,29 @@ public class FrenchAudio extends Service {
         state = "playing";
         refreshNote();
         if (!ticking) tick(gen);
+    }
+
+    /** "I want that line": the show, the episode and the moment, for the FRANÇAIS tab on the computer. */
+    static void mark(Context c) {
+        if (key.isEmpty()) return;
+        try {
+            org.json.JSONArray l = marks(c);
+            l.put(new org.json.JSONObject().put("show", show).put("title", title).put("key", key).put("url", url)
+                    .put("ms", Math.max(0, pos - 2000)).put("at", System.currentTimeMillis()));
+            while (l.length() > 100) l.remove(0);
+            FrenchActivity.prefs(c).edit().putString("marks", l.toString()).apply();
+        } catch (Exception ignored) {}
+    }
+
+    static org.json.JSONArray marks(Context c) {
+        try { return new org.json.JSONArray(FrenchActivity.prefs(c).getString("marks", "[]")); }
+        catch (Exception e) { return new org.json.JSONArray(); }
+    }
+
+    static void unmark(Context c, long at) {
+        org.json.JSONArray l = marks(c), out = new org.json.JSONArray();
+        for (int i = 0; i < l.length(); i++) if (l.optJSONObject(i).optLong("at") != at) out.put(l.opt(i));
+        FrenchActivity.prefs(c).edit().putString("marks", out.toString()).apply();
     }
 
     private void seek(int ms) {

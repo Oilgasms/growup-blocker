@@ -191,8 +191,8 @@
   #grid img { width: 100%; height: 100%; object-fit: cover; display: block; }
   #grid a:hover { outline: 3px solid var(--ink); }
   audio { height: 30px; vertical-align: middle; }
-  a.btn { display: inline-block; border: 1.5px solid var(--ink); padding: 6px 12px; color: inherit; text-decoration: none; }
-  a.btn:hover { background: var(--ink); color: var(--paper); }
+  a.btn, label.btn { display: inline-block; cursor: pointer; border: 1.5px solid var(--ink); padding: 6px 12px; color: inherit; text-decoration: none; }
+  a.btn:hover, label.btn:hover { background: var(--ink); color: var(--paper); }
   @media (max-width: 700px) {
     .cols { grid-template-columns: 1fr; }
     #notesView .wrap { grid-template-columns: 1fr; grid-template-rows: 30vh 1fr; }
@@ -351,6 +351,7 @@
   <p id="frDo"></p>
   <p class="note" id="frStage"></p>
   <p class="note" id="frWhere"></p>
+  <div id="frMarks"></div>
   <h2>A PHRASE OF YOUR OWN</h2>
   <p class="note">Things you actually want to say. It turns into two cards on the phone: say it from the English, and hear it and say what it means. Both are due today.</p>
   <form id="frForm" class="row">
@@ -380,6 +381,10 @@
 <section id="fromView" class="view hidden"><div class="page">
   <h2>LISTS AS TEXT</h2>
   <div class="row"><a class="btn" href="/api/export?what=notes">all notes</a><a class="btn" href="/api/export?what=words">saved words</a><a class="btn" href="/api/export?what=books">reading list</a></div>
+  <h2>BACKUP</h2>
+  <p class="fade">Everything the phone remembers, in one file: French cards and hours, alarms, lists, streaks, notes and settings. Not voice memos or photos. Keep it somewhere safe: it has your links in it.</p>
+  <div class="row"><a class="btn" href="/api/backup">download a backup</a><label class="btn" for="restoreFile">restore a backup…</label><input type="file" id="restoreFile" accept=".json,application/json" hidden></div>
+  <div class="msg" id="restoreMsg"></div>
   <h2>VOICE MEMOS</h2>
   <div id="memos"></div>
   <h2>PHOTOS</h2>
@@ -620,6 +625,22 @@ function pick(name, number) {
 
 // ================================================================ the other tabs
 function fmtSize(b) { return b < 1024 ? b + " B" : b < 1048576 ? Math.round(b / 1024) + " KB" : (b / 1048576).toFixed(1) + " MB"; }
+$("restoreFile").addEventListener("change", async () => {
+  const f = $("restoreFile").files[0];
+  $("restoreFile").value = "";
+  if (!f) return;
+  let b;
+  try { b = JSON.parse(await f.text()); } catch (e) { say("restoreMsg", "That isn't a backup file.", true); return; }
+  if (!b || b.app !== "GrowUpLauncher") { say("restoreMsg", "That isn't a Grow Up backup file.", true); return; }
+  const when = b.at ? new Date(b.at).toLocaleString() : "an unknown day";
+  if (!confirm("Put back the backup from " + when + "?\n\nThe phone's settings, lists and French progress become what's in the file. Notes in it are added. The launcher restarts.")) return;
+  say("restoreMsg", "Restoring…");
+  try {
+    const r = await api("/api/restore", b);
+    say("restoreMsg", "Restored " + r.files + " settings files and " + r.notes + " notes. The launcher is restarting; this page reconnects in a moment.");
+    setTimeout(() => location.reload(), 9000);
+  } catch (e) { say("restoreMsg", e.message, true); }
+});
 function say(id, text, bad) { const m = $(id); m.classList.toggle("bad", !!bad); type(m, text || ""); }
 // a line of text typed out like a receipt printer (at once if motion is turned down)
 function type(node, text, speed) {
@@ -997,6 +1018,20 @@ function drawFrench(f) {
   $("frDo").textContent = f.practice || "Start with lesson 1 on the phone.";
   $("frStage").textContent = f.stage;
   $("frWhere").textContent = "lessons " + f.lessons + " of " + f.total + (f.next ? " · next: " + f.next : "") + " · " + f.due + (f.due === 1 ? " card" : " cards") + " due on the phone";
+  const mk = $("frMarks"); mk.textContent = "";
+  if (f.marks && f.marks.length) {
+    mk.append(el("h2", null, "SPOTS YOU MARKED  ·  " + f.marks.length));
+    mk.append(el("p", "note", "From ★ MARK in a French show. Find the moment, catch the line, add it below as your own phrase. Then cross it off."));
+    for (const m of f.marks.slice().reverse()) {
+      const r = el("div", "frph"), x = el("button", null, "× done"), use = el("button", null, "ADD IT ▸");
+      const t = Math.floor(m.ms / 1000), clock = Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0");
+      use.title = "type the line you heard as a phrase";
+      use.addEventListener("click", () => { $("frFr").focus(); $("frFr").scrollIntoView({ block: "center" }); say("frMsg", "Type the line from " + clock + " in " + m.show + ", and what it means."); });
+      x.addEventListener("click", async () => { try { drawFrench(await api("/api/french/mark", { at: m.at })); } catch (e) { say("frMsg", e.message, true); } });
+      r.append(el("span", "fr", m.show + " · " + clock), el("span", "en", m.title), use, x);
+      mk.append(r);
+    }
+  }
   const box = $("frMine"); box.textContent = "";
   box.append(el("h2", null, "YOUR PHRASES" + (f.mine.length ? "  ·  " + f.mine.length : "")));
   if (!f.mine.length) box.append(el("p", "note", "None yet."));

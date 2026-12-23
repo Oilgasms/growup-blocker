@@ -170,6 +170,11 @@ final class Desk {
                 } else if (op.equals("remove")) FrenchActivity.removeMine(c, in.optString("id"));
                 return french(c);
             }
+            case "/api/french/mark": {
+                if (!post) return null;
+                FrenchAudio.unmark(c, in.optLong("at"));
+                return french(c);
+            }
             case "/api/french/time": {
                 if (!post) return null;
                 int m = in.optInt("minutes");
@@ -581,13 +586,14 @@ final class Desk {
                 .put("next", done < ls.size() ? ls.get(done).title : "")
                 .put("due", FrenchActivity.due(c).size())
                 .put("stage", FrenchActivity.stage(h))
-                .put("mine", mine);
+                .put("mine", mine)
+                .put("marks", FrenchAudio.marks(c));
         if (ar[1] != null) o.put("to", ar[1][1]).put("toName", ar[1][0]);
         if (last != null) o.put("practice", last.practice).put("practiceFor", last.title);
         return o;
     }
 
-    private static JSONObject ok() throws Exception { return new JSONObject().put("ok", true); }
+    static JSONObject ok() throws Exception { return new JSONObject().put("ok", true); }
 
     static JSONObject err(String why) {
         try { return new JSONObject().put("error", why); } catch (Exception e) { return new JSONObject(); }
