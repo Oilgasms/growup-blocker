@@ -201,7 +201,9 @@
     #app { grid-template-columns: 1fr; }
     #app.reading aside { display: none; }
     #app:not(.reading) main { display: none; }
+    #app #toList { display: inline-block; }
   }
+  #toList { display: none; border: 0; padding: 0 0 6px; background: none; box-shadow: none; color: var(--fade); }
 </style>
 </head>
 <body>
@@ -263,7 +265,7 @@
   </aside>
   <main>
     <header>
-      <div><h1 id="title">—</h1><div class="fade" id="sub"></div></div>
+      <div><button id="toList" type="button">← all texts</button><h1 id="title">—</h1><div class="fade" id="sub"></div></div>
     </header>
     <div id="log"><div id="empty"><svg class="doodle sleepy"><use href="#ph"/></svg>Pick a conversation on the left,<br>or start a new text.</div></div>
     <div id="err"></div>
@@ -400,8 +402,10 @@ function reachable(ok) {
   misses = ok ? 0 : misses + 1;
   $("offline").classList.toggle("hidden", misses < 2);
 }
+let leaving = false;                                   // the tab is closing: let the last save finish anyway
+window.addEventListener("pagehide", () => { leaving = true; });
 async function api(path, body) {
-  const opt = body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json", "X-Texts": "1" }, body: JSON.stringify(body) };
+  const opt = body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json", "X-Texts": "1" }, body: JSON.stringify(body), keepalive: leaving };
   let r;
   try { r = await fetch(path, opt); }
   catch (e) { reachable(false); throw new Error("Can't reach the phone right now. Still trying."); }
@@ -545,7 +549,7 @@ function fit() {
 }
 text.addEventListener("input", () => { fit(); saveDraft(false); });
 window.addEventListener("resize", fit);
-window.addEventListener("beforeunload", () => saveDraft(true));
+window.addEventListener("beforeunload", () => { leaving = true; saveDraft(true); });
 
 // what's typed and not sent is a draft, kept on the phone so its Messages shows it too
 let draftLoaded = false, draftWait = null, draftFor = null;
@@ -767,7 +771,7 @@ $("noteDel").addEventListener("click", async () => {
   await api("/api/note/remove", { id: noteId }).catch(() => {});
   noteId = null; noteDirty = false; $("noteText").value = ""; loadNotes();
 });
-window.addEventListener("beforeunload", () => { if (noteDirty) flushNote(); });
+window.addEventListener("beforeunload", () => { leaving = true; if (noteDirty) flushNote(); });
 
 // ---- lists
 function drawLists(j) {
@@ -912,7 +916,8 @@ function drawPost(list) {
     const d = el("div", "post"), h = el("div", "head");
     h.append(el("b", null, w.t), el("span", "note", "  " + (w.r ? stars(w.r) : "no stars") + (w.fin ? " · watched " + new Date(w.fin).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" }) : "")));
     const row = el("div", "row"), copy = el("button", null, "COPY REVIEW"), open = el("a", "btn", "OPEN ON LETTERBOXD ↗"), done = el("button", null, "POSTED ✓");
-    open.href = w.lb; open.target = "_blank"; open.rel = "noopener";
+    if (typeof w.lb === "string" && /^https:\/\/letterboxd\.com\//.test(w.lb)) { open.href = w.lb; open.target = "_blank"; open.rel = "noopener"; }
+    else open.classList.add("hidden");
     copy.addEventListener("click", async () => {
       try { await navigator.clipboard.writeText(w.rv); copy.textContent = "COPIED ✓"; }
       catch (e) { const r = document.createRange(); r.selectNodeContents(rv); getSelection().removeAllRanges(); getSelection().addRange(r); copy.textContent = "SELECTED: PRESS CTRL+C"; }
@@ -1162,6 +1167,11 @@ async function loadMemos() {
   }
 }
 // ---------------------------------------------------------------- go
+// Coming back to the tab after a while: catch up at once rather than waiting for the next tick (signed in only).
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && !$("shell").classList.contains("hidden")) { loadThreads(); loadLog(false); }
+});
+$("toList").addEventListener("click", () => { saveDraft(true); $("app").classList.remove("reading"); });
 function start() {
   if (window.RELAY) $("logout").style.display = "none";        // the relay link is the key: nothing to sign out of here
   $("login").classList.add("hidden");
@@ -1169,8 +1179,6 @@ function start() {
   loadThreads();
   clearInterval(threadsTimer); clearInterval(logTimer);
   threadsTimer = setInterval(loadThreads, window.RELAY ? 20000 : 6000);   // the relay is slower: ask less often
-  // Coming back to the tab after a while: catch up at once rather than waiting for the next tick.
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) { loadThreads(); loadLog(false); } });
   logTimer = setInterval(() => loadLog(false), window.RELAY ? 8000 : 3000);
 }
 

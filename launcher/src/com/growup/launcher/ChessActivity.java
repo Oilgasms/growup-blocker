@@ -124,6 +124,7 @@ public class ChessActivity extends ToolActivity {
 
     // ---------------------------------------------------------------- list
     private void home() {
+        pgen++;
         screen = 0;
         final String u = user(this);
         top("Chess", "@" + u + " · daily games + puzzle");
@@ -248,6 +249,7 @@ public class ChessActivity extends ToolActivity {
 
     private void puzzle(JSONObject pzl, boolean isDaily) {
         if (pzl == null) return;
+        pgen++;                                           // moves still waiting from the last puzzle are dropped
         shown = pzl;
         daily = isDaily;
         screen = 2;
@@ -273,6 +275,8 @@ public class ChessActivity extends ToolActivity {
 
     private void say(String s) { say.setText(s); }
 
+    private int pgen;
+
     private void tried(int from, int to) {
         if (done || ply >= line.size()) return;
         Move want = pz.san(line.get(ply));
@@ -281,7 +285,9 @@ public class ChessActivity extends ToolActivity {
             play(want);
             if (ply >= line.size()) { win(); return; }
             say("✓ " + line.get(ply - 1) + "  …");
+            final int g = pgen;
             h.postDelayed(() -> {                          // their reply
+                if (g != pgen || screen != 2 || isFinishing() || ply >= line.size()) return;
                 Move r = pz.san(line.get(ply));
                 if (r == null) { win(); return; }
                 play(r);
@@ -298,7 +304,8 @@ public class ChessActivity extends ToolActivity {
                 done = true;
                 prefs(this).edit().putInt("streak", 0).apply();
                 next();
-                h.postDelayed(this::playOut, 900);
+                final int g = pgen;
+                h.postDelayed(() -> playOut(g), 900);
             } else say("✗ not that one · " + tries + (tries == 1 ? " try" : " tries") + " left");
         }
     }
@@ -313,12 +320,12 @@ public class ChessActivity extends ToolActivity {
         board.invalidate();
     }
 
-    private void playOut() {
-        if (screen != 2 || ply >= line.size()) return;
+    private void playOut(final int g) {
+        if (g != pgen || screen != 2 || isFinishing() || ply >= line.size()) return;
         Move m = pz.san(line.get(ply));
         if (m == null) return;
         play(m);
-        h.postDelayed(this::playOut, 900);
+        h.postDelayed(() -> playOut(g), 900);
     }
 
     private void win() {

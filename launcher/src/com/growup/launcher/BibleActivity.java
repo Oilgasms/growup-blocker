@@ -683,7 +683,21 @@ public class BibleActivity extends ToolActivity {
     }
 
     @Override
+    protected void onPause() {
+        super.onPause();
+        h.removeCallbacks(audioTick);                                         // no ticking off-screen
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (audioLeft != null) { h.removeCallbacks(audioTick); h.post(audioTick); }
+    }
+
+    @Override
     protected void onDestroy() {
+        h.removeCallbacks(audioTick);
+        audioLeft = null;
         listening = false;
         if (tts != null) { tts.stop(); tts.shutdown(); tts = null; }
         super.onDestroy();

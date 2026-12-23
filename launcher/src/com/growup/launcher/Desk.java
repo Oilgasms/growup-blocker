@@ -236,7 +236,7 @@ final class Desk {
     /** Saves an upload where the phone's tools find it: pictures in Photos, sound in Music, the rest in Downloads. */
     static JSONObject receive(Context c, String name, String mime, InputStream in, long len) throws Exception {
         name = name.replaceAll("[\\\\/:*?\"<>|\\x00-\\x1f]", "_").trim();
-        if (name.isEmpty()) name = "file";
+        if (name.isEmpty() || name.matches("\\.+")) name = "file";
         if (mime == null || mime.isEmpty() || mime.equals("application/octet-stream")) mime = mimeOf(name);
         String lower = name.toLowerCase(Locale.US);
         if (mime.startsWith("text/plain") || lower.endsWith(".txt") || lower.endsWith(".md")) {

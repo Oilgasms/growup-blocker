@@ -22,22 +22,22 @@ final class Watch {
 
     private static SharedPreferences prefs(Context c) { return c.getSharedPreferences("watch", Context.MODE_PRIVATE); }
 
-    static JSONArray all(Context c) {
+    static synchronized JSONArray all(Context c) {
         try { return new JSONArray(prefs(c).getString("list", "[]")); } catch (Exception e) { return new JSONArray(); }
     }
 
-    static void put(Context c, JSONArray l) { prefs(c).edit().putString("list", l.toString()).apply(); }
+    static synchronized void put(Context c, JSONArray l) { prefs(c).edit().putString("list", l.toString()).apply(); }
 
     static String key(String title) { return title.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]", ""); }
 
-    static JSONObject find(Context c, String title) {
+    static synchronized JSONObject find(Context c, String title) {
         JSONArray l = all(c);
         String k = key(title);
         for (int i = 0; i < l.length(); i++) if (k.equals(key(l.optJSONObject(i).optString("t")))) return l.optJSONObject(i);
         return null;
     }
 
-    static void update(Context c, String title, JSONObject changes) {
+    static synchronized void update(Context c, String title, JSONObject changes) {
         try {
             JSONArray l = all(c);
             String k = key(title);
@@ -51,7 +51,7 @@ final class Watch {
         } catch (Exception ignored) {}
     }
 
-    static void remove(Context c, String title) {
+    static synchronized void remove(Context c, String title) {
         JSONArray l = all(c), out = new JSONArray();
         String k = key(title);
         for (int i = 0; i < l.length(); i++) if (!k.equals(key(l.optJSONObject(i).optString("t")))) out.put(l.opt(i));
@@ -59,7 +59,7 @@ final class Watch {
     }
 
     /** Adds something to watch (or fills in what's missing if it's already there). */
-    static void add(Context c, String title, String kind, String who, String note, Ask.Answer card) {
+    static synchronized void add(Context c, String title, String kind, String who, String note, Ask.Answer card) {
         try {
             JSONObject o = find(c, title);
             if (o != null) {

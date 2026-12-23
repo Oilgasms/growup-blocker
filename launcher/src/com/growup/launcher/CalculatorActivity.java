@@ -181,6 +181,8 @@ public class CalculatorActivity extends ToolActivity {
     private static String plain(BigDecimal b) {
         BigDecimal s = b.round(new MathContext(14, RoundingMode.HALF_EVEN)).stripTrailingZeros();
         if (s.scale() > 10) s = s.setScale(10, RoundingMode.HALF_EVEN).stripTrailingZeros();
+        if (s.signum() != 0 && (s.precision() - s.scale() > 18 || s.scale() > 10))   // huge: 1.2345E+40, not 40 zeros
+            return s.toString().replace("E+", "E");
         String t = s.toPlainString();
         return t.equals("-0") ? "0" : t;
     }

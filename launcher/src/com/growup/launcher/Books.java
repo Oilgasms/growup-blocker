@@ -21,15 +21,15 @@ final class Books {
 
     private static SharedPreferences prefs(Context c) { return c.getSharedPreferences("books", Context.MODE_PRIVATE); }
 
-    static JSONArray all(Context c) {
+    static synchronized JSONArray all(Context c) {
         try { return new JSONArray(prefs(c).getString("list", "[]")); } catch (Exception e) { return new JSONArray(); }
     }
 
-    static void put(Context c, JSONArray l) { prefs(c).edit().putString("list", l.toString()).apply(); }
+    static synchronized void put(Context c, JSONArray l) { prefs(c).edit().putString("list", l.toString()).apply(); }
 
     static String key(String title) { return title.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]", ""); }
 
-    static JSONObject find(Context c, String title) {
+    static synchronized JSONObject find(Context c, String title) {
         JSONArray l = all(c);
         String k = key(title);
         for (int i = 0; i < l.length(); i++) if (k.equals(key(l.optJSONObject(i).optString("t")))) return l.optJSONObject(i);
@@ -37,7 +37,7 @@ final class Books {
     }
 
     /** Changes one book (by title) and saves the list. */
-    static void update(Context c, String title, JSONObject changes) {
+    static synchronized void update(Context c, String title, JSONObject changes) {
         try {
             JSONArray l = all(c);
             String k = key(title);
@@ -51,7 +51,7 @@ final class Books {
         } catch (Exception ignored) {}
     }
 
-    static void remove(Context c, String title) {
+    static synchronized void remove(Context c, String title) {
         JSONArray l = all(c), out = new JSONArray();
         String k = key(title);
         for (int i = 0; i < l.length(); i++) if (!k.equals(key(l.optJSONObject(i).optString("t")))) out.put(l.opt(i));
@@ -59,7 +59,7 @@ final class Books {
     }
 
     /** Adds a book to read (or refreshes its card if it's already on the list). */
-    static void add(Context c, String title, String author, int pages, Ask.Answer card) {
+    static synchronized void add(Context c, String title, String author, int pages, Ask.Answer card) {
         try {
             JSONObject o = find(c, title);
             if (o != null) {
@@ -81,7 +81,7 @@ final class Books {
     }
 
     /** From a BOOK look-up card: the title, the first author and the page count. */
-    static void addCard(Context c, Ask.Answer a) {
+    static synchronized void addCard(Context c, Ask.Answer a) {
         String author = "";
         int pages = 0;
         for (String l : a.lines) {

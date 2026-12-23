@@ -11,24 +11,24 @@ Au revoir.|Goodbye.|oh ruh-VWAR|au revoir=goodbye
 
 # politesse|being polite|Shadow: play each phrase and speak along with the voice, at the same time, three times through. Use merci and de rien out loud today, even under your breath.
 Enchanté.|Nice to meet you.|ahn-shahn-TAY|enchanté=delighted, nice to meet you
-De rien.|You're welcome.|duh RYAN|de rien=it's nothing
+De rien.|You're welcome.|duh RYEHN|de rien=it's nothing
 Excusez-moi.|Excuse me.|ex-kew-zay MWAH|excusez-moi=excuse me (polite)
 Bonne journée !|Have a good day!|bun zhoor-NAY|bonne=good (f);la journée=the day
 Bonne nuit.|Good night.|bun NWEE|la nuit=the night
 
 # je suis…|who you are|Write three true lines about you: your name, where you're from, how you are. Say them to the mirror.
 Je m'appelle Paul.|My name is Paul.|zhuh ma-PEL pohl|je m'appelle=my name is (I call myself)
-Je suis canadien.|I'm Canadian.|zhuh swee ka-na-DYAN|je suis=I am;canadien=Canadian (canadienne for a woman)
+Je suis canadien.|I'm Canadian.|zhuh swee ka-na-DYEHN|je suis=I am;canadien=Canadian (canadienne for a woman)
 Je suis du Canada.|I'm from Canada.|zhuh swee dew ka-na-DA|du Canada=from Canada
 Comment ça va ?|How's it going?|ko-mahn sa VA|comment=how;ça va=it goes
-Ça va bien, merci.|I'm good, thanks.|sa va BYAN, mair-SEE|bien=well, good
+Ça va bien, merci.|I'm good, thanks.|sa va BYEHN, mair-SEE|bien=well, good
 
 # au café|ordering|Next time you order anything, run the French in your head first. Then cover the English and write the five from memory.
 Un café, s'il vous plaît.|A coffee, please.|uhn ka-FAY, seel voo PLEH|un café=a coffee (le café)
 Je voudrais un croissant.|I'd like a croissant.|zhuh voo-DRAY uhn krwa-SAHN|je voudrais=I would like;un croissant=a croissant (le)
 De l'eau, s'il vous plaît.|Some water, please.|duh LOH, seel voo PLEH|de l'eau=some water (l'eau is feminine)
 L'addition, s'il vous plaît.|The bill, please.|la-dee-SYOHN, seel voo PLEH|l'addition=the bill (la)
-C'est combien ?|How much is it?|say kohm-BYAN|c'est=it is;combien=how much
+C'est combien ?|How much is it?|say kohm-BYEHN|c'est=it is;combien=how much
 
 # un, deux, trois|numbers 1 to 10|Count in French all day: stairs, cars at a light, reps. Write one to ten out as words.
 Un, deux, trois.|One, two, three.|uhn, duh, TRWAH|un=1;deux=2;trois=3
@@ -41,7 +41,7 @@ Deux cafés, s'il vous plaît.|Two coffees, please.|duh ka-FAY, seel voo PLEH|de
 J'ai faim.|I'm hungry.|zhay FAN|j'ai=I have;la faim=hunger
 J'ai soif.|I'm thirsty.|zhay SWAF|la soif=thirst
 Je veux du pain.|I want some bread.|zhuh vuh dew PAN|je veux=I want;du pain=some bread (le pain)
-Je n'ai pas de voiture.|I don't have a car.|zhuh nay pa duh vwa-TEWR|ne… pas=not;la voiture=the car|J'ai pas d'voiture. · zhay pad vwa-TEWR
+Je n'ai pas de voiture.|I don't have a car.|zhuh nay pa duh vwa-TEWR|ne… pas=not;la voiture=the car|J'ai pas d'voiture. · zhay pa d'vwa-TEWR
 Tu veux un café ?|Do you want a coffee?|tew vuh uhn ka-FAY|tu veux=you want (friendly)
 
 # où est… ?|finding your way|Walking anywhere today, call the turns in French: à gauche, à droite, tout droit.
@@ -66,7 +66,7 @@ Pouvez-vous répéter ?|Can you repeat that?|poo-vay VOO ray-pay-TAY|pouvez-vous
 Plus lentement, s'il vous plaît.|More slowly, please.|plew lahnt-MAHN, seel voo PLEH|plus=more;lentement=slowly
 
 # la famille|family|Write one line about each person in your family. Say them out loud.
-Voici mon ami.|This is my friend.|vwa-SEE mohn a-MEE|voici=here is;mon ami=my friend (m)
+Voici mon ami.|This is my friend.|vwa-SEE mohn na-MEE|voici=here is;mon ami=my friend (m): the n runs on, mohn-na-mee
 Ma mère s'appelle Anne.|My mother's name is Anne.|ma MAIR sa-PEL AN|ma mère=my mother (la mère)
 Mon père est grand.|My dad is tall.|mohn PAIR ay GRAHN|mon père=my father (le père);grand=tall, big
 J'ai un frère et une sœur.|I have a brother and a sister.|zhay uhn FRAIR ay ewn SUHR|un frère=a brother;une sœur=a sister;et=and
@@ -105,7 +105,7 @@ Qu'est-ce que tu fais ?|What are you doing?|kes kuh tew FEH|qu'est-ce que=what;t
 Je fais du sport.|I play sports.|zhuh feh dew SPOR|faire du sport=to do sports (le sport)
 Je fais la cuisine.|I'm cooking.|zhuh feh la kwee-ZEEN|faire la cuisine=to cook (la cuisine=kitchen, cooking)
 Nous faisons une promenade.|We're going for a walk.|noo fuh-ZOHN ewn prom-NAD|nous faisons=we do, we make;une promenade=a walk
-Ça ne fait rien.|It doesn't matter.|sa nuh feh RYAN|ne… rien=nothing|Ça fait rien. · sa feh RYAN
+Ça ne fait rien.|It doesn't matter.|sa nuh feh RYEHN|ne… rien=nothing|Ça fait rien. · sa feh RYEHN
 
 # au restaurant|eating out|Role-play a whole meal out loud, both sides of the table. Record it on the voice memo if you can and play it back.
 Une table pour deux, s'il vous plaît.|A table for two, please.|ewn TA-bluh poor DUH|une table=a table (la);pour=for
@@ -153,12 +153,12 @@ Comment tu t'appelles ?|What's your name?|ko-mahn tew ta-PEL|comment=how;tu t'ap
 Je suis content.|I'm happy.|zhuh swee kohn-TAHN|content=happy, pleased (contente for a woman)|Chuis content. · shwee kohn-TAHN
 Je suis désolé.|I'm sorry.|zhuh swee day-zo-LAY|désolé=sorry|Désolé. · day-zo-LAY
 J'ai peur.|I'm scared.|zhay PUHR|la peur=fear
-Je suis en retard.|I'm late.|zhuh swee ahn ruh-TAR|en retard=late|Chuis en r'tard. · shwee ahn TAR
+Je suis en retard.|I'm late.|zhuh swee ahn ruh-TAR|en retard=late|Chuis en r'tard. · shwee ahn r'TAR
 Pas de problème.|No problem.|pa duh pro-BLEM|pas de=no;le problème=the problem
 
 # hier|yesterday (the past)|Diary: write three lines about yesterday with j'ai… and je suis allé…
 J'ai mangé.|I ate.|zhay mahn-ZHAY|j'ai + mangé=I ate (have + done)
-J'ai bien dormi.|I slept well.|zhay byan dor-MEE|dormi=slept
+J'ai bien dormi.|I slept well.|zhay byehn dor-MEE|dormi=slept
 Hier, j'ai couru.|Yesterday I ran.|YAIR, zhay koo-REW|hier=yesterday;couru=ran
 Je suis allé au cinéma.|I went to the movies.|zhuh swee za-LAY oh see-nay-MA|je suis allé=I went;le cinéma=the movies|Chuis allé au ciné. · shwee za-LAY oh see-NAY
 Tu as vu le match ?|Did you see the game?|tew a VEW luh MATCH|tu as vu=you saw;le match=the game|T'as vu l'match ? · ta vewl MATCH
@@ -167,22 +167,22 @@ Tu as vu le match ?|Did you see the game?|tew a VEW luh MATCH|tu as vu=you saw;l
 Ce soir, je vais lire.|Tonight, I'm going to read.|suh SWAR, zhuh vay LEER|lire=to read
 Demain, on va jouer au hockey.|Tomorrow we're going to play hockey.|duh-MAN, ohn va zhoo-AY oh o-KAY|on va=we're going to;jouer au=to play (a sport)
 Je vais appeler ma mère.|I'm going to call my mom.|zhuh vay a-PLAY ma MAIR|appeler=to call
-Tu viens avec nous ?|Are you coming with us?|tew vyan a-VEK NOO|tu viens=you come;avec nous=with us
+Tu viens avec nous ?|Are you coming with us?|tew vyehn a-VEK NOO|tu viens=you come;avec nous=with us
 Bonne idée !|Good idea!|bun ee-DAY|une idée=an idea (la)
 
 ## From here on, a line's last part is how it's said out loud by most people: the cards play that version.
 
 # chais pas|how French is really said|Shadow these at full speed: the voice, then you, three times each. Notice how much gets swallowed, then write the spoken version beside the written one.
 Je ne sais pas.|I don't know.|zhuh nuh say PA|je sais=I know;ne… pas=not (in speech the ne almost always drops)|Chais pas. · shay PA
-Il n'y a pas de problème.|No problem.|eel nee a pa duh pro-BLEM|il y a=there is;pas de=no|Y'a pas d'problème. · ya pad pro-BLEM
+Il n'y a pas de problème.|No problem.|eel NYA pa duh pro-BLEM|il y a=there is;pas de=no|Y'a pas d'problème. · ya pa d'pro-BLEM
 Ce n'est pas grave.|It's no big deal.|suh nay pa GRAV|grave=serious|C'est pas grave. · say pa GRAV
 Tu es où ?|Where are you?|tew ay OO|tu es=you are;où=where|T'es où ? · tay OO
 Je suis crevé.|I'm wiped out.|zhuh swee kruh-VAY|crevé=exhausted (casual: burst)|Chuis crevé. · shwee kruh-VAY
 
 # il y a|there is, there are|Look around the room and say five things with il y a… Then write them down, and the y'a version beside each.
 Il y a un problème.|There's a problem.|eel ya uhn pro-BLEM|il y a=there is, there are;un problème=a problem|Y'a un problème. · ya uhn pro-BLEM
-Il n'y a plus de lait.|There's no more milk.|eel nee a plew duh LAY|ne… plus=no more;le lait=milk|Y'a plus d'lait. · ya plewd LAY
-Il y a beaucoup de monde.|It's really busy.|eel ya boh-koo duh MOHND|beaucoup de=a lot of;le monde=people (the world)|Y'a beaucoup d'monde. · ya boh-kood MOHND
+Il n'y a plus de lait.|There's no more milk.|eel NYA plew duh LAY|ne… plus=no more;le lait=milk|Y'a plus d'lait. · ya plew d'LAY
+Il y a beaucoup de monde.|It's really busy.|eel ya boh-koo duh MOHND|beaucoup de=a lot of;le monde=people (the world)|Y'a beaucoup d'monde. · ya boh-koo d'MOHND
 Qu'est-ce qu'il y a ?|What's the matter?|kes keel YA|qu'est-ce que=what;il y a=there is|Qu'est-ce qu'y a ? · kes kee YA
 Il y a deux ans.|Two years ago.|eel ya duh ZAHN|il y a + a time=… ago;un an=a year|Y'a deux ans. · ya duh ZAHN
 
@@ -219,7 +219,7 @@ Il a marqué !|He scored!|ee la mar-KAY|marquer=to score
 C'est quoi le score ?|What's the score?|say KWA luh SKOR|c'est quoi=what's;le score=the score
 On a gagné !|We won!|oh na ga-NYAY|on a gagné=we won;gagner=to win
 On a perdu trois à deux.|We lost three to two.|oh na pair-DEW trwa a DUH|perdre=to lose;trois à deux=three to two
-Allez, les gars !|Come on, guys!|a-LAY, lay GAR|allez=come on, go;les gars=guys
+Allez, les gars !|Come on, guys!|a-LAY, lay GAH|allez=come on, go;les gars=guys
 
 # je lis|books|Take the book you're reading and write two lines about it in French: what it is and what you think. Say them aloud.
 Qu'est-ce que tu lis ?|What are you reading?|kes kuh tew LEE|tu lis=you read (lire)|Tu lis quoi ? · tew lee KWA
@@ -266,8 +266,8 @@ Je me couche tard.|I go to bed late.|zhuh muh KOOSH TAR|se coucher=to go to bed;
 # ce week-end|what you did|Write three lines about last weekend starting with j'ai… Say them aloud, then say them again faster.
 J'ai regardé un film.|I watched a movie.|zhay ruh-gar-DAY uhn FEELM|j'ai regardé=I watched
 On a mangé une pizza.|We had pizza.|oh na mahn-ZHAY ewn peed-ZA|on a mangé=we ate (on=we, in speech)
-Tu as bien dormi ?|Did you sleep well?|tew a byan dor-MEE|tu as dormi=you slept|T'as bien dormi ? · ta byan dor-MEE
-Je n'ai rien fait.|I didn't do anything.|zhuh nay ryan FEH|ne… rien=nothing;fait=done|J'ai rien fait. · zhay ryan FEH
+Tu as bien dormi ?|Did you sleep well?|tew a byehn dor-MEE|tu as dormi=you slept|T'as bien dormi ? · ta byehn dor-MEE
+Je n'ai rien fait.|I didn't do anything.|zhuh nay ryehn FEH|ne… rien=nothing;fait=done|J'ai rien fait. · zhay ryehn FEH
 Qu'est-ce que tu as fait ce week-end ?|What did you do this weekend?|kes kuh tew a FEH suh wee-KEND|tu as fait=you did|T'as fait quoi c'week-end ? · ta feh KWA swee-KEND
 
 # je suis parti|where you went|Write where you went in the last three days: je suis allé… je suis rentré…
@@ -280,7 +280,7 @@ Tu es venu comment ?|How did you get here?|tew ay vuh-NEW ko-MAHN|venu=come;comm
 # quand j'étais petit|how things used to be|Write four lines about when you were a kid: j'habitais… j'avais… on jouait…
 Quand j'étais petit…|When I was little…|kahn zhay-TAY puh-TEE|j'étais=I was (back then);petit=little
 J'habitais à la campagne.|I lived in the country.|zha-bee-TAY a la kahm-PAN-yuh|j'habitais=I used to live;la campagne=the countryside
-J'avais un chien.|I had a dog.|zha-VAY uhn SHYAN|j'avais=I had (back then);un chien=a dog
+J'avais un chien.|I had a dog.|zha-VAY uhn SHYEHN|j'avais=I had (back then);un chien=a dog
 On jouait dehors.|We played outside.|ohn zhoo-AY duh-OR|on jouait=we used to play;dehors=outside
 C'était génial.|It was great.|say-TAY zhay-NYAL|c'était=it was;génial=great
 
@@ -330,7 +330,7 @@ J'y vais.|I'm off. (I'm going there.)|zhee VAY|y=there
 Il me faut des œufs.|I need eggs.|eel muh foh day ZUH|il me faut=I need;des œufs=eggs (the f goes silent for more than one)|Me faut des œufs. · muh foh day ZUH
 Un kilo de pommes, s'il vous plaît.|A kilo of apples, please.|uhn kee-LOH duh POM, seel voo PLEH|un kilo de=a kilo of;une pomme=an apple
 C'est frais ?|Is it fresh?|say FRAY|frais=fresh
-Je suis végétarien.|I'm vegetarian.|zhuh swee vay-zhay-ta-RYAN|végétarien=vegetarian
+Je suis végétarien.|I'm vegetarian.|zhuh swee vay-zhay-ta-RYEHN|végétarien=vegetarian
 J'ai trop mangé.|I ate too much.|zhay troh mahn-ZHAY|trop=too much
 
 # le temps libre|free time|Write what you do for fun in four lines. Say them to the mirror.
@@ -345,7 +345,7 @@ C'est le fun !|It's fun!|say luh FUHN|le fun=fun (Québec)
 Il fait frette.|It's freezing.|eel feh FRET|frette=really cold (Québec)|Y fait frette. · ee feh FRET
 Je suis tanné.|I'm fed up.|zhuh swee ta-NAY|tanné=fed up (Québec)|Chu tanné. · shew ta-NAY
 Je vais au dépanneur.|I'm going to the corner store.|zhuh vay oh day-pa-NUHR|le dépanneur=the corner store (Québec)
-Bienvenue !|You're welcome!|byan-vuh-NEW|bienvenue=welcome, and in Québec also "you're welcome"
+Bienvenue !|You're welcome!|byehn-vuh-NEW|bienvenue=welcome, and in Québec also "you're welcome"
 
 # d'abord, ensuite|telling a story|Tell yesterday out loud in four steps: d'abord, ensuite, tout à coup, finalement. Then write it down.
 D'abord, j'ai pris un café.|First, I had a coffee.|da-BOR, zhay pree uhn ka-FAY|d'abord=first;j'ai pris=I had, I took
@@ -376,9 +376,9 @@ Je cherche le mot.|I'm looking for the word.|zhuh shairsh luh MOH|le mot=the wor
 Attends, je réfléchis.|Wait, I'm thinking.|a-TAHN, zhuh ray-flay-SHEE|attends=wait (tu);réfléchir=to think
 
 # tu viens d'où ?|getting to know someone|Answer each of these about yourself, out loud, in full sentences. Then write the answers.
-Tu viens d'où ?|Where are you from?|tew vyan DOO|tu viens=you come;d'où=from where
+Tu viens d'où ?|Where are you from?|tew vyehn DOO|tu viens=you come;d'où=from where
 Tu fais quoi dans la vie ?|What do you do for a living?|tew feh KWA dahn la VEE|dans la vie=in life
-Ça fait combien de temps ?|How long has it been?|sa feh kohm-BYAN duh TAHN|combien de temps=how long
+Ça fait combien de temps ?|How long has it been?|sa feh kohm-BYEHN duh TAHN|combien de temps=how long
 Tu habites ici depuis quand ?|How long have you lived here?|tew a-BEET ee-SEE duh-PWEE KAHN|depuis quand=since when|T'habites ici d'puis quand ? · ta-beet ee-SEE dpwee KAHN
 Tu as des frères et sœurs ?|Do you have brothers and sisters?|tew a day FRAIR ay SUHR|des frères et sœurs=brothers and sisters|T'as des frères et sœurs ? · ta day FRAIR ay SUHR
 
@@ -391,13 +391,13 @@ Je passe l'aspirateur.|I'm vacuuming.|zhuh pass las-pee-ra-TUHR|l'aspirateur=the
 
 # il va neiger|the forecast|Each morning this week, say the day's forecast in French before you look outside.
 Il va neiger demain.|It's going to snow tomorrow.|eel va neh-ZHAY duh-MAN|il va + a verb=it's going to
-Il fait combien dehors ?|How cold is it out?|eel feh kohm-BYAN duh-OR|combien=how much;dehors=outside|Y fait combien dehors ? · ee feh kohm-BYAN duh-OR
+Il fait combien dehors ?|How cold is it out?|eel feh kohm-BYEHN duh-OR|combien=how much;dehors=outside|Y fait combien dehors ? · ee feh kohm-BYEHN duh-OR
 Il y a du vent.|It's windy.|eel ya dew VAHN|le vent=the wind|Y'a du vent. · ya dew VAHN
 Il y a du soleil.|It's sunny.|eel ya dew so-LAY|le soleil=the sun|Y'a du soleil. · ya dew so-LAY
 Les routes sont glissantes.|The roads are slippery.|lay ROOT sohn glee-SAHNT|la route=the road;glissant=slippery
 
 # l'argent|money|Read every price you see today in French, out loud or in your head.
-Ça coûte combien ?|How much does it cost?|sa koot kohm-BYAN|coûter=to cost
+Ça coûte combien ?|How much does it cost?|sa koot kohm-BYEHN|coûter=to cost
 Je n'ai pas d'argent sur moi.|I don't have any cash on me.|zhuh nay pa dar-ZHAHN sewr MWA|l'argent=money (le);sur moi=on me|J'ai pas d'argent sur moi. · zhay pa dar-ZHAHN sewr MWA
 Je t'invite.|It's on me.|zhuh tan-VEET|inviter=to invite, to treat
 On partage ?|Should we split it?|ohn par-TAZH|partager=to share
@@ -410,16 +410,16 @@ Je tousse depuis trois jours.|I've been coughing for three days.|zhuh TOOS duh-P
 Vous avez quelque chose pour le rhume ?|Do you have anything for a cold?|voo za-VAY kel-kuh SHOHZ poor luh REWM|quelque chose=something;le rhume=a cold
 Ça fait mal ici.|It hurts here.|sa feh MAL ee-SEE|ça fait mal=it hurts
 
-# les liaisons|words that run together|Shadow each one five times and listen for where one word slides into the next: the letter in capitals in the sounds-like line.
-Les enfants jouent.|The kids are playing.|lay Zahn-FAHN ZHOO|les + enfants=the s wakes up before a vowel: lay-Z-ahn-fahn;jouent=play (the -ent is silent)
-Vous avez un stylo ?|Do you have a pen?|voo Za-VAY uhn stee-LOH|vous avez=voo-Z-a-vay;un stylo=a pen
-C'est un ami.|He's a friend.|say Tuh Na-MEE|c'est un=say-T-uhn;un ami=uhn-N-a-mee
-Ils ont deux ans.|They're two years old.|eel Zohn duh ZAHN|ils ont=they have: a z sound;ils sont=they are: an s sound
-Mes amis arrivent.|My friends are coming.|may Za-MEE Za-REEV|mes amis=may-Z-a-mee;arrivent=arrive (the -ent is silent)
+# les liaisons|words that run together|Shadow each one five times and listen for where one word slides into the next: the ‿ in the sounds-like line.
+Les enfants jouent.|The kids are playing.|lay‿zahn-FAHN ZHOO|les + enfants=the s wakes up before a vowel: lay-Z-ahn-fahn;jouent=play (the -ent is silent)
+Vous avez un stylo ?|Do you have a pen?|voo‿za-VAY uhn stee-LOH|vous avez=voo-Z-a-vay;un stylo=a pen
+C'est un ami.|He's a friend.|say‿tuhn‿na-MEE|c'est un=say-T-uhn;un ami=uhn-N-a-mee
+Ils ont deux ans.|They're two years old.|eel‿zohn duh‿ZAHN|ils ont=they have: a z sound;ils sont=they are: an s sound
+Mes amis arrivent.|My friends are coming.|may‿za-MEE‿za-REEV|mes amis=may-Z-a-mee;arrivent=arrive (the -ent is silent)
 
 # du coup|the little words people fill with|Listen to any French podcast for five minutes and count every du coup, genre, ben and bah you hear.
 Du coup, on y va ?|So, shall we go?|dew KOO, ohn nee VA|du coup=so, as a result (everywhere in speech)
 Ouais, je sais.|Yeah, I know.|WEH, zhuh SAY|ouais=yeah|Ouais, chais. · WEH, SHAY
 Ben, je ne sais pas.|Well, I dunno.|BAN, zhuh nuh say PA|ben (or bah)=well, um|Ben, chais pas. · ban shay PA
 Ne t'inquiète pas.|Don't worry about it.|nuh tan-KYET PA|s'inquiéter=to worry|T'inquiète. · tan-KYET
-C'est trop bien.|It's so good.|say troh BYAN|trop=so, really (casual, normally too much)
+C'est trop bien.|It's so good.|say troh BYEHN|trop=so, really (casual, normally too much)

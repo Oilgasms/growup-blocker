@@ -114,8 +114,7 @@ final class Brief {
     }
 
     private static String unescape(String s) {
-        return s.replace("&amp;", "&").replace("&quot;", "\"").replace("&#39;", "'").replace("&apos;", "'")
-                .replace("&lt;", "<").replace("&gt;", ">").replace("&#8217;", "’").replace("&#8216;", "‘");
+        return LbFeed.unhtml(s.replace("&apos;", "'"));                   // every &#8212; &#x27; &nbsp; … too
     }
 
     static String get(String url) throws Exception {
@@ -126,17 +125,24 @@ final class Brief {
             con.setInstanceFollowRedirects(false);
             con.setRequestProperty("User-Agent", "GrowUpLauncher/1.0");
             int code = con.getResponseCode();
-            if (code >= 300 && code < 400 && con.getHeaderField("Location") != null) {
-                url = new URL(new URL(url), con.getHeaderField("Location")).toString();
-                continue;
+            try {
+                if (code >= 300 && code < 400 && con.getHeaderField("Location") != null) {
+                    String next = new URL(new URL(url), con.getHeaderField("Location")).toString();
+                    if (url.startsWith("https://") && !next.startsWith("https://")) return null;   // never down to plain http
+                    url = next;
+                    continue;
+                }
+                if (code != 200) return null;
+                try (InputStream in = con.getInputStream()) {
+                    ByteArrayOutputStream bos = new ByteArrayOutputStream();
+                    byte[] buf = new byte[8192];
+                    int n;
+                    while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
+                    return bos.toString("UTF-8");
+                }
+            } finally {
+                con.disconnect();
             }
-            if (code != 200) return null;
-            InputStream in = con.getInputStream();
-            ByteArrayOutputStream bos = new ByteArrayOutputStream();
-            byte[] buf = new byte[8192];
-            int n;
-            while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
-            return bos.toString("UTF-8");
         }
         return null;
     }

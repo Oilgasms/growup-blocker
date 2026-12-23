@@ -427,6 +427,7 @@ public class AlmanacActivity extends ToolActivity {
         JSONObject o = arr("lifts").optJSONObject(liftIx);
         if (o == null) { page = "lifts"; lifts(); return; }
         final JSONArray s = o.optJSONArray("sets");
+        if (s == null || s.length() == 0) { page = "lifts"; lifts(); return; }
         double best = 0;
         for (int i = 0; i < s.length(); i++) best = Math.max(best, at(s, i).optDouble(1, 0));
         top(liftTitle(o.optString("name")), s.length() + " sessions · best " + num(best) + " lb");

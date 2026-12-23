@@ -40,7 +40,7 @@ final class Ask {
         Answer(String kind, String title) { this.kind = kind; this.title = title; }
 
         String encode() {
-            StringBuilder b = new StringBuilder(kind).append('\t').append(title);
+            StringBuilder b = new StringBuilder(kind).append('\t').append(title.replace('\n', ' ').replace('\t', ' '));
             for (String l : lines) b.append('\n').append(l.replace('\n', ' '));
             return b.toString();
         }
@@ -381,12 +381,17 @@ final class Ask {
         con.setConnectTimeout(10000);
         con.setReadTimeout(15000);
         con.setRequestProperty("User-Agent", Lookup.UA);
-        if (con.getResponseCode() != 200) return null;
-        InputStream in = con.getInputStream();
-        ByteArrayOutputStream bos = new ByteArrayOutputStream();
-        byte[] buf = new byte[8192];
-        int n;
-        while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
-        return bos.toString("UTF-8");
+        try {
+            if (con.getResponseCode() != 200) return null;
+            try (InputStream in = con.getInputStream()) {
+                ByteArrayOutputStream bos = new ByteArrayOutputStream();
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
+                return bos.toString("UTF-8");
+            }
+        } finally {
+            con.disconnect();
+        }
     }
 }

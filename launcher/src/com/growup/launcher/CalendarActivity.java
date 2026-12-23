@@ -48,8 +48,8 @@ public class CalendarActivity extends ToolActivity {
         start.set(Calendar.SECOND, 0);
         long from = start.getTimeInMillis(), to = from + days * 86400000L;
         Uri.Builder u = CalendarContract.Instances.CONTENT_URI.buildUpon();
-        ContentUris.appendId(u, from);
-        ContentUris.appendId(u, to);
+        ContentUris.appendId(u, from - 86400000L);                // a day either side: all-day events are stored
+        ContentUris.appendId(u, to + 86400000L);                  // in UTC, so they're sorted out below
         try (Cursor q = c.getContentResolver().query(u.build(), new String[]{
                 CalendarContract.Instances.EVENT_ID, CalendarContract.Instances.BEGIN, CalendarContract.Instances.END,
                 CalendarContract.Instances.ALL_DAY, CalendarContract.Instances.TITLE, CalendarContract.Instances.EVENT_LOCATION,
@@ -70,6 +70,7 @@ public class CalendarActivity extends ToolActivity {
                 e.title = q.getString(4) == null || q.getString(4).trim().isEmpty() ? "(no title)" : q.getString(4).trim();
                 e.where = q.getString(5) == null ? "" : q.getString(5).trim();
                 e.cal = q.getString(6) == null ? "" : q.getString(6);
+                if (e.end <= from || e.begin >= to) continue;            // outside the days asked for
                 if (e.end <= System.currentTimeMillis() && !e.allDay) continue;   // already over
                 out.add(e);
             }

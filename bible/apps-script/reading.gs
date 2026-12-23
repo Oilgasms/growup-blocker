@@ -54,7 +54,7 @@ function readingPage_(key) {
 
   var sections = readings.map(function (r) {
     return '<section class="read"><div class="lab">' + r.label + ' reading</div>' +
-      '<div class="ref">' + r.ref + '</div>' +
+      '<div class="ref">' + esc_(String(r.ref)) + '</div>' +
       '<div class="passage">' + fetchPassage_(r.ref, apiKey) + '</div></section>';
   }).join("");
 

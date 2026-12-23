@@ -62,7 +62,8 @@ public class FrenchAudio extends Service {
 
     static void command(Context c, String action) {
         if (!active()) return;
-        c.startService(new Intent(c, FrenchAudio.class).setAction(action));
+        try { c.startService(new Intent(c, FrenchAudio.class).setAction(action)); }
+        catch (IllegalStateException e) { state = ""; }
     }
 
     @Override public IBinder onBind(Intent i) { return null; }
@@ -134,6 +135,7 @@ public class FrenchAudio extends Service {
 
     private void askFocus() {
         am = (AudioManager) getSystemService(AUDIO_SERVICE);
+        if (Build.VERSION.SDK_INT >= 26 && focus != null) am.abandonAudioFocusRequest(focus);
         AudioManager.OnAudioFocusChangeListener l = change -> h.post(() -> {
             if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
                 if (mp != null && mp.isPlaying()) { pause(); lostFocus = change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT; }
@@ -196,7 +198,10 @@ public class FrenchAudio extends Service {
         }
     }
 
+    private boolean ticking;
+
     private void tick(final int g) {
+        ticking = true;
         h.postDelayed(() -> {
             if (g != gen || mp == null) return;
             try {
@@ -204,7 +209,7 @@ public class FrenchAudio extends Service {
                 if (mp.isPlaying()) {
                     unsaved++;
                     if (unsaved >= 15) save();
-                }
+                } else { ticking = false; return; }                        // paused: resume() starts it again
             } catch (Exception ignored) {}
             tick(g);
         }, 1000);
@@ -239,14 +244,17 @@ public class FrenchAudio extends Service {
         try { mp.pause(); pos = mp.getCurrentPosition(); } catch (Exception ignored) {}
         state = "paused";
         save();
+        if (lock != null && lock.isHeld()) lock.release();                // paused: let the phone sleep
         refreshNote();
     }
 
     private void resume() {
+        if (lock != null) lock.acquire(3 * 3600_000L);
         if (mp == null || "offline".equals(state)) { begin(); return; }
         try { mp.start(); applySpeed(); } catch (Exception ignored) {}
         state = "playing";
         refreshNote();
+        if (!ticking) tick(gen);
     }
 
     private void seek(int ms) {
@@ -278,6 +286,8 @@ public class FrenchAudio extends Service {
     public void onDestroy() {
         if (!state.isEmpty()) save();
         gen++;
+        h.removeCallbacksAndMessages(null);
+        if (am != null && Build.VERSION.SDK_INT >= 26 && focus != null) am.abandonAudioFocusRequest(focus);
         release();
         if (lock != null && lock.isHeld()) lock.release();
         state = "";

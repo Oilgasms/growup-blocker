@@ -69,18 +69,24 @@ function doPost(e) {
     var tz = sh.getParent().getSpreadsheetTimeZone();
     var values = sh.getDataRange().getValues();
     for (var i = 1; i < values.length; i++) {
-      var d = values[i][0] instanceof Date ? (values[i][0].getMonth() + 1) + "/" + values[i][0].getDate() + "/" + values[i][0].getFullYear()
+      var d = values[i][0] instanceof Date ? Utilities.formatDate(values[i][0], tz, "M/d/yyyy")   // the sheet's own time zone
                                            : String(values[i][0]).trim().replace(/^0/, "").replace(/\/0/, "/");
       if (String(values[i][1]).trim().toLowerCase() === title.toLowerCase() && d === shown) {
         return booksJson_({ ok: true, already: true });
       }
     }
-    sh.appendRow([shown, title, String(b.author || ""), b.pages ? Number(b.pages) : "", "", String(b.cover || ""), String(b.review || "")]);
+    sh.appendRow([shown, plain_(title), plain_(b.author), b.pages ? Number(b.pages) : "", "", plain_(b.cover), plain_(b.review)]);
     if (rating) sh.getRange(sh.getLastRow(), 5).setNumberFormat("@").setValue(rating);   // "4/5" as written, not April 5
   } finally {
     lock.releaseLock();
   }
   return booksJson_({ ok: true });
+}
+
+/** Text stays text: a leading = + - or @ would otherwise be read as a formula. */
+function plain_(v) {
+  var s = String(v || "");
+  return /^[=+\-@]/.test(s) ? "'" + s : s;
 }
 
 function setupBooks() {

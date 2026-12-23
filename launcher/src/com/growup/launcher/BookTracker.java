@@ -71,6 +71,7 @@ final class BookTracker {
             JSONObject r = new JSONObject(body);
             JSONArray rows = r.optJSONArray("rows");
             if (rows == null) return -1;
+            synchronized (Books.class) {                                  // read, merge and write in one go
             JSONArray l = Books.all(c), out = new JSONArray();
             java.util.Set<String> have = new java.util.HashSet<>();
             for (int i = 0; i < l.length(); i++) have.add(Books.key(l.getJSONObject(i).optString("t")));
@@ -91,6 +92,7 @@ final class BookTracker {
             for (int i = 0; i < l.length(); i++) out.put(l.get(i));
             if (added > 0) Books.put(c, out);
             return added;
+            }
         } catch (Exception e) {
             return -1;
         }
@@ -145,7 +147,7 @@ final class BookTracker {
         try (OutputStream o = con.getOutputStream()) { o.write(json.getBytes(StandardCharsets.UTF_8)); }
         int code = con.getResponseCode();
         if (code >= 300 && code < 400 && con.getHeaderField("Location") != null)
-            return get(new URL(new URL(url), con.getHeaderField("Location")).toString());
+            return get(secure(new URL(new URL(url), con.getHeaderField("Location")).toString()));
         if (code != 200) throw new Exception("HTTP " + code);
         return read(con.getInputStream());
     }
@@ -159,13 +161,20 @@ final class BookTracker {
             con.setRequestProperty("User-Agent", Lookup.UA);
             int code = con.getResponseCode();
             if (code >= 300 && code < 400 && con.getHeaderField("Location") != null) {
-                url = new URL(new URL(url), con.getHeaderField("Location")).toString();
+                url = secure(new URL(new URL(url), con.getHeaderField("Location")).toString());
+                con.disconnect();
                 continue;
             }
             if (code != 200) throw new Exception("HTTP " + code);
             return read(con.getInputStream());
         }
         throw new Exception("too many redirects");
+    }
+
+    /** The link carries a key: never follow it anywhere that isn't https. */
+    static String secure(String u) throws Exception {
+        if (!u.startsWith("https://")) throw new Exception("refused a redirect off https");
+        return u;
     }
 
     private static String read(InputStream in) throws Exception {

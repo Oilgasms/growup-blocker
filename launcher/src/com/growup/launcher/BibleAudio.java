@@ -151,10 +151,26 @@ public class BibleAudio extends Service {
 
     private static File file(Context c, Seg s) { return new File(dir(c), s.name); }
 
-    /** Fetches a chapter if it isn't here yet. Blocking: call it off the main thread. */
-    static synchronized boolean fetch(Context c, Seg s) {
+    private static final Map<String, Object> LOCKS = new HashMap<>();
+
+    private static Object lockFor(String name) {
+        synchronized (LOCKS) {
+            Object o = LOCKS.get(name);
+            if (o == null) { o = new Object(); LOCKS.put(name, o); }
+            return o;
+        }
+    }
+
+    /** Fetches a chapter if it isn't here yet. Blocking: call it off the main thread. One chapter at a time per
+     *  file, so a chapter already here never waits behind another one downloading. */
+    static boolean fetch(Context c, Seg s) {
         File f = file(c, s);
         if (f.exists() && f.length() > 10000) { f.setLastModified(System.currentTimeMillis()); return true; }
+        synchronized (lockFor(s.name)) { return fetchNow(c, s, f); }
+    }
+
+    private static boolean fetchNow(Context c, Seg s, File f) {
+        if (f.exists() && f.length() > 10000) return true;                 // fetched while we waited
         File part = new File(f.getPath() + ".part");
         try {
             HttpURLConnection h = (HttpURLConnection) new URL(s.url).openConnection();
@@ -199,7 +215,8 @@ public class BibleAudio extends Service {
 
     static void command(Context c, String action) {
         if (state.isEmpty() || state.equals("done")) return;
-        c.startService(new Intent(c, BibleAudio.class).setAction(action));
+        try { c.startService(new Intent(c, BibleAudio.class).setAction(action)); }
+        catch (IllegalStateException e) { state = ""; }                     // the service was gone: nothing playing
     }
 
     /** Is that reading the one on now (playing, paused, fetching)? */
@@ -289,6 +306,7 @@ public class BibleAudio extends Service {
 
     private void askFocus() {
         am = (AudioManager) getSystemService(AUDIO_SERVICE);
+        if (Build.VERSION.SDK_INT >= 26 && focus != null) am.abandonAudioFocusRequest(focus);
         AudioManager.OnAudioFocusChangeListener l = change -> h.post(() -> {
             if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
                 if (mp != null && mp.isPlaying()) { pause(); lostFocus = change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT; }
@@ -351,12 +369,16 @@ public class BibleAudio extends Service {
         }
     }
 
+    private boolean ticking;
+
     private void tick(final int g) {
+        ticking = true;
         h.postDelayed(() -> {
             if (g != gen || mp == null) return;
             try {
                 pos = mp.getCurrentPosition();
                 if (mp.isPlaying() && pos >= stopMs) { index++; begin(); return; }   // the end of a part-chapter
+                if (!mp.isPlaying()) { ticking = false; return; }                 // paused: resume() starts it again
             } catch (Exception ignored) {}
             tick(g);
         }, 500);
@@ -364,16 +386,20 @@ public class BibleAudio extends Service {
 
     private void pause() {
         if (mp == null) return;
-        try { mp.pause(); } catch (Exception ignored) {}
+        try { mp.pause(); pos = mp.getCurrentPosition(); } catch (Exception ignored) {}
         state = "paused";
+        if (lock != null && lock.isHeld()) lock.release();                // paused: let the phone sleep
         refreshNote();
     }
 
     private void resume() {
-        if (mp == null) { if ("offline".equals(state)) begin(); return; }
+        if (mp == null && !"offline".equals(state)) return;
+        if (lock != null) lock.acquire(4 * 3600_000L);
+        if (mp == null) { begin(); return; }
         try { mp.start(); } catch (Exception ignored) {}
         state = "playing";
         refreshNote();
+        if (!ticking) tick(gen);
     }
 
     private void seek(int ms) {
@@ -404,7 +430,9 @@ public class BibleAudio extends Service {
     @Override
     public void onDestroy() {
         gen++;
+        h.removeCallbacksAndMessages(null);
         release();
+        if (am != null && Build.VERSION.SDK_INT >= 26 && focus != null) am.abandonAudioFocusRequest(focus);
         if (lock != null && lock.isHeld()) lock.release();
         if (!"done".equals(state)) state = "";
         super.onDestroy();
