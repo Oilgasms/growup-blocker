@@ -240,6 +240,7 @@ public class LauncherActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (Sections.on(this, "overworld") != (world != null)) { recreate(); return; }   // the map ticked on or off in setup
         Mixtape.share(this);                 // (to the relay, once a day, for the town's record corner)
         resumed = true;
         armNightstand();

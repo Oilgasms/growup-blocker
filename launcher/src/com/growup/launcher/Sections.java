@@ -9,7 +9,7 @@ final class Sections {
     /** {key, what setup calls it}; a key starting with "#" is a heading. */
     static final String[][] ALL = {
             {"#HOME", ""},
-            {"overworld", "The map: 25 rooms round HOME, 0 for the atlas (untick for the old five pages)"},
+            {"overworld", "Try the map: 25 rooms round HOME, 0 for the atlas (off: the five pages)"},
             {"glance", "Weather line under the clock"},
             {"phone", "Time on the phone today"},
             {"emailbtn", "Email in the home list, under the messages (red * for unread)"},
@@ -53,8 +53,11 @@ final class Sections {
             {"ownapps", "Open Phone, Clock, AntennaPod, Messages, Messenger, WhatsApp, K-9 as the launcher's own versions"},
     };
 
+    /** Off until you tick them. */
+    private static final java.util.Set<String> OFF = new java.util.HashSet<String>(java.util.Arrays.asList("overworld"));
+
     static boolean on(Context c, String key) {
-        return c.getSharedPreferences(ReaderActivity.PREFS, Context.MODE_PRIVATE).getBoolean("show_" + key, true);
+        return c.getSharedPreferences(ReaderActivity.PREFS, Context.MODE_PRIVATE).getBoolean("show_" + key, !OFF.contains(key));
     }
 
     static void set(Context c, String key, boolean on) {
