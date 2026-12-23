@@ -45,6 +45,11 @@ final class World extends FrameLayout {
         int count(String what);
         /** The one-line summary the launcher already keeps for "hockey", "f1", "films". */
         String summary(String what);
+        /** One of the launcher's own live sections ("playPage", "podBox", "hockeyBox"...), freshly drawn and
+         *  lent to the room: it keeps updating itself where it is. Null if there's no such thing. */
+        View borrow(String what);
+        /** Everything lent goes back where it came from. */
+        void giveBack();
     }
 
     static final int R = 2;                          // rooms run from -2 to 2 each way
@@ -54,6 +59,7 @@ final class World extends FrameLayout {
     private final Room[][] rooms = Rooms.atlas();
     private final LinearLayout page;
     private final LinearLayout body;
+    final android.widget.ScrollView scroll;     // a room can run longer than a screen: the d-pad scrolls it
     private LinearLayout atlas;
     private int x, y;
     private final float d;
@@ -69,6 +75,11 @@ final class World extends FrameLayout {
         page.setBackgroundColor(Room.PAPER);
         body = new LinearLayout(c);
         body.setOrientation(LinearLayout.VERTICAL);
+        scroll = new android.widget.ScrollView(c);
+        scroll.setFillViewport(true);
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        scroll.addView(body, new android.widget.ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         addView(page, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         SharedPreferences p = prefs();
         x = clamp(p.getInt("x", 0));
@@ -95,11 +106,18 @@ final class World extends FrameLayout {
     void redraw() {
         View f = findFocus();
         Object tag = f == null ? null : f.getTag();
+        final int y0 = scroll.getScrollY();
         print(null);
         if (tag != null) {
             View again = page.findViewWithTag(tag);
-            if (again != null) { again.requestFocus(); return; }
+            if (again != null) again.requestFocus();
         }
+        scroll.post(() -> scroll.scrollTo(0, y0));
+    }
+
+    /** The minute: rooms that print the time themselves reprint; the rest keep themselves live. */
+    void tick() {
+        if (atlas == null && room().ticks()) redraw();
     }
 
     /** Print the room; arriving says where you came in (a signpost to land on), or null. */
@@ -107,11 +125,13 @@ final class World extends FrameLayout {
         Context c = getContext();
         page.removeAllViews();
         body.removeAllViews();
+        try { host.giveBack(); } catch (Throwable ignored) {}
         Room r = room();
         page.addView(sign(at(x, y - 1), "▲", "N"));
         page.addView(header(r));
         page.addView(sides());
-        page.addView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        page.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        scroll.scrollTo(0, 0);
         page.addView(sign(at(x, y + 1), "▼", "S"));
         body.setPadding((int) (14 * d), (int) (2 * d), (int) (14 * d), 0);
         Room.Ink k = new Room.Ink(this, body);
@@ -124,6 +144,8 @@ final class World extends FrameLayout {
         if (arriving != null) {
             View s = page.findViewWithTag(arriving);
             if (s != null && s.isFocusable()) s.requestFocus();
+            if ("sign:S".equals(arriving))                         // came in from the south: start at the bottom
+                scroll.post(() -> scroll.scrollTo(0, Math.max(0, body.getHeight() - scroll.getHeight())));
         }
     }
 
@@ -289,8 +311,14 @@ final class World extends FrameLayout {
         if (dir != 0) {
             if (!down) return true;
             View cur = findFocus();
-            View next = FocusFinder.getInstance().findNextFocus(page, cur, dir);
             boolean across = dir == View.FOCUS_LEFT || dir == View.FOCUS_RIGHT;
+            View next;
+            Rect seen = offScreen(cur);
+            if (!across && seen != null) {                       // scrolled away from the pick: carry on from what's in view
+                next = FocusFinder.getInstance().findNextFocusFromRect(page, seen, dir);
+                cur = null;
+            } else next = FocusFinder.getInstance().findNextFocus(page, cur, dir);
+            if (!across && scrollInstead(next, dir == View.FOCUS_DOWN ? 1 : -1)) return true;
             if (next != null && across && !sameRow(cur, next)) next = null;
             if (cur == null && next != null && !across) { next.requestFocus(); return true; }
             if (next != null) { next.requestFocus(dir); return true; }
@@ -322,8 +350,55 @@ final class World extends FrameLayout {
         return true;
     }
 
+    /**
+     * A long room: if the next thing to land on is more than half a screen away (or there's nothing left but
+     * the signpost) and there's still paper that way, scroll instead, so text with nothing to pick still reads.
+     */
+    private boolean scrollInstead(View next, int sign) {
+        if (!scroll.canScrollVertically(sign)) return false;
+        int h = scroll.getHeight(), top = scroll.getScrollY();
+        boolean near = false;
+        if (next != null && inside(next, body)) {
+            Rect r = new Rect();
+            next.getDrawingRect(r);
+            body.offsetDescendantRectToMyCoords(next, r);
+            near = sign > 0 ? r.bottom - (top + h) < h / 2 : top - r.top < h / 2;
+        }
+        if (near) return false;
+        scroll.smoothScrollBy(0, sign * h * 2 / 3);
+        return true;
+    }
+
+    /** The pick is in the room but scrolled out of sight: the edge of what's in view, in page coordinates. */
+    private Rect offScreen(View cur) {
+        if (cur == null || !inside(cur, body)) return null;
+        Rect r = new Rect();
+        cur.getDrawingRect(r);
+        body.offsetDescendantRectToMyCoords(cur, r);
+        int top = scroll.getScrollY(), h = scroll.getHeight();
+        if (r.bottom > top && r.top < top + h) return null;
+        Rect edge = new Rect(0, 0, scroll.getWidth(), 1);
+        boolean above = r.bottom <= top;                         // the pick is above: start from the view's top
+        edge.offset(0, top + (above ? 0 : h - 1));             // in the scroll's own (scrolled) coordinates
+        page.offsetDescendantRectToMyCoords(scroll, edge);
+        return edge;
+    }
+
+    static boolean inside(View v, View in) {
+        for (android.view.ViewParent p = v.getParent(); p != null; p = p.getParent()) if (p == in) return true;
+        return false;
+    }
+
+    private static android.widget.HorizontalScrollView strip(View v) {
+        for (android.view.ViewParent p = v == null ? null : v.getParent(); p != null; p = p.getParent())
+            if (p instanceof android.widget.HorizontalScrollView) return (android.widget.HorizontalScrollView) p;
+        return null;
+    }
+
     private static boolean sameRow(View a, View b) {
         if (a == null) return false;
+        android.widget.HorizontalScrollView sa = strip(a), sb = strip(b);
+        if (sb != null) return sa == sb;                        // along a strip (the roll); into one only up / down
         Rect ra = new Rect(), rb = new Rect();
         a.getGlobalVisibleRect(ra);
         b.getGlobalVisibleRect(rb);

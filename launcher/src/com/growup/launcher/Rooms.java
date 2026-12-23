@@ -62,17 +62,15 @@ final class Rooms {
         l.add(new Door("MOUNT SIMA", "SIMA", "the hill", 1, -2)
                 .item("mount sima", SimaActivity::status, open(SimaActivity.class)));
         l.add(new Door("SCOREBOARD", "SCORES", "nhl · f1", 2, -2)
-                .item("hockey", c -> "", w -> w.host.open("sheet:hockey"))
-                .reads("hockey", "hockey")
-                .item("f1", c -> "", w -> w.host.open("sheet:f1"))
-                .reads("f1", "f1"));
+                .live("hockeyBox", "f1Box"));
         l.add(new Door("MAP ROOM", "MAPS", "places & maps", -2, -1)
-                .item("directory", c -> "what's near", page("near")));
+                .live("nearBody"));
         l.add(new Door("LEDGER", "LEDGER", "screen time & streaks", 2, -1)
-                .item("screen time", Rooms::screenToday, open(AlmanacActivity.class))
-                .item("almanac", AlmanacActivity::status, open(AlmanacActivity.class)));
+                .item("almanac", AlmanacActivity::status, open(AlmanacActivity.class))
+                .live("screenBox", "usedBox"));
         l.add(new Door("RECORD SHOP", "RECORDS", "spotify · mixtape", -2, 0)
-                .item("spotify", c -> SpotifyApi.connected(c) ? "open" : "set up ▸", open(SpotifyActivity.class)));
+                .item("spotify", c -> SpotifyApi.connected(c) ? "open" : "set up ▸", open(SpotifyActivity.class))
+                .live("mixtapeBox"));
         l.add(new Door("READING ROOM", "READING", "paper · bible", 2, 0)
                 .item("bible", c -> Streaks.doneToday(c, "read:bible") ? "DONE" : "today's passage", w -> w.host.open("today:read:bible"))
                 .item("the paper", c -> "", w -> w.host.open("today:read:news")));
@@ -81,14 +79,15 @@ final class Rooms {
                 .item("memos", MemoActivity::status, open(MemoActivity.class)));
         l.add(new Door("CINEMA", "CINEMA", "watch · letterboxd", 2, 1)
                 .item("watchlist", c -> "", open(WatchActivity.class))
-                .item("films", c -> "", w -> w.host.open("sheet:films"))
-                .reads("films", "films"));
+                .live("filmsBox"));
         l.add(new Door("DARKROOM", "DARKROOM", "camera roll", -2, 2)
-                .item("photos", PhotosActivity::status, open(PhotosActivity.class)));
-        l.add(new Door("WALLET & SYSTEM", "WALLET", "passes · apps", -1, 2)
+                .item("photos", PhotosActivity::status, open(PhotosActivity.class))
+                .live("rollBox"));
+        l.add(new Door("WALLET & SYSTEM", "WALLET", "apps · passes · switches", -1, 2)
+                .item("all apps", c -> "a to z ▸", page("apps"))
                 .item("passes", c -> PassesActivity.count(c) == 0 ? "add one" : String.valueOf(PassesActivity.count(c)), open(PassesActivity.class))
-                .item("all apps", c -> "", page("apps"))
-                .item("setup", c -> "", open(SettingsActivity.class)));
+                .item("setup", c -> "", open(SettingsActivity.class))
+                .live("quickView", "toolsBox"));
         l.add(new Door("TELEGRAPH", "TELEGRAPH", "computer · relay", 0, 2)
                 .item("texts on computer", TextsActivity::status, open(TextsActivity.class))
                 .item("from computer", c -> Drops.unseen(c) > 0 ? Drops.unseen(c) + " new" : Drops.all(c).length() + " kept", open(DropsActivity.class)));
@@ -129,18 +128,20 @@ final class Rooms {
     static final class Home extends Room {
         Home() { super("HOME", "HOME", "time · people · urgent", 0, 0); }
 
+        @Override boolean ticks() { return true; }
+
         @Override void draw(Ink k) {
             Context c = k.c;
             Date now = new Date();
             k.w.clock.setTime(new SimpleDateFormat(Config.CLOCK_24H ? "HH:mm" : "h:mm", Locale.US).format(now));
             if (k.w.clock.getParent() != null) ((ViewGroup) k.w.clock.getParent()).removeView(k.w.clock);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(MATCH, (int) (104 * k.d));
-            lp.topMargin = (int) (10 * k.d);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(MATCH, (int) (80 * k.d));
+            lp.topMargin = (int) (6 * k.d);
             k.body.addView(k.w.clock, lp);
             TextView date = k.text(kicker(c, now), 9.5f, FADE, false);
             date.setGravity(Gravity.CENTER);
             date.setLetterSpacing(0.18f);
-            date.setPadding(0, (int) (8 * k.d), 0, 0);
+            date.setPadding(0, (int) (6 * k.d), 0, 0);
             String glance = glance(c);
             if (!glance.isEmpty()) {
                 TextView g = k.text(glance, 9.5f, INK, false);
@@ -154,24 +155,27 @@ final class Rooms {
             for (final Config.HomeApp a : Config.HOME_APPS) {
                 int n = k.host.count("app:" + a.target);
                 if (n < 0) continue;
-                k.line(a.label, n > 0 ? World.red(dots(n)) : "", () -> k.host.open("app:" + a.target), null, "home:" + a.target, INK, 12.5f);
+                k.line(a.label, n > 0 ? World.red(dots(n)) : "", () -> k.host.open("app:" + a.target), null, "home:" + a.target, INK, 12f);
             }
             int missed = missed(c);
             k.line("phone", missed > 0 ? World.red(missed + " MISSED") : "", () -> {
                 Intent i = new Intent(c, DeskPhoneActivity.class);
                 if (missed(c) > 0) i.putExtra("show", "missed");
                 k.host.go(i);
-            }, null, "home:phone", INK, 12.5f);
+            }, null, "home:phone", INK, 12f);
             int mail = k.host.count("email");
             if (mail >= 0)
-                k.line("email", mail > 0 ? World.red(dots(mail)) : "", () -> k.host.open("email"), null, "home:email", INK, 12.5f);
+                k.line("email", mail > 0 ? World.red(dots(mail)) : "", () -> k.host.open("email"), null, "home:email", INK, 12f);
             int vm = Voicemail.waiting(c);
             if (vm != 0)
                 k.line("voicemail", World.red(vm > 0 ? vm + " WAITING" : "WAITING"),
-                        () -> { if (c instanceof Activity) Voicemail.call((Activity) c); }, null, "home:vm", INK, 12.5f);
+                        () -> { if (c instanceof Activity) Voicemail.call((Activity) c); }, null, "home:vm", INK, 12f);
             int drops = Drops.unseen(c);
             if (drops > 0)
-                k.line("from computer", World.red(drops + " NEW"), () -> k.host.go(new Intent(c, DropsActivity.class)), null, "home:drops", INK, 12.5f);
+                k.line("from computer", World.red(drops + " NEW"), () -> k.host.go(new Intent(c, DropsActivity.class)), null, "home:drops", INK, 12f);
+
+            k.line("inbox", "▸", () -> k.host.open("page:inbox"), null, "home:inbox", INK, 12f);
+            k.line("all apps", "▸", () -> k.host.open("page:apps"), null, "home:apps", INK, 12f);
 
             k.spring();
             String urgent = urgent(c);
@@ -179,12 +183,13 @@ final class Rooms {
                 TextView u = k.text(urgent, 9.5f, INK, true);
                 u.setGravity(Gravity.CENTER);
                 u.setLetterSpacing(0.14f);
-                u.setPadding(0, 0, 0, (int) (6 * k.d));
+                u.setPadding(0, (int) (8 * k.d), 0, (int) (4 * k.d));
+                if (urgent.startsWith("▶")) k.pickable(u, () -> k.w.go(-1, 0, -1, 0), null, "home:playing", u);
             }
-            TextView hint = k.small("0 ATLAS · 2 4 6 8 WALK · 5 HOME · HOLD OK REFRESH");
+            TextView hint = k.small("0 ATLAS · 2 4 6 8 WALK · 5 HOME");
             hint.setGravity(Gravity.CENTER);
             hint.setTextSize(8);
-            hint.setPadding(0, 0, 0, (int) (6 * k.d));
+            hint.setPadding(0, 0, 0, (int) (4 * k.d));
         }
 
         @Override String badge(World w) {
@@ -249,6 +254,8 @@ final class Rooms {
     static final class Clockwork extends Room {
         Clockwork() { super("CLOCKWORK", "CLOCK", "timers & alarms", 0, -1); }
 
+        @Override boolean ticks() { return true; }
+
         @Override void draw(Ink k) {
             final Context c = k.c;
             long now = System.currentTimeMillis();
@@ -310,77 +317,13 @@ final class Rooms {
 
         @Override void draw(Ink k) {
             Context c = k.c;
-            SharedPreferences p = Weather.prefs(c);
-            long at = p.getLong("at", 0);
-            final Act more = page("weather");
-            if (at == 0) {
-                k.gap(20);
-                k.text("NO FORECAST YET", 12, INK, true).setGravity(Gravity.CENTER);
-                k.small("IT FETCHES WHEN YOU STEP IN WITH SIGNAL, OR HOLD OK.").setGravity(Gravity.CENTER);
-                return;
-            }
-            int code = p.getInt("code", -1);
-            LinearLayout row = k.across();
-            TextView big = k.make(p.getInt("temp", 0) + "°", 50, INK, false);
-            big.setTypeface(Fonts.display(c));
-            big.setPadding(0, (int) (6 * k.d), (int) (12 * k.d), 0);
-            row.addView(big);
-            LinearLayout side = new LinearLayout(c);
-            side.setOrientation(LinearLayout.VERTICAL);
-            side.setPadding(0, (int) (12 * k.d), 0, 0);
-            TextView cond = k.make(Weather.symbol(code) + " " + Weather.condition(code).toUpperCase(Locale.US), 11, INK, true);
-            PixelIcons.apply(cond);
-            side.addView(cond);
-            side.addView(k.make("FEELS " + p.getInt("feels", 0) + "° · HI " + p.getInt("hi", 0) + "° LO " + p.getInt("lo", 0) + "°", 9, FADE, false));
-            side.addView(k.make("WIND " + p.getInt("wind", 0) + " " + p.getString("from", "") + " · GUSTS " + p.getInt("gust", 0), 9, FADE, false));
-            for (int i = 1; i < side.getChildCount(); i++) side.getChildAt(i).setPadding(0, (int) (4 * k.d), 0, 0);
-            row.addView(side, new LinearLayout.LayoutParams(0, WRAP, 1f));
-            k.pickable(row, () -> more.run(k.w), null, "wx:now", big, cond);
-
-            String hours = p.getString("hours", "");
-            if (!hours.isEmpty()) {
-                k.label("NEXT HOURS");
-                String[] hs = hours.split(";");
-                int n = Math.min(8, hs.length);
-                float[] pops = new float[n];
-                LinearLayout strip = k.across();
-                boolean any = false;
-                for (int i = 0; i < n; i++) {
-                    String[] f = hs[i].split("\\|");
-                    if (f.length < 5) continue;
-                    pops[i] = parse(f[3]);
-                    any |= pops[i] > 0;
-                    TextView cell = k.make(f[0] + "\n" + Weather.symbol(parse(f[1])) + "\n" + f[2] + "°", 9, INK, false);
-                    cell.setGravity(Gravity.CENTER);
-                    cell.setLineSpacing(0, 1.25f);
-                    PixelIcons.apply(cell);
-                    Ink.cell(strip, cell);
-                }
-                if (any) {
-                    k.gap(4);
-                    k.add(new Room.Bars(c, pops, null), 22);
-                    k.small("BARS: CHANCE OF " + (p.getInt("hi", 0) <= 0 ? "SNOW" : "RAIN") + " EACH HOUR").setGravity(Gravity.CENTER);
-                }
-            }
-            String days = p.getString("days", "");
-            if (!days.isEmpty()) {
-                k.label("DAYS");
-                String[] ds = days.split(";");
-                for (int i = 1; i < Math.min(4, ds.length); i++) {
-                    String[] f = ds[i].split("\\|");
-                    if (f.length < 5) continue;
-                    String name;
-                    try { name = LocalDate.parse(f[0]).getDayOfWeek().toString().substring(0, 3); } catch (Exception e) { name = f[0]; }
-                    int pop = parse(f[4]);
-                    k.line(name + "  " + Weather.symbol(parse(f[1])) + " " + Weather.condition(parse(f[1])).toLowerCase(Locale.US),
-                            f[2] + "° / " + f[3] + "°" + (pop >= 40 ? "  " + pop + "%" : ""), () -> more.run(k.w), null, "wx:day" + i);
-                }
-                for (int i = 0; i < k.body.getChildCount(); i++) PixelIcons.applyTree(k.body.getChildAt(i));
-            }
-            k.spring();
+            long at = Weather.prefs(c).getLong("at", 0);
+            k.borrow("cityBox");
+            k.borrow("weatherBody");
+            if (at == 0) k.small("NO FORECAST YET. IT FETCHES WHEN YOU STEP IN WITH SIGNAL, OR HOLD OK.").setGravity(Gravity.CENTER);
             TextView age = k.small("PRINTED " + World.age(at) + " · HOLD OK FOR A NEW ONE");
             age.setGravity(Gravity.CENTER);
-            age.setPadding(0, 0, 0, (int) (4 * k.d));
+            age.setPadding(0, (int) (10 * k.d), 0, (int) (6 * k.d));
         }
 
         static int parse(String s) { try { return Integer.parseInt(s.trim()); } catch (Exception e) { return 0; } }
@@ -490,49 +433,24 @@ final class Rooms {
 
         @Override void draw(Ink k) {
             final Context c = k.c;
-            MediaController mc = null;
-            try { mc = Media.current(c); } catch (Throwable ignored) {}
-            if (mc != null) {
-                final MediaController m = mc;
-                k.label("NOW PLAYING · " + String.valueOf(Media.label(mc.getPackageName())).toUpperCase(Locale.US));
-                TextView t = k.text(Media.title(mc), 13, INK, true);
-                t.setMaxLines(2);
-                t.setPadding(0, (int) (4 * k.d), 0, 0);
-                TextView s = k.text(Media.subtitle(mc), 10, FADE, false);
-                s.setMaxLines(1);
-                s.setPadding(0, (int) (3 * k.d), 0, (int) (6 * k.d));
-                long dur = NowPlaying.duration(mc), pos = NowPlaying.position(mc);
-                if (dur > 0) {
-                    k.add(new Stipple(c, Math.min(1f, pos / (float) dur)), 10);
-                    TextView when = k.small(PodRecent.clock(pos) + " / " + PodRecent.clock(dur));
-                    when.setGravity(Gravity.END);
-                }
-                boolean playing = Media.isPlaying(mc);
-                k.line(playing ? "‖ pause" : "▶ play", "", () -> {
-                    PlaybackState st = m.getPlaybackState();
-                    if (st != null && st.getState() == PlaybackState.STATE_PLAYING) m.getTransportControls().pause();
-                    else m.getTransportControls().play();
-                    k.w.ui.postDelayed(k.w::redraw, 400);
-                }, null, "snd:play");
-                k.line("▸▸ next", "", () -> { m.getTransportControls().skipToNext(); k.w.ui.postDelayed(k.w::redraw, 600); }, null, "snd:next");
+            View play = k.host.borrow("playPage");               // NOW PLAYING: the printed cover, lyrics, the buttons
+            if (play != null && play.getVisibility() != View.GONE) {
+                int h = Math.round(c.getResources().getDisplayMetrics().heightPixels * 0.66f);
+                k.body.addView(play, new LinearLayout.LayoutParams(MATCH, h));
             } else {
+                if (play != null) k.body.addView(play, new LinearLayout.LayoutParams(MATCH, WRAP));
                 k.label("NOW PLAYING");
                 k.small("NOTHING PLAYING. PICK SOMETHING BELOW.");
             }
+            k.gap(6);
+            k.borrow("listenDial");                              // MUSIC | PODCASTS
+            k.borrow("spotifyBox");
+            k.borrow("podBox");
             k.label("SOUNDS");
             String playing = SoundsService.playing;
             k.line(playing != null ? playing.toLowerCase(Locale.US) : "rain · fire · river", playing != null ? SoundsService.left() : SoundsActivity.status(c),
                     () -> open(SoundsActivity.class).run(k.w), null, "snd:sounds");
-            k.label("PODCASTS");
-            JSONArray pods = PodRecent.all(c);
-            int shown = 0;
-            for (int i = 0; i < pods.length() && shown < 2; i++) {
-                JSONObject o = pods.optJSONObject(i);
-                if (o == null || PodRecent.finished(o)) continue;
-                shown++;
-                k.line(o.optString("t"), PodRecent.left(o), () -> open(PodcastActivity.class).run(k.w), null, "snd:pod" + i);
-            }
-            k.line(shown == 0 ? "podcasts" : "all podcasts", "▸", () -> open(PodcastActivity.class).run(k.w), null, "snd:pods");
+            k.gap(10);
         }
 
         @Override String badge(Context c) {
@@ -560,6 +478,7 @@ final class Rooms {
             date.setGravity(Gravity.CENTER);
             date.setPadding(0, (int) (6 * k.d), 0, (int) (2 * k.d));
             k.label("TODAY");
+            if (k.borrow("shortcutBox")) { week(k, c); return; }
             for (int i = 0; i < 4; i++) {
                 final int ix = i;
                 boolean done = Streaks.doneToday(c, KEYS[i]);
@@ -575,6 +494,10 @@ final class Rooms {
                     else open(ChessActivity.class).run(k.w);
                 }, null, "today:" + NAMES[i]);
             }
+            week(k, c);
+        }
+
+        private void week(Ink k, Context c) {
             k.label("THIS WEEK");
             String[] dates = new String[7];
             Calendar mon = Calendar.getInstance();
@@ -623,8 +546,9 @@ final class Rooms {
         @Override void draw(Ink k) {
             final Context c = k.c;
             k.gap(4);
-            k.line("ask anything", "/ ▸", () -> k.host.open("ask"), null, "bench:ask", INK, 13f);
-            Ask.Answer last = Ask.last(c);
+            boolean asked = k.borrow("askBox");                  // look up + quick math, with the last card, live
+            if (!asked) k.line("ask anything", "/ ▸", () -> k.host.open("ask"), null, "bench:ask", INK, 13f);
+            Ask.Answer last = asked ? null : Ask.last(c);
             if (last != null && !last.title.isEmpty()) {
                 k.label("LAST LOOK-UP" + (last.kind.isEmpty() ? "" : " · " + last.kind));
                 TextView t = k.text(last.title, 12, INK, true);
@@ -670,7 +594,14 @@ final class Rooms {
                 if (evs.isEmpty()) k.line("nothing for 3 days", "▸", () -> open(CalendarActivity.class).run(k.w), null, "desk:cal");
             } else k.line("calendar", "allow ▸", () -> open(CalendarActivity.class).run(k.w), null, "desk:cal");
 
-            k.label("TO DO · OK TICKS · HOLD OK BINS");
+            k.label("TO DO");
+            if (!k.borrow("todoBox")) todos(k, c);
+            k.label("LISTS");
+            k.line("groceries", Groceries.status(c), () -> open(GroceriesActivity.class).run(k.w), null, "desk:groc");
+            k.line("notes", NotesActivity.status(c), () -> open(NotesActivity.class).run(k.w), null, "desk:notes");
+        }
+
+        private void todos(Ink k, Context c) {
             List<Todos.Item> items = Todos.load(c);
             int shown = 0;
             for (int i = 0; i < items.size() && shown < 5; i++) {
@@ -682,10 +613,6 @@ final class Rooms {
                         () -> { Todos.remove(c, ix); k.w.redraw(); }, "desk:todo" + i, it.done ? FADE : INK, 11.5f);
             }
             k.line("+ add one", "", () -> k.host.open("todo:add"), null, "desk:add");
-
-            k.label("LISTS");
-            k.line("groceries", Groceries.status(c), () -> open(GroceriesActivity.class).run(k.w), null, "desk:groc");
-            k.line("notes", NotesActivity.status(c), () -> open(NotesActivity.class).run(k.w), null, "desk:notes");
         }
 
         @Override String badge(Context c) {
@@ -790,6 +717,14 @@ final class Rooms {
             return this;
         }
 
+        private final List<String> live = new ArrayList<String>();
+
+        /** The launcher's own live sections, printed under the items. */
+        Door live(String... what) {
+            java.util.Collections.addAll(live, what);
+            return this;
+        }
+
         /** The last item's readout comes from the launcher's own summary for that thing. */
         Door reads(String label, String summary) {
             summaries.set(summaries.size() - 1, summary);
@@ -806,6 +741,8 @@ final class Rooms {
                 } catch (Throwable ignored) {}
                 k.line(labels.get(i), r == null ? "" : r, () -> a.run(k.w), null, "door:" + i, INK, 12.5f);
             }
+            for (String what : live) k.borrow(what);
+            k.gap(10);
         }
     }
 }

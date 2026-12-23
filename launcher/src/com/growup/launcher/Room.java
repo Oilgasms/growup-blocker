@@ -42,6 +42,9 @@ abstract class Room {
     /** The same, for rooms that need the launcher's counts. */
     String badge(World w) { return badge(w.getContext()); }
 
+    /** Reprint every minute (it prints the time itself). */
+    boolean ticks() { return false; }
+
     /** You stepped in: fetch what's stale (then w.redraw()), or do nothing. */
     void enter(World w) {}
 
@@ -161,6 +164,14 @@ abstract class Room {
         }
 
         void add(View v) { body.addView(v); }
+
+        /** Put one of the launcher's own live sections here. False if it has none. */
+        boolean borrow(String what) {
+            View v = host.borrow(what);
+            if (v == null) return false;
+            body.addView(v, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            return true;
+        }
 
         void add(View v, int heightDp) {
             body.addView(v, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (heightDp * d)));

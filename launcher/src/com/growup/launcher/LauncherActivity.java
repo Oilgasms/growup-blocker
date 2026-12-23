@@ -202,7 +202,7 @@ public class LauncherActivity extends Activity {
     private final BroadcastReceiver tick = new BroadcastReceiver() {
         public void onReceive(Context c, Intent i) {
             refreshHome();
-            if (world != null && world.getVisibility() == View.VISIBLE) world.redraw();
+            if (world != null && world.getVisibility() == View.VISIBLE) world.tick();
             if (Intent.ACTION_POWER_CONNECTED.equals(i.getAction())) armNightstand();
         }
     };
@@ -383,6 +383,7 @@ public class LauncherActivity extends Activity {
 
     /** A room went deeper into one of the old pages: show it, Back comes out to the map. */
     private void showOld(int page) {
+        takeBack();                                           // the room's sections go home to their pages
         if (world != null) {
             world.setVisibility(View.GONE);
             pagesRoot.setVisibility(View.VISIBLE);
@@ -393,6 +394,30 @@ public class LauncherActivity extends Activity {
             View first = FocusFinder.getInstance().findNextFocus((ViewGroup) np, null, View.FOCUS_DOWN);
             if (first != null) first.requestFocus();
         }
+    }
+
+    /** {view, its page's parent, where it sat, its layout}: sections lent to the room on show. */
+    private final java.util.List<Object[]> lent = new java.util.ArrayList<Object[]>();
+
+    private View lend(View v) {
+        if (v == null) return null;
+        ViewGroup p = (ViewGroup) v.getParent();
+        if (p != null) {
+            lent.add(new Object[]{v, p, p.indexOfChild(v), v.getLayoutParams()});
+            p.removeView(v);
+        }
+        return v;
+    }
+
+    private void takeBack() {
+        for (int i = lent.size() - 1; i >= 0; i--) {           // last lent first, so every index is right again
+            Object[] o = lent.get(i);
+            View v = (View) o[0];
+            ViewGroup p = (ViewGroup) o[1];
+            if (v.getParent() != null) ((ViewGroup) v.getParent()).removeView(v);
+            p.addView(v, Math.min((Integer) o[2], p.getChildCount()), (ViewGroup.LayoutParams) o[3]);
+        }
+        lent.clear();
     }
 
     private final World.Host worldHost = new World.Host() {
@@ -436,6 +461,34 @@ public class LauncherActivity extends Activity {
             return -1;
         }
 
+        public View borrow(String what) {
+            switch (what) {
+                case "playPage": refreshMedia(); return lend(playPage);
+                case "listenDial": renderListen(); return lend(listenDial);
+                case "spotifyBox": return lend(spotifyBox);
+                case "podBox": return lend(podBox);
+                case "shortcutBox": refreshHome(); return lend(shortcutBox);
+                case "todoBox": refreshTodos(); return lend(todoBox);
+                case "hockeyBox": renderHockey(); return lend(hockeyBox);
+                case "f1Box": renderF1(); return lend(f1Box);
+                case "filmsBox": renderFilms(); return lend(filmsBox);
+                case "rollBox": renderRoll(); return lend(rollBox);
+                case "mixtapeBox": renderMixtapeRow(); return lend(mixtapeBox);
+                case "cityBox": return lend(cityBox);
+                case "weatherBody": renderWeather(); return lend(weatherBody);
+                case "askBox": renderAsk(); return lend(askBox);
+                case "toolsBox": renderTools(); return lend(toolsBox);
+                case "quickView": return Sections.on(LauncherActivity.this, "quick") ? lend(quickView) : null;
+                case "screenBox": refreshScreenTime(); return lend(screenBox);
+                case "usedBox": return lend(usedBox);
+                case "nearBody": renderNear(); return lend(nearBody);
+                case "inboxBody": renderInbox(); return lend(inboxBody);
+            }
+            return null;
+        }
+
+        public void giveBack() { takeBack(); }
+
         public String summary(String what) {
             if (what.equals("hockey")) { renderHockey(); return summaryOf(hockeyBox); }
             if (what.equals("f1")) { renderF1(); return summaryOf(f1Box); }
@@ -448,6 +501,8 @@ public class LauncherActivity extends Activity {
     public void onBackPressed() {
         if (lyricsDlg != null) { lyricsDlg.dismiss(); return; }
         if (world != null) {
+            if (world.getVisibility() == View.VISIBLE && nearBody != null && nearBody.getParent() != null
+                    && World.inside(nearBody, world) && !nearStack.isEmpty()) { nearBack(); return; }   // the map room's directory
             if (world.getVisibility() != View.VISIBLE) {
                 if (flipper.getDisplayedChild() == NEAR && !nearStack.isEmpty()) { nearBack(); return; }
                 showWorld();
@@ -5399,6 +5454,7 @@ public class LauncherActivity extends Activity {
         private final View[] pages;
         private boolean flung;
         private View at;                                  // the page we're on
+        private final LinearLayout inner;
 
         SnapScroll(Context c, View... pages) {
             super(c);
@@ -5407,7 +5463,7 @@ public class LauncherActivity extends Activity {
             setVerticalScrollBarEnabled(false);
             setOverScrollMode(OVER_SCROLL_NEVER);
             setBackgroundColor(PAPER);
-            LinearLayout inner = new LinearLayout(c);
+            inner = new LinearLayout(c);
             inner.setOrientation(LinearLayout.VERTICAL);
             for (View v : pages)
                 inner.addView(v, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1));
@@ -5440,6 +5496,7 @@ public class LauncherActivity extends Activity {
             java.util.List<View> l = shown();
             for (int i = 0; i < l.size(); i++) {
                 View v = l.get(i);
+                if (v.getParent() != inner) continue;     // lent to a room of the map: it's sized there
                 if (i < l.size() - 1) { v.getLayoutParams().height = h; v.setMinimumHeight(0); }
                 else {
                     v.getLayoutParams().height = ViewGroup.LayoutParams.WRAP_CONTENT;
