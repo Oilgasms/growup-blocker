@@ -20,6 +20,7 @@ import java.util.Map;
  * The week's mixtape: every song you play (Spotify etc., not podcasts) is noted, with a small copy of
  * its cover; on Sunday the week's top 10 are printed as a cassette insert. All kept on the phone.
  * A song counts again only once its length has gone by since it last counted (so pausing doesn't).
+ * With the relay link set, the week's list also goes to your relay script once a day (see share).
  */
 final class Mixtape {
     private Mixtape() {}
@@ -154,6 +155,59 @@ final class Mixtape {
             } catch (NumberFormatException ignored) {}
         }
         return n;
+    }
+
+    /**
+     * Send the mixtape to your relay script (if the relay link is set), at most once a day: last week's
+     * top 10 and this week's so far, with small covers. The relay keeps the last few weeks and hands them,
+     * read-only, to the Yukon town's Slow Pour (with its own key, not the relay link). Runs off the UI thread.
+     */
+    static void share(final Context c) {
+        final String u = Relay.url(c);
+        if (u == null || !Sections.on(c, "mixtape")) return;
+        final long now = System.currentTimeMillis();
+        final String today = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(new java.util.Date(now));
+        if (today.equals(prefs(c).getString("sharedDay", ""))) return;
+        prefs(c).edit().putString("sharedDay", today).apply();
+        new Thread(new Runnable() {
+            public void run() {
+                try {
+                    long thisWeek = weekStart(now) + 7 * DAY;                     // the Sunday just gone (or this one)
+                    org.json.JSONArray weeks = new org.json.JSONArray();
+                    weeks.put(weekJson(c, thisWeek - 7 * DAY, thisWeek, false));
+                    weeks.put(weekJson(c, thisWeek, now, true));
+                    String base = u.substring(0, u.indexOf('?'));
+                    Relay.post(base, new org.json.JSONObject().put("v", "mixtape").put("t", Relay.param(u, "t"))
+                            .put("at", now).put("weeks", weeks).toString(), 30_000);
+                } catch (Exception e) {
+                    prefs(c).edit().putString("sharedDay", "").apply();            // try again next time
+                }
+            }
+        }, "mixtape-share").start();
+    }
+
+    private static org.json.JSONObject weekJson(Context c, long from, long to, boolean soFar) throws org.json.JSONException {
+        org.json.JSONArray ts = new org.json.JSONArray();
+        for (Track t : top(c, from, to, 10)) {
+            org.json.JSONObject o = new org.json.JSONObject().put("title", t.title).put("artist", t.artist).put("plays", t.plays).put("last", t.last);
+            String cv = smallCover(c, t);
+            if (cv != null) o.put("cover", cv);
+            ts.put(o);
+        }
+        return new org.json.JSONObject().put("from", new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(new java.util.Date(from)))
+                .put("soFar", soFar).put("plays", plays(c, from, to)).put("tracks", ts);
+    }
+
+    /** The saved cover, 64 px square-ish, as a base64 JPEG (a few KB), or null. */
+    private static String smallCover(Context c, Track t) {
+        Bitmap b = cover(c, t);
+        if (b == null) return null;
+        try {
+            Bitmap s = Bitmap.createScaledBitmap(b, 64, Math.max(1, Math.round(64f * b.getHeight() / b.getWidth())), true);
+            java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+            s.compress(Bitmap.CompressFormat.JPEG, 72, o);
+            return android.util.Base64.encodeToString(o.toByteArray(), android.util.Base64.NO_WRAP);
+        } catch (Exception e) { return null; }
     }
 
     /** Week number of the year, for the insert's spine. */

@@ -119,7 +119,7 @@ final class Relay {
     }
 
     /** Apps Script answers a POST with a redirect to where the result waits: follow it with a GET. */
-    private static String post(String url, String json, int readMs) throws Exception {
+    static String post(String url, String json, int readMs) throws Exception {
         HttpURLConnection con = (HttpURLConnection) new URL(url).openConnection();
         con.setConnectTimeout(15_000);
         con.setReadTimeout(readMs);

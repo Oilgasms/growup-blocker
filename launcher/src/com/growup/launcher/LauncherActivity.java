@@ -230,6 +230,7 @@ public class LauncherActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        Mixtape.share(this);                 // (to the relay, once a day, for the town's record corner)
         resumed = true;
         armNightstand();
         applyOverLock();

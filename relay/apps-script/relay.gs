@@ -16,6 +16,9 @@
  *  6. On any computer, open the same link. Bookmark it.
  * The link is a key: anyone with the whole link can use your phone's computer page. Run setupRelay again
  * to make a new one (the old one stops working; put the new one on the phone).
+ *
+ * The mixtape: the phone also sends its weekly top 10 here once a day. Run setupMixtape once to get a
+ * read-only link to it (for the Yukon town's record corner): it shows the songs, never the phone.
  */
 
 var CHUNK = 30000;          // the cache keeps values up to 100 KB; text can be 3 bytes a letter
@@ -73,6 +76,7 @@ function queue_(fn) {
 /** The page: a small loader that fetches the phone's own page through the relay. */
 function doGet(e) {
   var p = (e && e.parameter) || {};
+  if (p.mix) return mixtapeOut_(p.mix);
   if (!relayOk_(p.t)) {
     return HtmlService.createHtmlOutput("<p style='font-family:monospace;padding:30px'>This link isn't valid. Use the link setupRelay logged.</p>");
   }
@@ -133,7 +137,65 @@ function doPost(e) {
     for (var k = 0; k < as.length; k++) put_("a:" + as[k].id, JSON.stringify(as[k]), 120);
     return out_({ ok: true });
   }
+  if (b.v === "mixtape") return out_(mixtapeIn_(b));
   return out_({ error: "?" });
+}
+
+// ---- the mixtape: kept in Script Properties (a property holds ~9 KB, so each week goes in pieces)
+var MIX_PIECE = 8000, MIX_WEEKS = 5;
+
+function mixtapeIn_(b) {
+  var props = PropertiesService.getScriptProperties(), weeks = b.weeks || [];
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var have = JSON.parse(props.getProperty("MIX_WEEKS") || "[]");
+    for (var i = 0; i < weeks.length; i++) {
+      var w = weeks[i];
+      if (!w || !/^\d{4}-\d{2}-\d{2}$/.test(w.from || "")) continue;
+      var s = JSON.stringify(w), n = Math.ceil(s.length / MIX_PIECE), o = {};
+      mixDrop_(props, w.from);
+      for (var k = 0; k < n; k++) o["MIX_" + w.from + "_" + k] = s.substr(k * MIX_PIECE, MIX_PIECE);
+      o["MIX_" + w.from] = String(n);
+      props.setProperties(o);
+      if (have.indexOf(w.from) < 0) have.push(w.from);
+    }
+    have.sort();
+    while (have.length > MIX_WEEKS) mixDrop_(props, have.shift());
+    props.setProperty("MIX_WEEKS", JSON.stringify(have));
+    props.setProperty("MIX_AT", String(Number(b.at) || Date.now()));
+  } finally {
+    lock.releaseLock();
+  }
+  return { ok: true };
+}
+
+function mixDrop_(props, from) {
+  var n = Number(props.getProperty("MIX_" + from) || 0);
+  for (var k = 0; k < n; k++) props.deleteProperty("MIX_" + from + "_" + k);
+  props.deleteProperty("MIX_" + from);
+}
+
+function mixtapeOut_(key) {
+  var props = PropertiesService.getScriptProperties(), want = props.getProperty("MIXTAPE_KEY");
+  if (!want || key !== want) return out_({ error: "This link isn't valid." });
+  var have = JSON.parse(props.getProperty("MIX_WEEKS") || "[]"), weeks = [];
+  for (var i = have.length - 1; i >= 0; i--) {                 // newest first
+    var n = Number(props.getProperty("MIX_" + have[i]) || 0), s = "";
+    for (var k = 0; k < n; k++) s += props.getProperty("MIX_" + have[i] + "_" + k) || "";
+    try { weeks.push(JSON.parse(s)); } catch (x) {}
+  }
+  return out_({ at: Number(props.getProperty("MIX_AT") || 0), weeks: weeks });
+}
+
+/** Run once from the editor: logs a read-only link to your mixtape (for the town). Run again for a new one. */
+function setupMixtape() {
+  var props = PropertiesService.getScriptProperties();
+  var url = props.getProperty("RELAY_URL");
+  if (!url) throw new Error("Add RELAY_URL (the /exec web app URL) in Project Settings > Script Properties first.");
+  var key = Utilities.getUuid().replace(/-/g, "");
+  props.setProperty("MIXTAPE_KEY", key);
+  Logger.log("Your mixtape link (read-only; put it in the yukon repo's MIXTAPE_URL secret):\n" + url + "?mix=" + key);
 }
 
 /** Run once from the editor: makes the key and logs your link. Run again for a new key. */
