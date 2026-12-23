@@ -70,7 +70,7 @@ import java.util.Locale;
  *   Scroll down  : TODAY - workout, bible reading, news brief (with streaks).
  *   (TODAY is one list: workout · bible · news · to do · hockey · F1 · films, then phone switches and the roll.)
  *   Swipe right  : the weather (built for a bike commute) + moon + 7-day.
- *   Swipe left   : INBOX (your chats; needs unlocking first if you have a PIN), then your apps.
+ *   Swipe left   : LISTEN (now playing, then music and podcasts), then your apps.
  */
 public class LauncherActivity extends Activity {
 
@@ -83,7 +83,7 @@ public class LauncherActivity extends Activity {
     private static final int RED = INK;
     private static final int BLUE = INK;
 
-    private static final int NEAR = 0, WEATHER = 1, HOME = 2, INBOX = 3, APPS = 4;
+    private static final int NEAR = 0, WEATHER = 1, HOME = 2, LISTEN = 3, APPS = 4;
 
     /** In ReaderActivity.PREFS: show this home screen over the lock screen (instead of Android's clock). */
     static final String PREF_OVER_LOCK = "over_lock";
@@ -107,11 +107,11 @@ public class LauncherActivity extends Activity {
     private String torchId;
     private List<ScreenTime.App> screenApps = new ArrayList<ScreenTime.App>();
     private long screenAt;
-    private LinearLayout toolsBox, shortcutBox, homeAppsBox, mediaBox, weatherBody, appsBox, inboxBody;
-    private InboxList inboxList;
+    private LinearLayout toolsBox, shortcutBox, homeAppsBox, mediaBox, weatherBody, appsBox;
     private SnapScroll homeScroll;
     private LinearLayout cityBox;
     private LinearLayout playPage, listenPage, listenDial, podBox;
+    private SnapScroll listenScroll;                 // the LISTEN page: NOW PLAYING (while something plays) over the dial
     private View deskPage;
     private TextView todayDate, todayUp, listenUp;
     private LinearLayout stravaBox, emailBox, frenchBox, chessBox;
@@ -138,7 +138,7 @@ public class LauncherActivity extends Activity {
         flipper.addView(wrapScroll(buildNear()));      // 0: the directory, past the weather
         flipper.addView(wrapScroll(buildWeather()));   // 1
         flipper.addView(buildHome());                   // 2
-        flipper.addView(wrapScroll(buildInbox()));      // 3
+        flipper.addView(listenScroll);                  // 3: now playing, then music + podcasts
         flipper.addView(wrapScroll(buildApps()));       // 4
         flipper.setDisplayedChild(HOME);
 
@@ -427,7 +427,7 @@ public class LauncherActivity extends Activity {
         public void open(String what) {
             if (what.startsWith("page:")) {
                 String p = what.substring(5);
-                showOld(p.equals("weather") ? WEATHER : p.equals("near") ? NEAR : p.equals("inbox") ? INBOX
+                showOld(p.equals("weather") ? WEATHER : p.equals("near") ? NEAR : p.equals("listen") ? LISTEN
                         : p.equals("apps") ? APPS : HOME);
             } else if (what.startsWith("app:")) {
                 openApp(resolvePkg(what.substring(4)));
@@ -483,7 +483,6 @@ public class LauncherActivity extends Activity {
                 case "screenBox": refreshScreenTime(); return lend(screenBox);
                 case "usedBox": return lend(usedBox);
                 case "nearBody": renderNear(); return lend(nearBody);
-                case "inboxBody": renderInbox(); return lend(inboxBody);
             }
             return null;
         }
@@ -667,7 +666,7 @@ public class LauncherActivity extends Activity {
 
         // Then LISTEN: a dial between MUSIC (Spotify) and PODCASTS (AntennaPod).
         listenPage = column();
-        listenPage.addView(listenUp = hint("↑ home"));
+        listenPage.addView(listenUp = hint(""));
         listenPage.addView(masthead("Listen"));
         listenPage.addView(redRule());
         listenDial = new LinearLayout(this);
@@ -683,13 +682,12 @@ public class LauncherActivity extends Activity {
         podBox.setOrientation(LinearLayout.VERTICAL);
         listenPage.addView(podBox);
         listenPage.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
-        listenPage.addView(hint("today ↓"));
         pad(listenPage);
 
         // Scroll down: TODAY - one list. Every line is a raccoon, NAME ▸, a dashed lead and a blue summary:
         // workout / bible / news open on OK, the rest fold open. Then the phone switches and the roll.
         LinearLayout today = column();
-        today.addView(todayUp = hint("↑ listen"));
+        today.addView(todayUp = hint("↑ home"));
         today.addView(masthead("Today"));
         today.addView(redRule());
         TextView date = make(8.5f, FADE);
@@ -740,7 +738,8 @@ public class LauncherActivity extends Activity {
         pad(today);
         deskPage = today;
 
-        homeScroll = new SnapScroll(this, home, playPage, listenPage, today);
+        homeScroll = new SnapScroll(this, home, today);
+        listenScroll = new SnapScroll(this, playPage, listenPage);
         return homeScroll;
     }
 
@@ -1026,42 +1025,6 @@ public class LauncherActivity extends Activity {
         return pad(col);
     }
 
-    private View buildInbox() {
-        inboxBody = column();
-        inboxList = new InboxList(this, new InboxList.OnOpen() {
-            public void open(String key) {
-                NotifService.Convo c = NotifService.convo(key);                  // a text: straight into Messages
-                if (c != null && Sections.on(LauncherActivity.this, "ownapps") && Sms.isTextApp(LauncherActivity.this, c.pkg)) {
-                    Intent sms = new Intent(LauncherActivity.this, SmsActivity.class);
-                    String num = Sms.allowed(LauncherActivity.this) ? Sms.numberFor(LauncherActivity.this, c.title) : null;
-                    if (num != null) sms.putExtra("address", num);
-                    go(sms);
-                    return;
-                }
-                go(new Intent(LauncherActivity.this, InboxActivity.class).putExtra("key", key));
-            }
-        });
-        return pad(inboxBody);
-    }
-
-    /** The INBOX page: the chat list, or just "unlock to read" while a PIN-locked phone is locked. */
-    private void renderInbox() {
-        if (inboxBody == null) return;
-        Object focusTag = focusedTag();
-        KeyguardManager km = (KeyguardManager) getSystemService(KEYGUARD_SERVICE);
-        boolean locked = km != null && km.isKeyguardLocked() && km.isKeyguardSecure();
-        inboxList.render(inboxBody, locked, new Runnable() {
-            public void run() {
-                KeyguardManager k = (KeyguardManager) getSystemService(KEYGUARD_SERVICE);
-                if (k == null) return;
-                k.requestDismissKeyguard(LauncherActivity.this, new KeyguardManager.KeyguardDismissCallback() {
-                    @Override public void onDismissSucceeded() { renderInbox(); }
-                });
-            }
-        });
-        restoreFocus(focusTag);
-    }
-
     private View buildApps() {
         LinearLayout col = column();
         col.addView(masthead("Apps"));
@@ -1121,7 +1084,6 @@ public class LauncherActivity extends Activity {
         renderListen();
         quickView.setVisibility(Sections.on(this, "quick") ? View.VISIBLE : View.GONE);
         restoreFocus(focusTag);
-        renderInbox();
     }
 
     /** "messages" ....... * (red when unread). */
@@ -1216,8 +1178,8 @@ public class LauncherActivity extends Activity {
     }
 
     private void showPlayPage(boolean show) {
-        if (homeScroll == null || playPage == null) return;
-        homeScroll.setShown(playPage, show);
+        if (listenScroll == null || playPage == null) return;
+        listenScroll.setShown(playPage, show);
         updateHints();
         handler.removeCallbacks(playTick);
         if (show) handler.postDelayed(playTick, 1000);
@@ -1260,13 +1222,22 @@ public class LauncherActivity extends Activity {
         line.setText(sb);
         line.setPadding(0, (int) (10 * HOME_K * d), 0, (int) (4 * d));
         line.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View x) { if (homeScroll != null) homeScroll.snapTo(playPage); }
+            public void onClick(View x) { showNowPlaying(); }
         });
         mediaBox.addView(dpad(line, INK, "media:line"));
 
         buildPlayPage(mc, playing, pkg);
         showPlayPage(true);
         restoreFocus(focusTag);
+    }
+
+    /** The home line: over to LISTEN, at NOW PLAYING. */
+    private void showNowPlaying() {
+        showPage(LISTEN);
+        if (listenScroll != null && playPage != null) {
+            listenScroll.snapTo(playPage);
+            playPage.post(new Runnable() { public void run() { listenScroll.snapTo(playPage); } });
+        }
     }
 
     /** NOW PLAYING's ↗: AntennaPod opens the launcher's own player; the rest open their app. */
@@ -1485,9 +1456,9 @@ public class LauncherActivity extends Activity {
         lyricsDlg.setContentView(col);
         lyricsDlg.setOnDismissListener(new android.content.DialogInterface.OnDismissListener() {
             public void onDismiss(android.content.DialogInterface di) {
-                if (homeScroll != null && playPage != null && playPage.getVisibility() == View.VISIBLE) {
-                    homeScroll.snapTo(playPage);
-                    playPage.post(new Runnable() { public void run() { if (homeScroll != null) homeScroll.snapTo(playPage); } });
+                if (listenScroll != null && playPage != null && playPage.getVisibility() == View.VISIBLE) {
+                    listenScroll.snapTo(playPage);
+                    playPage.post(new Runnable() { public void run() { if (listenScroll != null) listenScroll.snapTo(playPage); } });
                 }
                 lyricsDlg = null;
                 lyricsList = null;
@@ -1561,8 +1532,9 @@ public class LauncherActivity extends Activity {
     /** While the sheet is on screen and playing: the time and the dots move along (every few seconds: e-ink). */
     private final Runnable playTick = new Runnable() {
         public void run() {
-            if (homeScroll == null || playPage == null || playPage.getVisibility() == View.GONE) return;
-            boolean on = watched != null && Media.isPlaying(watched) && (homeScroll.isOn(playPage) || lyricsDlg != null);
+            if (listenScroll == null || playPage == null || playPage.getVisibility() == View.GONE) return;
+            boolean onPage = flipper != null && flipper.getDisplayedChild() == LISTEN && listenScroll.isOn(playPage);
+            boolean on = watched != null && Media.isPlaying(watched) && (onPage || lyricsDlg != null);
             if (on && playTicks++ % 3 == 0) updateProgress(watched);
             if (on && playTicks % 30 == 0 && Media.isPodcast(watched)) PodRecent.heard(LauncherActivity.this, watched);
             if (on) updateLyrics();
@@ -4062,9 +4034,12 @@ public class LauncherActivity extends Activity {
     private void updateHints() {
         boolean play = playPage != null && playPage.getVisibility() != View.GONE;
         boolean listen = listenPage != null && listenPage.getVisibility() != View.GONE;
-        if (homeHint != null) homeHint.setText(play ? "NOW PLAYING ↓" : listen ? "LISTEN ↓" : "TODAY ↓");
-        if (listenUp != null) listenUp.setText(play ? "↑ NOW PLAYING" : "↑ HOME");
-        if (todayUp != null) todayUp.setText(listen ? "↑ LISTEN" : play ? "↑ NOW PLAYING" : "↑ HOME");
+        if (homeHint != null) homeHint.setText("TODAY ↓");
+        if (listenUp != null) {
+            listenUp.setText(play ? "↑ NOW PLAYING" : "");
+            listenUp.setVisibility(play ? View.VISIBLE : View.GONE);
+        }
+        if (todayUp != null) todayUp.setText("↑ HOME");
     }
 
     /** Small faded hint, e.g. "today ↓". */
@@ -4248,75 +4223,151 @@ public class LauncherActivity extends Activity {
         }).start();
     }
 
+    /**
+     * WEATHER, printed: the temperature big with what it's doing beside it; the next eight hours as a strip
+     * with the chance of snow or rain as bars; the sky (today's sun over the horizon, the moon, the aurora);
+     * the week; the towns around. Tap the town's name (or the temperature) for a fresh one.
+     */
     private void renderWeather() {
         if (weatherBody == null) return;
         renderCity();
         weatherBody.removeAllViews();
         SharedPreferences p = Weather.prefs(this);
-        if (p.getLong("at", 0) == 0) {
+        long at = p.getLong("at", 0);
+        if (at == 0) {
             weatherBody.addView(center("weather appears\nonce you're online"));
             return;
         }
-        weatherBody.addView(bigLine(p.getInt("temp", 0) + "°C  " + Weather.condition(p.getInt("code", -1))));
-        weatherBody.addView(row("FEELS LIKE", p.getInt("feels", 0) + "°C"));
-        weatherBody.addView(row("WIND FROM", p.getString("from", "?") + "  " + p.getInt("wind", 0) + " km/h"));
-        weatherBody.addView(row("GUSTING", p.getInt("gust", 0) + " km/h"));
-        weatherBody.addView(row("RAIN/SNOW", p.getInt("pop", 0) + "%"));
-        weatherBody.addView(row("HIGH / LOW", p.getInt("hi", 0) + "° / " + p.getInt("lo", 0) + "°"));
+        int code = p.getInt("code", -1);
+        boolean snowy = p.getInt("hi", 0) <= 0;
 
-        // TODAY · HOURLY: from this hour to midnight (at least 8 hours)
+        // NOW: -18°  ❄ LIGHT SNOW / feels · hi lo / wind
+        LinearLayout hero = new LinearLayout(this);
+        hero.setOrientation(LinearLayout.HORIZONTAL);
+        hero.setGravity(Gravity.CENTER_VERTICAL);
+        hero.setPadding(0, (int) (4 * d), 0, (int) (4 * d));
+        TextView big = make(50, INK);
+        big.setTypeface(Fonts.display(this));
+        big.setIncludeFontPadding(false);
+        big.setText(p.getInt("temp", 0) + "°");
+        big.setPadding(0, 0, (int) (12 * d), 0);
+        hero.addView(big);
+        LinearLayout side = new LinearLayout(this);
+        side.setOrientation(LinearLayout.VERTICAL);
+        TextView cond = make(11.5f, INK);
+        cond.setTypeface(Fonts.monoBold(this));
+        cond.setText(Weather.symbol(code) + " " + Weather.condition(code).toUpperCase(Locale.US));
+        side.addView(cond);
+        int feels = p.getInt("feels", 0), pop = p.getInt("pop", 0);
+        TextView l2 = make(9, FADE);
+        l2.setText("FEELS " + feels + "° · HI " + p.getInt("hi", 0) + "° LO " + p.getInt("lo", 0) + "°");
+        l2.setPadding(0, (int) (4 * d), 0, 0);
+        side.addView(l2);
+        TextView l3 = make(9, FADE);
+        l3.setText("WIND " + p.getInt("wind", 0) + " " + p.getString("from", "") + " · GUSTS " + p.getInt("gust", 0)
+                + (pop > 0 ? " · " + pop + "% " + (snowy ? "SNOW" : "RAIN") : ""));
+        l3.setPadding(0, (int) (4 * d), 0, 0);
+        side.addView(l3);
+        hero.addView(side, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        hero.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View x) {
+                Toast.makeText(LauncherActivity.this, "Updating weather…", Toast.LENGTH_SHORT).show();
+                Weather.refresh(LauncherActivity.this, new Runnable() {
+                    public void run() { handler.post(new Runnable() { public void run() { renderWeather(); } }); }
+                });
+            }
+        });
+        weatherBody.addView(dpad(hero, INK, "weather:now"));
+
+        // NEXT HOURS: 8 columns (hour, sky, temperature), the chance of snow / rain under them as bars
         String hours = p.getString("hours", "");
         if (!hours.isEmpty() && Sections.on(this, "hourly")) {
-            weatherBody.addView(sectionLabel("HOURLY"));
-            boolean firstHour = true, wrapped = false;
+            List<String[]> next = new ArrayList<String[]>();
             int nowH = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY), prevH = -1;
+            boolean wrapped = false;
             for (String entry : hours.split(";")) {
                 String[] f = entry.split("\\|");
                 if (f.length < 5) continue;
                 int h = parseIntSafe(f[0], 0);
-                if (h < prevH) wrapped = true;          // past midnight: tomorrow's hours
+                if (h < prevH) wrapped = true;
                 prevH = h;
                 if (!wrapped && h < nowH) continue;     // saved a while ago: skip hours already gone
-                weatherBody.addView(hourRow(f, firstHour));
-                firstHour = false;
+                next.add(f);
+                if (next.size() == 8) break;
+            }
+            if (!next.isEmpty()) {
+                weatherBody.addView(wxLabel("NEXT HOURS"));
+                LinearLayout strip = new LinearLayout(this);
+                strip.setOrientation(LinearLayout.HORIZONTAL);
+                float[] pops = new float[next.size()];
+                boolean any = false;
+                for (int i = 0; i < next.size(); i++) {
+                    String[] f = next.get(i);
+                    pops[i] = parseIntSafe(f[3], 0);
+                    any |= pops[i] > 0;
+                    TextView cell = make(9, i == 0 ? INK : INK);
+                    cell.setGravity(Gravity.CENTER);
+                    cell.setLineSpacing(0, 1.25f);
+                    cell.setText((i == 0 ? "now" : f[0]) + "\n" + Weather.symbol(parseIntSafe(f[1], -1)) + "\n" + f[2] + "°");
+                    if (i == 0) cell.setTypeface(Fonts.monoBold(this));
+                    strip.addView(cell, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                }
+                weatherBody.addView(strip);
+                if (any) {
+                    LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (22 * d));
+                    bp.topMargin = (int) (4 * d);
+                    weatherBody.addView(new Room.Bars(this, pops, null), bp);
+                    TextView cap = make(8.5f, FADE);
+                    cap.setGravity(Gravity.CENTER);
+                    cap.setPadding(0, (int) (3 * d), 0, 0);
+                    cap.setText("BARS: CHANCE OF " + (snowy ? "SNOW" : "RAIN") + " EACH HOUR");
+                    weatherBody.addView(cap);
+                }
             }
         }
-        weatherBody.addView(divider());
-        weatherBody.addView(row("SUNRISE", p.getString("sunrise", "?")));
-        weatherBody.addView(row("SUNSET", p.getString("sunset", "?")));
-        weatherBody.addView(row("DAYLIGHT", p.getString("light", "?") + " h"));
 
-        if (Sections.on(this, "moon")) {
-            weatherBody.addView(divider());
-            weatherBody.addView(row("MOON", Moon.symbol() + "  " + Moon.name()));
-            weatherBody.addView(row("ILLUMINATED", Moon.illumination() + "%"));
-            weatherBody.addView(row("NEXT FULL", Moon.daysToFull() == 0 ? "tonight" : Moon.daysToFull() + " days"));
-        }
-
-        // Aurora: NOAA Kp for the next 12 hours, plus how cloudy tonight looks.
+        // SKY: the sun's arc over the horizon, then sun / moon / aurora / cloud
+        weatherBody.addView(wxLabel("SKY"));
+        LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (130 * d));
+        ap.topMargin = (int) (2 * d);
+        weatherBody.addView(new SunArc(this), ap);
+        String rise = p.getString("sunrise", ""), set = p.getString("sunset", "");
+        if (!rise.isEmpty()) weatherBody.addView(wxLine("sun", "UP " + rise + " · DOWN " + set));
+        if (Sections.on(this, "daylight"))
+            weatherBody.addView(wxLine("daylight", Daylight.line(java.util.Calendar.getInstance(), Config.LATITUDE)
+                    .replaceFirst("^DAYLIGHT\\s*", "").toLowerCase(Locale.US)));
+        if (Sections.on(this, "moon"))
+            weatherBody.addView(wxLine("moon", Moon.symbol() + " " + Moon.name() + " · " + Moon.illumination() + "%"
+                    + (Moon.daysToFull() == 0 ? "" : " · full in " + Moon.daysToFull() + "d")));
         if (Sections.on(this, "aurora") && p.getLong("kp_at", 0) > System.currentTimeMillis() - 12L * 3600 * 1000) {
             int kp10 = p.getInt("kp", 0);
             String odds = kp10 >= 50 ? "storm! look up" : kp10 >= 30 ? "good chance" : kp10 >= 20 ? "maybe" : "unlikely";
-            weatherBody.addView(divider());
-            weatherBody.addView(row("AURORA", "kp " + (kp10 / 10) + "." + (kp10 % 10) + " · " + odds));
-            int cloud = p.getInt("cloud_night", -1);
-            if (cloud >= 0) weatherBody.addView(row("TONIGHT'S CLOUD", cloud + "%" + (cloud <= 30 ? " · clear-ish" : cloud >= 75 ? " · socked in" : "")));
+            weatherBody.addView(wxLine("aurora", "kp " + (kp10 / 10) + "." + (kp10 % 10) + " · " + odds, kp10 >= 30 ? RED : INK));
         }
+        int cloud = p.getInt("cloud_night", -1);
+        if (cloud >= 0) weatherBody.addView(wxLine("tonight's cloud", cloud + "%" + (cloud <= 30 ? " · clear-ish" : cloud >= 75 ? " · socked in" : "")));
 
+        // THE WEEK
         String days = p.getString("days", "");
         if (!days.isEmpty() && Sections.on(this, "days")) {
-            weatherBody.addView(sectionLabel("7 DAYS"));
-            for (String entry : days.split(";")) {
-                String[] f = entry.split("\\|");
+            weatherBody.addView(wxLabel("THE WEEK"));
+            String[] ds = days.split(";");
+            for (int i = 0; i < ds.length; i++) {
+                String[] f = ds[i].split("\\|");
                 if (f.length < 5) continue;
-                weatherBody.addView(forecastRow(f));
+                String name;
+                try { name = i == 0 ? "TODAY" : java.time.LocalDate.parse(f[0]).getDayOfWeek().toString().substring(0, 3); }
+                catch (Exception e) { name = f[0]; }
+                int c = parseIntSafe(f[1], -1), dp = parseIntSafe(f[4], 0);
+                weatherBody.addView(wxLine(String.format(Locale.US, "%-5s", name) + " " + Weather.symbol(c) + " " + Weather.condition(c).toLowerCase(Locale.US),
+                        f[2] + "° / " + f[3] + "°" + (dp >= 30 ? "  " + dp + "%" : "")));
             }
         }
 
         // NEARBY: the towns around (Config.NEARBY)
         String nearby = p.getString("nearby", "");
         if (!nearby.isEmpty() && Sections.on(this, "nearby")) {
-            weatherBody.addView(sectionLabel("NEARBY"));
+            weatherBody.addView(wxLabel("NEARBY"));
             for (String entry : nearby.split(";")) {
                 String[] f = entry.split("\\|");
                 if (f.length < 6) continue;
@@ -4324,12 +4375,45 @@ public class LauncherActivity extends Activity {
             }
         }
 
-        weatherBody.addView(divider());
-        TextView stamp = make(9.5f, FADE);
+        TextView stamp = make(8.5f, FADE);
         stamp.setGravity(Gravity.CENTER);
-        stamp.setText("updated " + new SimpleDateFormat("HH:mm", Locale.US).format(new Date(p.getLong("at", 0))));
+        stamp.setLetterSpacing(0.12f);
+        stamp.setPadding(0, (int) (14 * d), 0, (int) (6 * d));
+        stamp.setText("PRINTED " + new SimpleDateFormat("HH:mm", Locale.US).format(new Date(at)) + " · TAP THE TEMPERATURE FOR A NEW ONE");
         weatherBody.addView(stamp);
         PixelIcons.applyTree(weatherBody);                     // ☀ ❄ ☁ … as printed pixel icons
+    }
+
+    /** "SKY ─ ─ ─ ─ ─": a section label with a dashed rule to the edge. */
+    private View wxLabel(String s) {
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(0, (int) (14 * d), 0, (int) (6 * d));
+        TextView t = make(8.5f, INK);
+        t.setTypeface(Fonts.monoBold(this));
+        t.setLetterSpacing(0.25f);
+        t.setText(s);
+        r.addView(t);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, (int) (4 * d), 1f);
+        lp.leftMargin = (int) (8 * d);
+        r.addView(new Room.Rule(this, true), lp);
+        return r;
+    }
+
+    private View wxLine(String left, String right) { return wxLine(left, right, INK); }
+
+    /** "left ........ right" in the weather's print. */
+    private View wxLine(String left, String right, int rightColor) {
+        TextView l = make(11.5f, INK);
+        l.setText(left);
+        l.setSingleLine(true);
+        TextView r = make(11.5f, rightColor);
+        r.setText(right);
+        r.setGravity(Gravity.END);
+        LinearLayout row = leaderRow(l, r, 3);
+        row.setPadding(row.getPaddingLeft(), (int) (3 * d), row.getPaddingRight(), (int) (3 * d));
+        return row;
     }
 
     // ---------------------------------------------------------------- apps content
@@ -4500,7 +4584,7 @@ public class LauncherActivity extends Activity {
     private void renderListen() {
         if (listenPage == null) return;
         boolean m = musicOn(), pc = podsOn();
-        if (homeScroll != null) homeScroll.setShown(listenPage, m || pc);
+        if (listenScroll != null) listenScroll.setShown(listenPage, true);
         updateHints();
         if (!m && !pc) return;
         Object focusTag = focusedTag();
@@ -4741,7 +4825,7 @@ public class LauncherActivity extends Activity {
         String t = o.optString("t");
         MediaController mc = watched != null && Media.isPodcast(watched) ? watched : Media.current(this);
         if (mc != null && Media.isPodcast(mc) && t.equals(Media.title(mc))) {
-            if (Media.isPlaying(mc)) { if (homeScroll != null) homeScroll.snapTo(playPage); }
+            if (Media.isPlaying(mc)) { if (listenScroll != null) listenScroll.snapTo(playPage); }
             else { mc.getTransportControls().play(); Toast.makeText(this, "▶ " + t, Toast.LENGTH_SHORT).show(); }
             return;
         }
@@ -5205,7 +5289,7 @@ public class LauncherActivity extends Activity {
         flipper.setInAnimation(slide(forward ? w : -w, 0));
         flipper.setOutAnimation(slide(0, forward ? -w : w));
         flipper.setDisplayedChild(target);
-        if (target == INBOX) renderInbox();
+        if (target == LISTEN) { refreshMedia(); renderListen(); }
         refreshFooter();
     }
 
@@ -5222,7 +5306,7 @@ public class LauncherActivity extends Activity {
     private void refreshFooter() {
         int i = flipper.getDisplayedChild();
         String txt = mark("NEAR", i == NEAR) + " · " + mark("WEATHER", i == WEATHER) + " · " + mark("HOME", i == HOME)
-                + " · " + mark("INBOX", i == INBOX) + " · " + mark("APPS", i == APPS);
+                + " · " + mark("LISTEN", i == LISTEN) + " · " + mark("APPS", i == APPS);
         SpannableString sp = new SpannableString(txt);
         int a = txt.indexOf('['), b = txt.indexOf(']');
         if (a >= 0 && b > a) {

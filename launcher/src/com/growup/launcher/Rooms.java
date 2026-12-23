@@ -174,7 +174,7 @@ final class Rooms {
             if (drops > 0)
                 k.line("from computer", World.red(drops + " NEW"), () -> k.host.go(new Intent(c, DropsActivity.class)), null, "home:drops", INK, 12f);
 
-            k.line("inbox", "▸", () -> k.host.open("page:inbox"), null, "home:inbox", INK, 12f);
+            k.line("listen", "▸", () -> k.host.open("page:listen"), null, "home:listen", INK, 12f);
             k.line("all apps", "▸", () -> k.host.open("page:apps"), null, "home:apps", INK, 12f);
 
             k.spring();
