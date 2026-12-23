@@ -2744,10 +2744,7 @@ public class LauncherActivity extends Activity {
             if (!last.isEmpty()) runNear(last, false);
         }
         if (code == ROLL_ASK) { rollSig = ""; renderRoll(); }
-        if (code == PHONE_ASK && Phone.allowed(this)) {
-            if (phoneDlg != null && phoneDlg.isShowing()) phoneDlg.dismiss();
-            showPhone();
-        }
+        if (code == PHONE_ASK && Phone.allowed(this)) showPhone();
     }
 
     private void renderF1() {
@@ -4998,141 +4995,11 @@ public class LauncherActivity extends Activity {
 
     // ---------------------------------------------------------------- PHONE
     private static final int PHONE_ASK = 43;
-    private android.app.Dialog phoneDlg;
 
     /** Favourites and recent calls as a receipt; press one to call. */
+    /** The phone is the desk phone now: speed dial, dial, Caller ID. */
     private void showPhone() {
-        final LinearLayout col = column();
-        final android.app.Dialog dlg = openSheet(col);
-        phoneDlg = dlg;
-        col.addView(sheetTitle("Phone"));
-        col.addView(redRule());
-        if (!Phone.allowed(this)) {
-            TextView t = make(11.5f, INK);
-            t.setText("▸ let the launcher see your contacts and calls");
-            t.setPadding(0, (int) (10 * d), 0, (int) (10 * d));
-            t.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View x) { requestPermissions(Phone.PERMS, PHONE_ASK); }
-            });
-            col.addView(dpad(t, INK, "phone:allow"));
-        } else {
-            List<Phone.Person> fav = Phone.favourites(this);
-            col.addView(sectionLabel("FAVOURITES"));
-            if (fav.isEmpty()) {
-                TextView t = make(10.5f, FADE);
-                t.setText("star someone in your contacts and they show here");
-                t.setPadding(0, (int) (4 * d), 0, (int) (6 * d));
-                col.addView(t);
-            }
-            for (final Phone.Person p : fav) {
-                TextView l = make(13, INK);
-                l.setText(p.name);
-                TextView r = make(10.5f, FADE);
-                r.setGravity(Gravity.END);
-                r.setText(p.label);
-                LinearLayout row = leaderRow(l, r, 7);
-                row.setOnClickListener(new View.OnClickListener() { public void onClick(View x) { call(p.number); } });
-                col.addView(dpad(row, INK, "phone:fav:" + p.number));
-            }
-            List<Phone.Call> rec = Phone.recents(this, 15);
-            col.addView(sectionLabel("RECENT"));
-            for (final Phone.Call k : rec) {
-                boolean missed = Phone.missed(k.type);
-                TextView l = make(12.5f, INK);
-                String who = k.name != null && !k.name.isEmpty() ? k.name : k.number;
-                l.setText(Phone.arrow(k.type) + "  " + who + (k.count > 1 ? " (" + k.count + ")" : ""));
-                if (missed) l.setTypeface(Fonts.monoBold(this));
-                l.setSingleLine(true);
-                l.setEllipsize(TextUtils.TruncateAt.END);
-                TextView r = make(10.5f, FADE);
-                r.setGravity(Gravity.END);
-                r.setText(callWhen(k.time));
-                LinearLayout row = leaderRow(l, r, 6);
-                ((LinearLayout.LayoutParams) l.getLayoutParams()).weight = 0;
-                row.setOnClickListener(new View.OnClickListener() { public void onClick(View x) { call(k.number); } });
-                col.addView(dpad(row, INK, "phone:rec:" + k.time));
-            }
-            TextView foot = make(9, FADE);
-            foot.setLetterSpacing(0.2f);
-            foot.setGravity(Gravity.CENTER);
-            foot.setPadding(0, (int) (6 * d), 0, 0);
-            foot.setText("↙ MISSED  ·  ↘ IN  ·  ↗ OUT  ·  PRESS TO CALL");
-            col.addView(foot);
-        }
-        col.addView(sectionLabel("MORE"));
-        TextView dial = make(12.5f, INK);
-        dial.setText("▸ dial a number");
-        dial.setPadding(0, (int) (7 * d), 0, (int) (7 * d));
-        dial.setOnClickListener(new View.OnClickListener() { public void onClick(View x) { dialDialog(); } });
-        col.addView(dpad(dial, INK, "phone:dial"));
-        TextView app = make(12.5f, INK);
-        app.setText("open phone app ↗");
-        app.setPadding(0, (int) (7 * d), 0, (int) (7 * d));
-        app.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View x) {
-                dlg.dismiss();
-                go(new Intent(Intent.ACTION_DIAL));
-            }
-        });
-        col.addView(dpad(app, INK, "phone:app"));
-        showSheet(dlg, col);
-    }
-
-    /** Ring them: straight away when allowed, else the dialer with the number in. */
-    private void call(String number) {
-        String n = number.replaceAll("[^0-9+*#]", "");
-        if (n.isEmpty()) return;
-        if (phoneDlg != null && phoneDlg.isShowing()) phoneDlg.dismiss();
-        Intent i = new Intent(Phone.canCall(this) ? Intent.ACTION_CALL : Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(n)));
-        try { go(i); } catch (Exception e) { go(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(n)))); }
-    }
-
-    private void dialDialog() {
-        final android.app.Dialog dlg = new android.app.Dialog(this);
-        Contrast.watch(dlg.getWindow());
-        dlg.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
-        LinearLayout col = column();
-        col.setPadding((int) (20 * d), (int) (16 * d), (int) (20 * d), (int) (16 * d));
-        TextView h = make(9, FADE);
-        h.setLetterSpacing(0.3f);
-        h.setText("DIAL");
-        col.addView(h);
-        final android.widget.EditText in = new android.widget.EditText(this);
-        in.setInputType(android.text.InputType.TYPE_CLASS_PHONE);
-        in.setTypeface(Fonts.mono(this));
-        in.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
-        in.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_GO);
-        in.setOnEditorActionListener(new TextView.OnEditorActionListener() {
-            public boolean onEditorAction(TextView v, int a, KeyEvent e) {
-                dlg.dismiss();
-                call(in.getText().toString());
-                return true;
-            }
-        });
-        col.addView(in);
-        TextView go = make(13, INK);
-        go.setTypeface(Fonts.monoBold(this));
-        go.setText("[ call ]");
-        go.setPadding(0, (int) (8 * d), 0, (int) (4 * d));
-        go.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View x) { dlg.dismiss(); call(in.getText().toString()); }
-        });
-        col.addView(dpad(go, INK, "dial:go"));
-        dlg.setContentView(col);
-        dlg.show();
-        in.requestFocus();
-    }
-
-    /** "9:12" today, "yesterday", "tue", "3 dec". */
-    private static String callWhen(long t) {
-        java.util.Calendar a = java.util.Calendar.getInstance(), now = java.util.Calendar.getInstance();
-        a.setTimeInMillis(t);
-        long days = (now.get(java.util.Calendar.YEAR) - a.get(java.util.Calendar.YEAR)) * 365L
-                + now.get(java.util.Calendar.DAY_OF_YEAR) - a.get(java.util.Calendar.DAY_OF_YEAR);
-        if (days <= 0) return new SimpleDateFormat("H:mm", Locale.US).format(a.getTime());
-        if (days == 1) return "yesterday";
-        if (days < 7) return new SimpleDateFormat("EEE", Locale.US).format(a.getTime()).toLowerCase(Locale.US);
-        return new SimpleDateFormat("d MMM", Locale.US).format(a.getTime()).toLowerCase(Locale.US);
+        go(new Intent(this, DeskPhoneActivity.class));
     }
 
     private void launchPackage(String pkg) {

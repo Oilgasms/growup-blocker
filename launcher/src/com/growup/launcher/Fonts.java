@@ -7,7 +7,19 @@ import android.graphics.Typeface;
 final class Fonts {
     private Fonts() {}
 
-    private static Typeface mono, monoBold, display, name;
+    private static Typeface mono, monoBold, display, name, lcd, keycap;
+
+    /** VT323: the desk phone's little liquid-crystal display. */
+    static Typeface lcd(Context c) {
+        if (lcd == null) lcd = load(c, "fonts/VT323-Regular.ttf");
+        return lcd;
+    }
+
+    /** Barlow Condensed ExtraBold: what's printed on the desk phone's keys. */
+    static Typeface keycap(Context c) {
+        if (keycap == null) keycap = load(c, "fonts/BarlowCondensed-ExtraBold.ttf");
+        return keycap;
+    }
 
     static Typeface mono(Context c) {
         if (mono == null) mono = load(c, "fonts/SpaceMono-Regular.ttf");
