@@ -32,7 +32,7 @@ import java.util.List;
 /**
  * The desk phone's shared parts: the speed-dial memories, the call log as Caller ID reads it, placing a call,
  * and the look (keycaps with a hard shadow under them, the little LCD, labels with a double rule).
- * Black on white only, so the e-ink screen draws it crisply.
+ * Black on white, like a printed receipt; the voicemail lamp is the one spot of red.
  */
 final class DeskPhone {
     private DeskPhone() {}
@@ -218,7 +218,16 @@ final class DeskPhone {
         return out;
     }
 
-    static float dp(Context c) { return c.getResources().getDisplayMetrics().density; }
+    /** Everything on the desk phone is drawn a little smaller than the launcher's usual sizes. */
+    static final float SCALE = 0.8f;
+
+    static float dp(Context c) { return c.getResources().getDisplayMetrics().density * SCALE; }
+
+    /** Receipt type (Space Mono) runs wide, so it's set smaller again; never under the launcher's 9 pt small print. */
+    static float type(float sp) { return Math.max(9f, sp * 0.72f); }
+
+    /** The LCD's own face. */
+    static float lcd(float sp) { return sp * SCALE; }
 
     /** A keycap: white, a black edge, and a hard black shadow under it; it sinks when pressed, goes black when picked. */
     static Drawable keycap(Context c, boolean dark, boolean dashed) {
@@ -258,9 +267,9 @@ final class DeskPhone {
     static TextView key(Context c, CharSequence label, float sp, boolean dark) {
         float d = dp(c);
         TextView t = new TextView(c);
-        t.setTypeface(Fonts.keycap(c));
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
-        t.setLetterSpacing(0.08f);
+        t.setTypeface(Fonts.monoBold(c));
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, DeskPhone.type(sp));
+        t.setLetterSpacing(0.03f);
         t.setGravity(Gravity.CENTER);
         t.setText(label);
         t.setTextColor(capText(dark));
@@ -276,8 +285,8 @@ final class DeskPhone {
     static TextView deadKey(Context c, String label) {
         float d = dp(c);
         TextView t = new TextView(c);
-        t.setTypeface(Fonts.keycap(c));
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        t.setTypeface(Fonts.monoBold(c));
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, DeskPhone.type(15));
         t.setLetterSpacing(0.12f);
         t.setGravity(Gravity.CENTER);
         t.setText(label);
@@ -304,7 +313,7 @@ final class DeskPhone {
     static TextView lcdText(Context c, float sp) {
         TextView t = new TextView(c);
         t.setTypeface(Fonts.lcd(c));
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, lcd(sp));
         t.setTextColor(INK);
         t.setIncludeFontPadding(false);
         t.setSingleLine(true);
@@ -340,8 +349,8 @@ final class DeskPhone {
         r.setGravity(Gravity.CENTER_VERTICAL);
         r.setPadding(0, (int) (12 * d), 0, (int) (8 * d));
         TextView t = new TextView(c);
-        t.setTypeface(Fonts.keycap(c));
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        t.setTypeface(Fonts.monoBold(c));
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, DeskPhone.type(14));
         t.setLetterSpacing(0.3f);
         t.setTextColor(INK);
         t.setText(s);
@@ -366,8 +375,8 @@ final class DeskPhone {
     static TextView hint(Context c, String s) {
         float d = dp(c);
         TextView t = new TextView(c);
-        t.setTypeface(Fonts.keycap(c));
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+        t.setTypeface(Fonts.monoBold(c));
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, DeskPhone.type(11.5f));
         t.setLetterSpacing(0.14f);
         t.setTextColor(INK);
         t.setGravity(Gravity.CENTER);
@@ -385,8 +394,8 @@ final class DeskPhone {
         r.setPadding(0, 0, 0, (int) (8 * d));
         TextView a = new TextView(c), b = new TextView(c);
         for (TextView t : new TextView[]{a, b}) {
-            t.setTypeface(Fonts.keycap(c));
-            t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            t.setTypeface(Fonts.monoBold(c));
+            t.setTextSize(TypedValue.COMPLEX_UNIT_SP, DeskPhone.type(13));
             t.setLetterSpacing(0.25f);
             t.setTextColor(INK);
             t.setIncludeFontPadding(false);

@@ -127,7 +127,7 @@ public class ClockActivity extends Activity {
         ap.topMargin = (int) (10 * d);
         body.addView(arc, ap);
         final int[] arcMin = {-1};
-        live.add(() -> {                                         // a new minute only: e-ink redraws are costly
+        live.add(() -> {                                         // a new minute only: nothing on it moves faster
             int m = Calendar.getInstance().get(Calendar.MINUTE);
             if (m != arcMin[0]) { arcMin[0] = m; arc.invalidate(); }
         });

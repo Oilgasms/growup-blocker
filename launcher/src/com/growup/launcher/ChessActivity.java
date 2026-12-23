@@ -556,7 +556,7 @@ public class ChessActivity extends ToolActivity {
                     p.setStyle(Paint.Style.FILL);
                     p.setColor(PAPER);
                     c.drawRect(x, y, x + sz, y + sz, p);
-                    if (dark) {                                   // engraved: fine 45° lines, no grey to ghost on e-ink
+                    if (dark) {                                   // engraved: fine 45° lines, like a printed diagram
                         c.save();
                         c.clipRect(x, y, x + sz, y + sz);
                         p.setStyle(Paint.Style.STROKE);

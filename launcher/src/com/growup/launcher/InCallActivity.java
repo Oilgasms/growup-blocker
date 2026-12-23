@@ -326,8 +326,8 @@ public class InCallActivity extends Activity implements SensorEventListener {
         box.setBackground(g);
         box.setPadding((int) (16 * d), (int) (12 * d), (int) (16 * d), (int) (14 * d));
         TextView t = new TextView(this);
-        t.setTypeface(Fonts.keycap(this));
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26);
+        t.setTypeface(Fonts.monoBold(this));
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, DeskPhone.type(26));
         t.setLetterSpacing(0.2f);
         t.setTextColor(INK);
         t.setText("KEYS LOCKED");
@@ -359,7 +359,7 @@ public class InCallActivity extends Activity implements SensorEventListener {
     private TextView small(String s) {
         TextView t = new TextView(this);
         t.setTypeface(Fonts.mono(this));
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, DeskPhone.type(12.5f));
         t.setTextColor(INK);
         t.setLineSpacing(0, 1.15f);
         t.setText(s);
@@ -369,8 +369,8 @@ public class InCallActivity extends Activity implements SensorEventListener {
 
     private TextView word(String s) {
         TextView t = new TextView(this);
-        t.setTypeface(Fonts.keycap(this));
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+        t.setTypeface(Fonts.monoBold(this));
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, DeskPhone.type(17));
         t.setLetterSpacing(0.15f);
         t.setTextColor(INK);
         t.setText(s);
@@ -396,7 +396,8 @@ public class InCallActivity extends Activity implements SensorEventListener {
         r.setOrientation(LinearLayout.HORIZONTAL);
         r.setPadding(0, (int) (3 * d), 0, (int) (3 * d));
         TextView a = word(key);
-        r.addView(a, new LinearLayout.LayoutParams((int) (110 * d), ViewGroup.LayoutParams.WRAP_CONTENT));
+        a.setSingleLine(true);
+        r.addView(a, new LinearLayout.LayoutParams((int) (130 * d), ViewGroup.LayoutParams.WRAP_CONTENT));
         TextView b = small(what);
         b.setPadding(0, (int) (2 * d), 0, 0);
         r.addView(b, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));

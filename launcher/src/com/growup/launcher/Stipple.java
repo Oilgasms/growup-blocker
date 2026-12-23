@@ -8,7 +8,7 @@ import android.view.View;
 /**
  * A progress bar printed the way a cheap newspaper prints a tint: the done part is a close grid of dots,
  * what's left is a single dotted line, and a short upright mark shows where you are. Black only,
- * so e-ink shows it crisply without grey.
+ * so it prints crisply without grey.
  */
 final class Stipple extends View {
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);

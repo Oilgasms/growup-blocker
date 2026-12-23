@@ -158,16 +158,16 @@ public class DeskPhoneActivity extends Activity {
         words.setOrientation(LinearLayout.VERTICAL);
         words.setPadding((int) (12 * d), 0, 0, 0);
         TextView big = new TextView(this);
-        big.setTypeface(Fonts.keycap(this));
-        big.setTextSize(TypedValue.COMPLEX_UNIT_SP, on ? 19 : 16);
+        big.setTypeface(Fonts.monoBold(this));
+        big.setTextSize(TypedValue.COMPLEX_UNIT_SP, DeskPhone.type(on ? 19 : 16));
         big.setLetterSpacing(0.1f);
         big.setText(on ? "MESSAGE WAITING" : "VOICEMAIL");
         big.setTextColor(DeskPhone.capText(false));
         big.setIncludeFontPadding(false);
         big.setDuplicateParentStateEnabled(true);
         TextView sub = new TextView(this);
-        sub.setTypeface(Fonts.keycap(this));
-        sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        sub.setTypeface(Fonts.monoBold(this));
+        sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, DeskPhone.type(11));
         sub.setLetterSpacing(0.12f);
         String count = n > 0 ? n + (n == 1 ? " VOICEMAIL" : " VOICEMAILS") : "VOICEMAIL";
         long at = Voicemail.since(this);
@@ -305,8 +305,8 @@ public class DeskPhoneActivity extends Activity {
         k.setFocusable(true);
         k.setClickable(true);
         TextView tag = new TextView(this);
-        tag.setTypeface(Fonts.keycap(this));
-        tag.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        tag.setTypeface(Fonts.monoBold(this));
+        tag.setTextSize(TypedValue.COMPLEX_UNIT_SP, DeskPhone.type(13));
         tag.setText("M" + slot);
         tag.setGravity(Gravity.CENTER);
         tag.setTextColor(DeskPhone.capText(false));
@@ -319,8 +319,8 @@ public class DeskPhoneActivity extends Activity {
         words.setOrientation(LinearLayout.VERTICAL);
         words.setPadding((int) (8 * d), 0, 0, 0);
         TextView name = new TextView(this);
-        name.setTypeface(Fonts.keycap(this));
-        name.setTextSize(TypedValue.COMPLEX_UNIT_SP, m.empty() ? 14 : 20);
+        name.setTypeface(Fonts.monoBold(this));
+        name.setTextSize(TypedValue.COMPLEX_UNIT_SP, DeskPhone.type(m.empty() ? 14 : 20));
         name.setSingleLine(true);
         name.setEllipsize(android.text.TextUtils.TruncateAt.END);
         name.setText(m.empty() ? "— EMPTY —" : m.name.toUpperCase(Locale.US));
@@ -328,8 +328,8 @@ public class DeskPhoneActivity extends Activity {
         name.setIncludeFontPadding(false);
         name.setDuplicateParentStateEnabled(true);
         TextView sub = new TextView(this);
-        sub.setTypeface(Fonts.keycap(this));
-        sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        sub.setTypeface(Fonts.monoBold(this));
+        sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, DeskPhone.type(11));
         sub.setLetterSpacing(0.15f);
         sub.setText(m.empty() ? "HOLD OK TO SET" : (m.label == null || m.label.isEmpty() ? DeskPhone.pretty(m.number) : m.label).toUpperCase(Locale.US));
         sub.setTextColor(DeskPhone.capText(false));
@@ -367,7 +367,7 @@ public class DeskPhoneActivity extends Activity {
         col.addView(DeskPhone.label(this, "M" + slot + " · WHO"));
         final EditText to = new EditText(this);
         to.setTypeface(Fonts.mono(this));
-        to.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        to.setTextSize(TypedValue.COMPLEX_UNIT_SP, DeskPhone.type(16));
         to.setSingleLine(true);
         to.setHint("a name or a number");
         col.addView(to);
@@ -454,7 +454,7 @@ public class DeskPhoneActivity extends Activity {
         if (!letters.isEmpty()) {
             int s = b.length();
             b.append("\n").append(letters);
-            b.setSpan(new AbsoluteSizeSpan(11, true), s, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            b.setSpan(new AbsoluteSizeSpan((int) DeskPhone.type(11), true), s, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
         return b;
     }
@@ -523,7 +523,7 @@ public class DeskPhoneActivity extends Activity {
         for (int i = 0; i < TABS.length; i++) {
             final int t = i;
             String label = TABS[i] + (i == 0 ? " " + all.size() : i == 1 ? " " + missed : "");
-            TextView b = DeskPhone.key(this, DeskPhone.arrows(this, label), 14, i == tab);
+            TextView b = DeskPhone.key(this, label, 14, i == tab);
             b.setOnClickListener(v -> { tab = t; picked = 0; render(); });
             DeskPhone.cell(tabs, b, 40, 6);
         }
@@ -580,15 +580,15 @@ public class DeskPhoneActivity extends Activity {
                 new int[][]{{android.R.attr.state_focused}, {android.R.attr.state_pressed}, {}}, new int[]{PAPER, PAPER, INK});
         boolean miss = DeskPhone.kind(e.type) == 0;
         TextView a = new TextView(this);
-        a.setTypeface(miss ? Fonts.keycap(this) : Fonts.monoBold(this));   // the key face has no arrows
-        a.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        a.setTypeface(miss ? Fonts.monoBold(this) : Fonts.monoBold(this));   // the key face has no arrows
+        a.setTextSize(TypedValue.COMPLEX_UNIT_SP, DeskPhone.type(18));
         a.setText(miss ? "✕" : DeskPhone.kind(e.type) == 2 ? "↗" : "↙");
         a.setTextColor(ink);
         a.setDuplicateParentStateEnabled(true);
         r.addView(a, new LinearLayout.LayoutParams((int) (26 * d), ViewGroup.LayoutParams.WRAP_CONTENT));
         TextView n = new TextView(this);
-        n.setTypeface(miss ? Fonts.keycap(this) : Fonts.mono(this));
-        n.setTextSize(TypedValue.COMPLEX_UNIT_SP, miss ? 19 : 14);
+        n.setTypeface(miss ? Fonts.monoBold(this) : Fonts.mono(this));
+        n.setTextSize(TypedValue.COMPLEX_UNIT_SP, DeskPhone.type(miss ? 19 : 14));
         n.setSingleLine(true);
         n.setEllipsize(android.text.TextUtils.TruncateAt.END);
         n.setText(DeskPhone.who(this, e).toUpperCase(Locale.US) + (e.count > 1 ? "  ×" + e.count : "") + (e.fresh ? "  ●" : ""));
@@ -597,7 +597,7 @@ public class DeskPhoneActivity extends Activity {
         r.addView(n, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         TextView t = new TextView(this);
         t.setTypeface(Fonts.lcd(this));
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, DeskPhone.type(19));
         t.setText(when(e.time));
         t.setTextColor(ink);
         t.setDuplicateParentStateEnabled(true);
@@ -663,8 +663,8 @@ public class DeskPhoneActivity extends Activity {
         b.setOnClickListener(v -> onBackPressed());
         r.addView(b, new LinearLayout.LayoutParams((int) (84 * d), (int) (38 * d)));
         TextView t = new TextView(this);
-        t.setTypeface(Fonts.keycap(this));
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
+        t.setTypeface(Fonts.monoBold(this));
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, DeskPhone.type(22));
         t.setLetterSpacing(0.3f);
         t.setTextColor(INK);
         t.setGravity(Gravity.END);
@@ -678,7 +678,7 @@ public class DeskPhoneActivity extends Activity {
         SpannableStringBuilder b = new SpannableStringBuilder(big);
         int s = b.length();
         b.append("\n").append(small.toUpperCase(Locale.US));
-        b.setSpan(new AbsoluteSizeSpan(11, true), s, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        b.setSpan(new AbsoluteSizeSpan((int) DeskPhone.type(11), true), s, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         b.setSpan(new TypefaceSpan("sans-serif-condensed"), s, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         return b;
     }
