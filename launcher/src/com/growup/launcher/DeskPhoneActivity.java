@@ -97,7 +97,13 @@ public class DeskPhoneActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (!asked && (!Phone.allowed(this) || !Phone.canCall(this))) { asked = true; requestPermissions(Phone.PERMS, ASK_PERMS); }
+        if (!asked && (!Phone.allowed(this) || !Phone.canCall(this) || !canReadPhone())) {
+            asked = true;
+            String[] all = java.util.Arrays.copyOf(Phone.PERMS, Phone.PERMS.length + 1);
+            all[all.length - 1] = android.Manifest.permission.READ_PHONE_STATE;   // for the message-waiting lamp
+            requestPermissions(all, ASK_PERMS);
+        }
+        watchLamp(true);
         render();
     }
 
@@ -106,6 +112,76 @@ public class DeskPhoneActivity extends Activity {
         super.onPause();
         if (screen == LOG) DeskPhone.sawLog(this);
         h.removeCallbacksAndMessages(null);
+        watchLamp(false);
+    }
+
+    // ---------------------------------------------------------------- MESSAGE WAITING
+    private boolean canReadPhone() {
+        return checkSelfPermission(android.Manifest.permission.READ_PHONE_STATE) == android.content.pm.PackageManager.PERMISSION_GRANTED;
+    }
+
+    /** Carriers that send only the bare "message waiting" signal: watched while this screen is up. */
+    @SuppressWarnings("deprecation")
+    private final android.telephony.PhoneStateListener mwi = new android.telephony.PhoneStateListener() {
+        @Override public void onMessageWaitingIndicatorChanged(boolean on) {
+            int now = Voicemail.waiting(DeskPhoneActivity.this);
+            if (on == (now != 0)) return;
+            Voicemail.set(DeskPhoneActivity.this, on ? -1 : 0);
+            if (screen == MAIN) render();
+        }
+    };
+
+    @SuppressWarnings("deprecation")
+    private void watchLamp(boolean on) {
+        if (!canReadPhone()) return;
+        try {
+            android.telephony.TelephonyManager t = (android.telephony.TelephonyManager) getSystemService(TELEPHONY_SERVICE);
+            t.listen(mwi, on ? android.telephony.PhoneStateListener.LISTEN_MESSAGE_WAITING_INDICATOR : android.telephony.PhoneStateListener.LISTEN_NONE);
+        } catch (Exception ignored) {}
+    }
+
+    /** [lamp] MESSAGE WAITING / 2 VOICEMAILS · SINCE 10:02 AM · OK TO PLAY: a key, OK dials the voicemail box. */
+    private View lampKey() {
+        int n = Voicemail.waiting(this);
+        boolean on = n != 0;
+        LinearLayout k = new LinearLayout(this);
+        k.setOrientation(LinearLayout.HORIZONTAL);
+        k.setGravity(Gravity.CENTER_VERTICAL);
+        k.setBackground(DeskPhone.keycap(this, false, false));
+        k.setPadding((int) (10 * d), 0, (int) (10 * d), (int) (4 * d));
+        k.setFocusable(true);
+        k.setClickable(true);
+        Voicemail.Lamp lamp = new Voicemail.Lamp(this);
+        lamp.set(on);
+        k.addView(lamp, new LinearLayout.LayoutParams((int) (34 * d), (int) (34 * d)));
+        LinearLayout words = new LinearLayout(this);
+        words.setOrientation(LinearLayout.VERTICAL);
+        words.setPadding((int) (12 * d), 0, 0, 0);
+        TextView big = new TextView(this);
+        big.setTypeface(Fonts.keycap(this));
+        big.setTextSize(TypedValue.COMPLEX_UNIT_SP, on ? 19 : 16);
+        big.setLetterSpacing(0.1f);
+        big.setText(on ? "MESSAGE WAITING" : "VOICEMAIL");
+        big.setTextColor(DeskPhone.capText(false));
+        big.setIncludeFontPadding(false);
+        big.setDuplicateParentStateEnabled(true);
+        TextView sub = new TextView(this);
+        sub.setTypeface(Fonts.keycap(this));
+        sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        sub.setLetterSpacing(0.12f);
+        String count = n > 0 ? n + (n == 1 ? " VOICEMAIL" : " VOICEMAILS") : "VOICEMAIL";
+        long at = Voicemail.since(this);
+        sub.setText(on ? count + (at > 0 ? " · SINCE " + when(at) : "") + " · OK TO PLAY" : "NO NEW MESSAGES · OK TO CALL THE BOX");
+        sub.setTextColor(DeskPhone.capText(false));
+        sub.setDuplicateParentStateEnabled(true);
+        words.addView(big);
+        words.addView(sub);
+        k.addView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        k.setOnClickListener(v -> Voicemail.call(this));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (58 * d));
+        lp.topMargin = (int) (12 * d);
+        k.setLayoutParams(lp);
+        return k;
     }
 
     @Override
@@ -180,9 +256,10 @@ public class DeskPhoneActivity extends Activity {
             if (first == null) first = k;
         }
         body.addView(grid);
+        body.addView(lampKey());
 
         if (fresh > 0) {
-            TextView lamp = DeskPhone.hint(this, "● " + fresh + " MISSED · " + DeskPhone.who(this, firstMissed(l)).toUpperCase(Locale.US)
+            TextView lamp = DeskPhone.hint(this, "✕ " + fresh + " MISSED · " + DeskPhone.who(this, firstMissed(l)).toUpperCase(Locale.US)
                     + " · OPEN CALLER ID");
             lamp.setGravity(Gravity.START);
             body.addView(lamp);

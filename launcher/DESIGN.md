@@ -9,7 +9,8 @@ A phone home screen printed like a thermal receipt, for an e-ink screen and a d-
    for the few places it means something: unread (red) and drafts (blue) in Messages, routes and
    pins on maps, and the optional Thermo-Autochrome roll and raccoon.
 3. **Still unless you act.** Things move when you press something: the raccoon walks to what
-   you picked, folds print open. The flip clock turning once a minute is the only exception.
+   you picked, folds print open. The flip clock turning once a minute is one exception; the desk
+   phone's red MESSAGE WAITING lamp, blinking while voicemail waits, is the other.
 4. **Same key, same meaning.**
    - OK goes in: it opens a page or app, or folds a line open (`▸` folds, `↗` leaves the launcher).
    - Hold updates a live line (hockey, F1, films), or deletes something you made (a to-do, a city).

@@ -30,6 +30,8 @@
     <uses-permission android:name="android.permission.CALL_PHONE" />
     <!-- Desk phone: when you make the launcher the phone app, a ringing call fills the screen (lock screen too). -->
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <!-- Desk phone: the MESSAGE WAITING lamp listens for the carrier's "voicemail waiting" signal. -->
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <!-- Texts: only for the launcher's own Messages (read your conversations, send). Asked when you open it. -->
     <uses-permission android:name="android.permission.READ_SMS" />
     <uses-permission android:name="android.permission.SEND_SMS" />
@@ -382,6 +384,12 @@
             android:turnScreenOn="true"
             android:configChanges="orientation|screenSize|keyboardHidden"
             android:theme="@android:style/Theme.NoTitleBar" />
+        <!-- Voicemail waiting (and the count), sent to the phone app; lights the MESSAGE WAITING lamp. -->
+        <receiver android:name=".Voicemail$Receiver" android:exported="true">
+            <intent-filter>
+                <action android:name="android.telephony.action.SHOW_VOICEMAIL_NOTIFICATION" />
+            </intent-filter>
+        </receiver>
         <!-- Android hands calls to this once the launcher is the phone app. -->
         <service
             android:name=".CallService"
