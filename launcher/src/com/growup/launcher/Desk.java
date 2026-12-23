@@ -53,6 +53,13 @@ final class Desk {
                     Relay.setUrl(c, relayLink);
                     return ok().put("relay", true);
                 }
+                java.util.regex.Matcher bm = java.util.regex.Pattern.compile("https://script\\.google\\.com/\\S+/exec\\?t=[A-Za-z0-9_-]+").matcher(t);
+                if (bm.find() && !t.contains("relay=1")) {                  // the book tracker's link: kept, then the sheet read in
+                    c.getSharedPreferences(ReaderActivity.PREFS, Context.MODE_PRIVATE).edit().putString(BookTracker.PREF_URL, bm.group()).apply();
+                    final Context app = c.getApplicationContext();
+                    new Thread(() -> { try { BookTracker.pull(app); } catch (Exception ignored) {} }).start();
+                    return ok().put("books", true);
+                }
                 Drops.addText(c, t);
                 return ok();
             case "/api/drop/remove":

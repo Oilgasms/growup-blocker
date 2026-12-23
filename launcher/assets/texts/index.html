@@ -650,7 +650,7 @@ $("dropSend").addEventListener("click", async () => {
   if (!t) return;
   try {
     const r = await api("/api/drop", { text: t }); $("dropText").value = "";
-    say("dropMsg", r.relay ? "That's your relay link: the phone has it now. Open the same link on any computer." : "Sent. It's on the phone under ‘from computer’.");
+    say("dropMsg", r.relay ? "That's your relay link: the phone has it now. Open the same link on any computer." : r.books ? "That's your book tracker link: the phone has it now and is reading your sheet in. Finished books will add a row." : "Sent. It's on the phone under ‘from computer’.");
     loadDrops();
   }
   catch (e) { say("dropMsg", e.message, true); }
