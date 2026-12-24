@@ -108,7 +108,7 @@ final class Diary {
             String d = day.format(new Date(at));
             if (!d.startsWith(month)) continue;
             String k = Mixtape.key(f[2], f[3]);
-            names.put(k, new String[] { f[2], f[3] });
+            names.put(k, new String[] { f[2], f[3], f.length > 4 ? f[4] : "" });
             Map<String, int[]> m = plays.get(d);
             if (m == null) plays.put(d, m = new HashMap<>());
             int[] n = m.get(k);
@@ -125,9 +125,22 @@ final class Diary {
                 String[] nm = names.get(ts.get(i).getKey());
                 tracks.put(new JSONObject().put("t", nm[0]).put("a", nm[1]).put("n", ts.get(i).getValue()[0]).put("img", songImg(nm[0], nm[1])));
             }
+            // whole albums: five or more different songs off one record that day
+            Map<String, JSONObject> albums = new java.util.LinkedHashMap<>();
+            for (Map.Entry<String, int[]> t : ts) {
+                String[] nm = names.get(t.getKey());
+                if (nm[2].trim().isEmpty()) continue;
+                String ak = (nm[2] + "|" + nm[1]).toLowerCase(Locale.US);
+                JSONObject al = albums.get(ak);
+                if (al == null) albums.put(ak, al = new JSONObject().put("t", nm[2]).put("a", nm[1]).put("songs", 0).put("plays", 0).put("img", songImg(nm[0], nm[1])));
+                al.put("songs", al.optInt("songs") + 1).put("plays", al.optInt("plays") + t.getValue()[0]);
+            }
+            JSONArray whole = new JSONArray();
+            for (JSONObject al : albums.values()) if (al.optInt("songs") >= 5) whole.put(al);
             JSONObject top = tracks.getJSONObject(0);
             put(days, e.getKey(), new JSONObject().put("k", "song").put("t", top.optString("t")).put("a", top.optString("a"))
-                    .put("n", top.optInt("n")).put("all", all).put("songs", ts.size()).put("tracks", tracks).put("img", top.optString("img")));
+                    .put("n", top.optInt("n")).put("all", all).put("songs", ts.size()).put("tracks", tracks).put("albums", whole)
+                    .put("img", whole.length() > 0 ? whole.getJSONObject(0).optString("img") : top.optString("img")));
         }
 
         // podcasts, and your own notes and essays

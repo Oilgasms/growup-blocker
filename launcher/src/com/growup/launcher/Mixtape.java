@@ -60,8 +60,10 @@ final class Mixtape {
                 if (tab > 0 && now - Long.parseLong(line.substring(0, tab)) < 35 * DAY) log.append(line).append('\n');
             } catch (NumberFormatException ignored) {}
         }
+        String album = "";                                               // the album too, so the diary can tell a whole record
+        try { android.media.MediaMetadata md = mc.getMetadata(); if (md != null && md.getString(android.media.MediaMetadata.METADATA_KEY_ALBUM) != null) album = md.getString(android.media.MediaMetadata.METADATA_KEY_ALBUM); } catch (Exception ignored) {}
         log.append(now).append('\t').append(mc.getPackageName()).append('\t')
-                .append(clean(t)).append('\t').append(clean(a)).append('\n');
+                .append(clean(t)).append('\t').append(clean(a)).append('\t').append(clean(album)).append('\n');
         p.edit().putString("log", log.toString()).putString("last", k).putLong("lastAt", now).apply();
 
         File f = coverFile(c, k);

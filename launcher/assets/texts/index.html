@@ -229,7 +229,7 @@
   .shed { position: absolute; z-index: 5; font: inherit; font-size: 12.5px; padding: 3px 6px; border: 2px solid #1a73e8; background: #fff; resize: none; line-height: 1.35; box-shadow: 0 4px 14px #0003; }
 
   /* hover a day: it bursts into the day's best things */
-  #dyPop { position: fixed; z-index: 50; pointer-events: none; display: flex; gap: 14px; padding: 16px; background: #fffdf8; border: 2px solid var(--ink);
+  #dyPop { position: fixed; z-index: 50; pointer-events: none; display: flex; flex-wrap: wrap; max-width: min(1000px, 96vw); gap: 14px; padding: 16px; background: #fffdf8; border: 2px solid var(--ink);
     box-shadow: 0 18px 50px #0004; transform-origin: var(--ox) var(--oy); animation: dyBoom .42s cubic-bezier(.2, 1.6, .4, 1) both; }
   #dyPop.out { animation: dyGone .16s ease-in both; }
   @keyframes dyBoom { from { transform: scale(.15) rotate(-4deg); opacity: 0; } to { transform: none; opacity: 1; } }
@@ -1225,17 +1225,20 @@ const dyLong = (d) => new Date(d + "T12:00:00").toLocaleDateString([], { weekday
 function dyPick(k) { dySel = k; dyDraw(); setTimeout(() => { const r = document.querySelector("#dyDay .rcpt"); if (r) r.scrollIntoView({ behavior: "smooth", block: "start" }); }, 30); }
 
 // hover a day: it bursts into that day's best things (album, film, book, essay, podcast, note)
-const DY_POPW = { film: "FILM", song: "ALBUM ON REPEAT", book: "BOOK FINISHED", start: "BOOK BEGUN", essay: "ESSAY", pod: "PODCAST", note: "NOTE" };
+const DY_POPW = { film: "FILM", album: "WHOLE ALBUM", song: "SONG ON REPEAT", book: "BOOK FINISHED", start: "BOOK BEGUN", essay: "ESSAY", pod: "PODCAST", note: "NOTE" };
 let dyPopT = null;
 function dyBest(d) {
-  const it = (dyData.days[d] || []), out = [];
-  for (const k of ["film", "song", "book", "start", "essay", "pod", "note"]) {
-    const xs = it.filter(x => x.k === k);
-    if (k === "essay") xs.sort((a, b) => (b.fav ? 1 : 0) - (a.fav ? 1 : 0));
-    if (k === "film") xs.sort((a, b) => (b.r || 0) - (a.r || 0));
-    out.push(...xs.slice(0, k === "film" ? 2 : 1));
+  const it = (dyData.days[d] || []), out = [], of = (k) => it.filter(x => x.k === k);
+  out.push(...of("film").sort((a, b) => (b.r || 0) - (a.r || 0)));                           // every film
+  for (const sg of of("song")) {                                                                // every whole album, else the song on repeat
+    if (sg.albums && sg.albums.length) for (const al of sg.albums) out.push({ k: "album", t: al.t, a: al.a, img: al.img, songs: al.songs, plays: al.plays });
+    else out.push(sg);
   }
-  return out.slice(0, 6);
+  out.push(...of("book"), ...of("start"));
+  out.push(...of("essay").sort((a, b) => (b.fav ? 1 : 0) - (a.fav ? 1 : 0)));
+  out.push(...of("pod"));                                                                       // every episode
+  out.push(...of("note").slice(0, 1));
+  return out.slice(0, 12);
 }
 function dyPop(cell, d) {
   clearTimeout(dyPopT); dyPopGone(true);
@@ -1248,12 +1251,12 @@ function dyPop(cell, d) {
     const ang = (i / best.length) * Math.PI * 2;
     t.style.setProperty("--i", i); t.style.setProperty("--fx", Math.round(Math.cos(ang) * -120) + "px"); t.style.setProperty("--fy", Math.round(Math.sin(ang) * -90) + "px");
     t.style.setProperty("--fr", (i % 2 ? 25 : -25) + "deg"); t.style.setProperty("--rr", ((i * 37) % 5 - 2) * 0.8 + "deg");
-    const glyph = { film: "▶", song: "♪", book: "▤", start: "▤", essay: "¶", pod: "◉" }[x.k];
+    const glyph = { film: "▶", album: "◎", song: "♪", book: "▤", start: "▤", essay: "¶", pod: "◉" }[x.k];
     const pic = x.img ? dyPic(x) : x.k === "note" ? el("div", "ph big", (x.text || "").slice(0, 180)) : el("div", "ph big glyph", glyph);
     if (pic.tagName === "IMG") pic.loading = "eager";
     t.append(pic, el("div", "w", DY_POPW[x.k] + (x.fav ? " ♥" : "") + (x.r ? "  " + dyStars(x.r) : "")));
     if (x.k !== "note") t.append(el("div", "t", x.t || ""));
-    const sub = x.k === "song" ? (x.a || "") + (x.all ? " · " + x.all + " plays" : "") : x.k === "film" ? (x.y || "") : x.a || "";
+    const sub = x.k === "album" ? (x.a || "") + " · " + x.songs + " songs" : x.k === "song" ? (x.a || "") + (x.n ? " · " + x.n + "× that day" : "") : x.k === "film" ? (x.y || "") : x.a || "";
     if (sub) t.append(el("div", "a", String(sub)));
     pop.append(t);
   });
@@ -1364,6 +1367,7 @@ function dyReceipt() {
     else name.append(x.t + (x.y ? " (" + x.y + ")" : ""));
     row.append(el("span", "q", String(qty)), name, el("span", null, x.r ? dyStars(x.r) : x.fav ? "♥" : x.rw ? "AGAIN" : ""));
     if (x.a && x.k !== "song") row.append(el("span", "sub", (x.k === "pod" ? "" : "by ") + x.a));
+    if (x.k === "song") for (const al of (x.albums || [])) { const tr = el("span", "tr"); tr.append(el("span", null, "◎"), el("b", null, "WHOLE ALBUM: " + al.t + (al.a ? " — " + al.a : "") + " (" + al.songs + " songs)")); row.append(tr); }
     if (x.k === "song") for (const t of (x.tracks || [{ t: x.t, a: x.a, n: x.n }])) { const tr = el("span", "tr"); tr.append(el("span", null, t.n + "×"), el("span", null, t.t + (t.a ? " — " + t.a : ""))); row.append(tr); }
     if (x.rv) row.append(el("span", "sub rv", "“" + x.rv + "”"));
     if (x.text) row.append(el("span", "sub txt", x.text));
