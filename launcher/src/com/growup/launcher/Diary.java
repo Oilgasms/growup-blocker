@@ -91,23 +91,34 @@ final class Diary {
                 if (d.startsWith(month)) put(days, d, new JSONObject().put("k", "book").put("t", b.optString("t")).put("a", b.optString("a"))
                         .put("r", stars(b.opt("r"))).put("img", img).put("rv", b.optString("review")));
             }
-            if (b.optLong("st") > 0) {
-                String d = day.format(new Date(b.optLong("st")));
-                if (d.startsWith(month)) put(days, d, new JSONObject().put("k", "start").put("t", b.optString("t")).put("a", b.optString("a")).put("img", img));
-            }
         }
 
-        // the pages you read each day
+        // books you're in the middle of: on every day from the day you started to the day you finished (or today),
+        // with the pages, if you happened to note them that day
         JSONObject reads = Books.reads(c);
-        for (java.util.Iterator<String> it = reads.keys(); it.hasNext(); ) {
-            String d = it.next();
-            if (!d.startsWith(month)) continue;
-            JSONObject day1 = reads.getJSONObject(d);
-            for (java.util.Iterator<String> bk = day1.keys(); bk.hasNext(); ) {
-                JSONObject e = day1.getJSONObject(bk.next());
-                put(days, d, new JSONObject().put("k", "read").put("t", e.optString("t")).put("a", e.optString("a"))
-                        .put("from", e.optInt("from")).put("to", e.optInt("to")).put("pages", e.optInt("to") - e.optInt("from"))
-                        .put("img", "/api/diary/img?b=" + java.net.URLEncoder.encode(e.optString("t"), "UTF-8")));
+        long nowMs = System.currentTimeMillis();
+        for (int i = 0; i < bs.length(); i++) {
+            JSONObject b = bs.optJSONObject(i);
+            if (b == null || b.optLong("st") <= 0) continue;
+            boolean done = Books.DONE.equals(b.optString("s"));
+            if (!done && !Books.READING.equals(b.optString("s"))) continue;
+            long end = done ? b.optLong("fin") : nowMs;
+            if (end < b.optLong("st")) continue;
+            String first = day.format(new Date(b.optLong("st"))), last = day.format(new Date(end));
+            int total = (int) Math.round((day.parse(last).getTime() - day.parse(first).getTime()) / 86400_000.0) + 1;
+            if (total > 400) continue;
+            java.util.Calendar k = java.util.Calendar.getInstance();
+            k.setTime(day.parse(first));
+            String bk = Books.key(b.optString("t"));
+            for (int n = 1; n <= total; n++, k.add(java.util.Calendar.DATE, 1)) {
+                String d = day.format(k.getTime());
+                if (!d.startsWith(month)) continue;
+                JSONObject o = new JSONObject().put("k", "read").put("t", b.optString("t")).put("a", b.optString("a"))
+                        .put("n", n).put("of", done ? total : 0).put("first", n == 1).put("last", n == total).put("done", done && n == total)
+                        .put("img", "/api/diary/img?b=" + java.net.URLEncoder.encode(b.optString("t"), "UTF-8"));
+                JSONObject pg = reads.optJSONObject(d) == null ? null : reads.optJSONObject(d).optJSONObject(bk);
+                if (pg != null) o.put("from", pg.optInt("from")).put("to", pg.optInt("to")).put("pages", pg.optInt("to") - pg.optInt("from"));
+                put(days, d, o);
             }
         }
 
