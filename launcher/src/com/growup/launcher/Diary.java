@@ -227,6 +227,19 @@ final class Diary {
         JSONArray a = all.optJSONArray(d), out = new JSONArray();
         if (a == null) a = new JSONArray();
         String op = in.optString("op"), id = in.optString("id");
+        if (op.equals("move")) {                                                 // to another day
+            String to = in.optString("to");
+            if (!to.matches("\\d{4}-\\d{2}-\\d{2}")) return Desk.err("Which day should it go to?");
+            JSONObject moving = null;
+            for (int i = 0; i < a.length(); i++) { JSONObject o = a.getJSONObject(i); if (o.optString("id").equals(id)) moving = o; else out.put(o); }
+            if (moving == null) return Desk.err("Couldn't find that one.");
+            if (out.length() == 0) all.remove(d); else all.put(d, out);
+            JSONArray there = all.optJSONArray(to);
+            if (there == null) all.put(to, there = new JSONArray());
+            there.put(moving);
+            prefs(c).edit().putString("entries", all.toString()).apply();
+            return month(c, to.substring(0, 7));
+        }
         if (op.equals("add")) {
             String k = in.optString("k").equals("essay") ? "essay" : "note";
             if (in.optString("t").trim().isEmpty() && in.optString("text").trim().isEmpty()) return Desk.err("Write something first.");

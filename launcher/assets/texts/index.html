@@ -213,6 +213,14 @@
   .bkquick button { padding: 2px 10px; font-size: 12px; box-shadow: none !important; }
   .bkpace { margin-left: 44px; }
   /* the LOG tab's sheet */
+  #logView .lognav { align-items: center; }
+  #logLifts { margin-top: 18px; border-top: 1.5px dashed var(--ink); padding-top: 10px; }
+  #logLifts summary { cursor: pointer; font-weight: 700; letter-spacing: .12em; font-size: 13px; }
+  #logLifts[open] summary { margin-bottom: 10px; }
+  .shbar #shWeek { font-weight: 700; letter-spacing: .08em; }
+  .shbar .sw { width: 26px; height: 26px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+  .shbar .sw i { margin: 0 !important; width: 14px !important; height: 14px !important; }
+  #logBar { position: sticky; bottom: 0; background: var(--paper); padding: 8px 0; border-top: 1.5px solid var(--ink); }
   .shbar { gap: 6px; align-items: center; margin-bottom: 8px; }
   .shbar button { box-shadow: none !important; padding: 3px 8px; font-size: 11px; letter-spacing: .08em; }
   .shbar .sw i { display: inline-block; width: 10px; height: 10px; margin-right: 5px; border: 1px solid var(--ink); vertical-align: -1px; }
@@ -252,6 +260,12 @@
   #dyPop .tile .a { font-size: 11px; color: #666; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #dyPop .day { writing-mode: vertical-rl; transform: rotate(180deg); font: 700 13px/1 ui-monospace, Menlo, monospace; letter-spacing: .3em; text-align: center; }
   /* the diary: a till receipt */
+  .dyadd .seg { flex-wrap: nowrap; } .dyadd .row .note { white-space: nowrap; }
+  #dyAddBox .dyadd { max-width: 620px; } .dyadd * { box-sizing: border-box; min-width: 0; } .dyadd .seg button { white-space: nowrap; } .dyadd input:not([type=checkbox]), .dyadd textarea { width: 100%; } .dyadd input[type=date] { width: auto; flex: none; }
+  #dyAddBtn { padding: 3px 10px; font-size: 11px; letter-spacing: .08em; box-shadow: none !important; }
+  .dyline { text-align: center; font-size: 12px; letter-spacing: .14em; margin: 14px 0 0; }
+  #dyAddBox .dyadd { margin: 16px auto 4px; }
+  .rc-it .mine input[type=date] { font-size: 11px; padding: 0 4px; }
   #diaryView { background: #e9e9e6; }
   #diaryView .page { max-width: 1400px; }
   #dyPaper { max-width: 1340px; }
@@ -521,25 +535,36 @@
 </div></section>
 
 <section id="logView" class="view hidden"><div class="page">
-  <div class="row lognav"><button id="logPrev" type="button" title="the day before">◂</button><h2 id="logDate">…</h2><button id="logNext" type="button" title="the day after">▸</button><button id="logToday" type="button">TODAY</button></div>
+  <div class="row lognav"><button id="logPrev" type="button" title="the day before ( [ )">◂</button><h2 id="logDate">…</h2><button id="logNext" type="button" title="the day after ( ] )">▸</button><button id="logToday" type="button">TODAY</button>
+    <span class="grow1"></span>
+    <span class="seg" id="logPanes"><button data-p="work" class="on">WORKOUT</button><button data-p="bible">BIBLE</button><button data-p="books">BOOKS</button></span></div>
   <div class="msg" id="logMsg"></div>
-  <h1 class="sect">THE SHEET <span class="note" id="shTab"></span></h1>
-  <div class="row shbar"><button id="shPrev" type="button">◂ WEEK</button><span id="shWeek" class="note"></span><button id="shNext" type="button">WEEK ▸</button>
-    <span class="grow1"></span><span class="note">fill</span>
-    <button type="button" class="sw" data-c="done" title="done (Alt+1)"><i style="background:#34a853"></i>DONE</button><button type="button" class="sw" data-c="rest" title="rest (Alt+2)"><i style="background:#fbbc04"></i>REST</button><button type="button" class="sw" data-c="missed" title="missed (Alt+3)"><i style="background:#ea4335"></i>MISSED</button><button type="button" class="sw" data-c="" title="no colour (Alt+0)"><i></i>NONE</button></div>
-  <div class="shwrap"><table id="sheet"></table></div>
-  <p class="note shhelp">Like the sheet: click a cell and type, Enter saves it (Shift+Enter for a new line), Tab and the arrows move, Delete clears, Esc cancels. Shift+click picks a block to fill. Click a date to open that day below, with the lift list and the Bible.</p>
-  <h1 class="sect">WORKOUT <span class="note" id="logTab"></span></h1>
-  <div id="logWork"></div>
-  <h1 class="sect">BIBLE · M'CHEYNE <span class="note" id="logDay"></span></h1>
-  <div id="logBible"></div>
-  <div class="row logbar"><button id="logSave" type="button" disabled>SAVE TO THE SHEET</button><span class="note" id="logState"></span></div>
-  <p class="note">Straight into your Google sheets, through the relay. The phone keeps a copy of every day too, and if the relay can't be reached a save waits on the phone and goes later. Ctrl+S saves; [ and ] change the day.</p>
+
+  <div class="lp" data-p="work">
+    <div class="row shbar"><button id="shPrev" type="button" title="the week before">◂</button><span id="shWeek"></span><button id="shNext" type="button" title="the week after">▸</button><span class="note" id="shTab"></span>
+      <span class="grow1"></span>
+      <button type="button" class="sw" data-c="done" title="done (Alt+1)"><i style="background:#34a853"></i></button><button type="button" class="sw" data-c="rest" title="rest (Alt+2)"><i style="background:#fbbc04"></i></button><button type="button" class="sw" data-c="missed" title="missed (Alt+3)"><i style="background:#ea4335"></i></button><button type="button" class="sw" data-c="" title="no colour (Alt+0)"><i></i></button></div>
+    <div class="shwrap"><table id="sheet"></table></div>
+    <p class="note shhelp">Type in a cell, Enter saves. Pick cells and click a colour.</p>
+    <details id="logLifts"><summary>LIFT HELPER · <span id="logTab"></span> <span class="note">pick lifts from a list, see last time</span></summary>
+      <div id="logWork"></div>
+    </details>
+  </div>
+
+  <div class="lp hidden" data-p="bible">
+    <h1 class="sect">M'CHEYNE <span class="note" id="logDay"></span></h1>
+    <div id="logBible"></div>
+    <p class="note" id="bibleNote">Ticks save on their own.</p>
+  </div>
+
+  <div class="lp hidden" data-p="books">
+    <form id="logBookForm" class="row"><input id="lbkTitle" class="grow1" placeholder="add a book: title"><input id="lbkAuthor" placeholder="author"><button>ADD ▸</button></form>
+    <div class="msg" id="logBookMsg"></div>
+    <div id="books"></div>
+  </div>
+
+  <div class="row logbar hidden" id="logBar"><button id="logSave" type="button" disabled>SAVE ▸</button><span class="note" id="logState"></span></div>
   <datalist id="liftNames"></datalist>
-  <h1 class="sect">BOOKS</h1>
-  <form id="logBookForm" class="row"><input id="lbkTitle" class="grow1" placeholder="a book to read: title"><input id="lbkAuthor" placeholder="author (helps find it)"><button>ADD ▸</button></form>
-  <div class="msg" id="logBookMsg"></div>
-  <div id="books"></div>
 </div></section>
 
 <section id="diaryView" class="view hidden"><div class="page">
@@ -549,14 +574,13 @@
       <div class="rc-nav"><button id="dyPrev" type="button" title="the month before">◂</button><span id="dyMonth">…</span><button id="dyNext" type="button" title="the month after">▸</button></div>
       <div class="rc-opts">
         <span class="seg" id="dyKinds"><button data-k="all" class="on">ALL</button><button data-k="film">FILMS</button><button data-k="book">BOOKS</button><button data-k="song">MUSIC</button><button data-k="pod">PODS</button><button data-k="words">WORDS</button></span>
-        <span class="seg" id="dyModes"><button data-m="month" class="on">MONTH</button><button data-m="weeks">WEEKS</button></span>
-        <span class="seg" id="dyInks"><button data-i="colour">COLOUR</button><button data-i="dots">DOTS</button></span>
+        <button id="dyAddBtn" type="button">+ ADD AN ESSAY OR NOTE</button>
       </div>
     </div>
+    <div id="dyAddBox"></div>
     <div class="msg" id="dyMsg"></div>
     <div id="dyBody"></div>
-    <div class="rc-rule"></div>
-    <div id="dyFoot"></div>
+    <p class="dyline" id="dyFoot"></p>
   </div>
   <div id="dyDay"></div>
   <div id="dyFavs"></div>
@@ -891,7 +915,7 @@ let logD = null, logGot = null, logBusy = false;
 const isoDay = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
 const logShift = (n) => { const d = new Date(logD + "T12:00:00"); d.setDate(d.getDate() + n); return isoDay(d); };
 const LIFT = /^(\s*\d+[A-Za-z]?[.)]\s*)([^:]{2,80}?):\s*(.*)$/;
-function logDirty(on) { $("logView").classList.toggle("dirty", on); $("logSave").disabled = !on || logBusy; $("logState").textContent = on ? "not saved yet" : ""; }
+function logDirty(on) { $("logView").classList.toggle("dirty", on); $("logSave").disabled = !on || logBusy; $("logState").textContent = on ? "not saved yet" : ""; if (on && logPane === "work") $("logBar").classList.remove("hidden"); }
 function logNum(input, by) {                                  // the weight: the last number of the first set block ("3.6-8.115")
   const v = input.value, seg = v.match(/^\d+[.:](?:\([^)]*\)|[^.\s,]+)\.\d+(?:\.\d+)?/), m = seg && seg[0].match(/^(\d+[.:](?:\([^)]*\)|[^.\s,]+)\.)(\d+(?:\.\d+)?)$/);
   if (!m) return;
@@ -971,7 +995,7 @@ function renderLog(r) {
   $("logDate").textContent = d.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" }).toUpperCase();
   $("logToday").classList.toggle("hidden", logD === isoDay(new Date()));
   const W = r.workout || {}, F = W.fields || {}, work = $("logWork"); work.innerHTML = "";
-  $("logTab").textContent = W.tab ? "· " + W.tab : "";
+  $("logTab").textContent = d.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" }).toUpperCase();
   if (W.error) work.append(el("p", "msg bad", W.error));
   else if (!W.row) work.append(el("p", "note", "There's no row for this day in " + (W.tab || "the sheet") + " yet."));
   else {
@@ -998,10 +1022,11 @@ function renderLog(r) {
   else {
     for (const x of B.readings) {
       const lab = el("label", "reading" + (x.done ? " on" : "")), c = el("input"); c.type = "checkbox"; c.checked = x.done; c.className = "rd";
-      c.onchange = () => { lab.classList.toggle("on", c.checked); logDirty(true); };
+      c.onchange = () => { lab.classList.toggle("on", c.checked); logDirty(true); saveLog(); };
       lab.append(c, el("small", null, String(x.label).toLowerCase()), el("span", null, x.ref)); bb.append(lab);
     }
     const nf = el("div", "logf"); const ni = logField(nf, "notes", "bnotes", B.notes); ni.placeholder = "a line on what stood out"; bb.append(nf);
+    ni.addEventListener("change", () => saveLog());
   }
   const p = r.pending;
   logDirty(false);
@@ -1047,11 +1072,11 @@ async function saveLog() {
   try {
     const r = await api("/api/log/save", body);
     if (r.queued) { $("logState").textContent = ""; $("logMsg").className = "msg bad"; $("logMsg").textContent = "The relay didn't answer, so the phone is holding this save. It goes on its own."; logDirty(false); }
-    else { logBusy = false; renderLog(r); $("logState").textContent = "saved ✓ " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); if (shW === shMonday(logD)) loadSheet(logD); }
+    else { logBusy = false; renderLog(r); $("logState").textContent = "saved ✓ " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); setTimeout(() => { if (!$("logView").classList.contains("dirty")) $("logBar").classList.add("hidden"); }, 2200); if (body.bible) $("bibleNote").textContent = "saved ✓ " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); if (shW === shMonday(logD)) loadSheet(logD); }
   } catch (e) { $("logState").textContent = ""; $("logMsg").className = "msg bad"; $("logMsg").textContent = e.message; }
   logBusy = false; if ($("logView").classList.contains("dirty")) $("logSave").disabled = false;
 }
-$("logView").addEventListener("input", () => logDirty(true));
+$("logView").addEventListener("input", (e) => { if (e.target.closest("#logWork, #logBible")) logDirty(true); });
 $("logSave").addEventListener("click", saveLog);
 $("logPrev").addEventListener("click", () => logGo(-1));
 $("logNext").addEventListener("click", () => logGo(1));
@@ -1066,6 +1091,17 @@ document.addEventListener("keydown", (e) => {
   if (/input|textarea/i.test(e.target.tagName)) return;
   if (e.key === "[") logGo(-1); else if (e.key === "]") logGo(1);
 });
+
+// LOG: one pane at a time
+let logPane = localStorage.getItem("logPane") || "work";
+function logShowPane(p) {
+  logPane = p; localStorage.setItem("logPane", p);
+  for (const b of document.querySelectorAll("#logPanes button")) b.classList.toggle("on", b.dataset.p === p);
+  for (const x of document.querySelectorAll("#logView .lp")) x.classList.toggle("hidden", x.dataset.p !== p);
+  $("logBar").classList.toggle("hidden", p !== "work" || !$("logView").classList.contains("dirty"));
+}
+for (const b of document.querySelectorAll("#logPanes button")) b.onclick = () => logShowPane(b.dataset.p);
+logShowPane(logPane);
 
 // ---- the sheet: a week of the workout tab, every column, edited like the spreadsheet
 let shW = null, shGot = null, shCur = null, shAnchor = null, shEd = null;
@@ -1207,7 +1243,7 @@ $("shPrev").onclick = () => loadSheet(shAdd(shW, -7));
 $("shNext").onclick = () => loadSheet(shAdd(shW, 7));
 
 // ---- the diary: a month of covers (films, books, songs, podcasts, essays, notes), printed like a receipt
-let dyM = null, dyData = null, dyKind = "all", dyMode = "month", dySel = null, dyInk = localStorage.getItem("dyInk") || "colour", dyAdd = "note";
+let dyM = null, dyData = null, dyKind = "all", dyMode = "month", dySel = null, dyInk = "colour", dyAdd = "note";
 const DY_ORDER = { film: 0, book: 1, start: 2, read: 3, essay: 4, song: 5, pod: 6, note: 7 };
 const DY_WORD = { film: "FILM", book: "BOOK", start: "BEGUN", read: "PAGES", song: "SONGS", pod: "POD", essay: "ESSAY", note: "NOTE" };
 const DY_GROUP = { all: null, film: ["film"], book: ["book", "start", "read"], song: ["song"], pod: ["pod"], words: ["essay", "note"] };
@@ -1331,14 +1367,12 @@ function dyDraw() {
       sec.append(strip); body.append(sec);
     }
   }
-  // the month's total, like the bottom of a till roll
+  // the month in one line
   const all = Object.keys(dyData.days).filter(k => k.startsWith(dyM)), count = (k) => all.reduce((s, d) => s + dyData.days[d].filter(x => x.k === k).length, 0);
   const plays = all.reduce((s, d) => s + dyData.days[d].filter(x => x.k === "song").reduce((a, x) => a + (x.all || 0), 0), 0);
-  const foot = $("dyFoot"); foot.textContent = "";
   const pagesRead = all.reduce((s, d) => s + dyData.days[d].filter(x => x.k === "read").reduce((a, x) => a + (x.pages || 0), 0), 0);
-  const lines = [["FILMS", count("film")], ["BOOKS FINISHED", count("book")], ["PAGES READ", pagesRead], ["ESSAYS", count("essay")], ["PODCAST EPISODES", count("pod")], ["SONGS PLAYED", plays], ["NOTES", count("note")]].filter(l => l[1]);
-  for (const [a, b] of lines) { const r = el("div", "rc-total"); r.append(el("span", null, a), el("span", "lead"), el("span", null, String(b))); foot.append(r); }
-  const tot = el("div", "rc-total big"); tot.append(el("span", null, "DAYS WITH SOMETHING"), el("span", "lead"), el("span", null, all.filter(d => dyData.days[d].length).length + " / " + n)); foot.append(tot);
+  const bits = [[count("film"), "film", "films"], [count("book"), "book finished", "books finished"], [pagesRead, "page", "pages"], [count("essay"), "essay", "essays"], [count("pod"), "episode", "episodes"], [plays, "song", "songs"], [count("note"), "note", "notes"]].filter(b => b[0]);
+  $("dyFoot").textContent = bits.map(b => b[0] + " " + (b[0] === 1 ? b[1] : b[2])).join(" · ").toUpperCase() || "A QUIET MONTH";
   dyReceipt(); dyFavs();
 }
 
@@ -1388,6 +1422,9 @@ function dyReceipt() {
       if (x.k === "essay") { const h = el("button", null, x.fav ? "unheart" : "♥ favourite"); h.type = "button"; h.onclick = () => dyEntry(dySel, { op: "edit", id: x.id, fav: !x.fav }); mine.append(h); }
       const ed = el("button", null, "edit"); ed.type = "button";
       ed.onclick = () => { const v = prompt(x.k === "note" ? "Your note" : "A line on it", x.text || ""); if (v !== null) dyEntry(dySel, { op: "edit", id: x.id, text: v }); };
+      const mv = el("button", null, "change date"); mv.type = "button";
+      mv.onclick = () => { const di = el("input"); di.type = "date"; di.value = dySel; mv.replaceWith(di); di.focus(); di.onchange = () => { if (di.disabled || !di.value || di.value === dySel) return; di.disabled = true; dyEntry(dySel, { op: "move", id: x.id, to: di.value }); }; };
+      mine.append(mv);
       const rm = el("button", null, "remove"); rm.type = "button";
       rm.onclick = () => { if (confirm("Take this off the receipt?")) dyEntry(dySel, { op: "remove", id: x.id }); };
       mine.append(ed, rm); row.append(mine);
@@ -1402,27 +1439,36 @@ function dyReceipt() {
   r.append(el("div", "rc-c", "THANK YOU FOR PAYING ATTENTION"));
   box.append(r);
 
-  // write on the back: a note or an essay, on whichever day you choose
+}
+// + ADD: a note or an essay, on whatever day you pick (today unless you've picked a day)
+let dyAddOpen = false;
+function dyAddDraw() {
+  const box = $("dyAddBox"); box.textContent = "";
+  $("dyAddBtn").textContent = dyAddOpen ? "× CLOSE" : "+ ADD AN ESSAY OR NOTE";
+  if (!dyAddOpen) return;
   const add = el("div", "dyadd"), top = el("div", "row"), seg = el("span", "seg"), when = el("input");
-  when.type = "date"; when.value = dySel;
-  for (const [k, label] of [["note", "A NOTE"], ["essay", "AN ESSAY"]]) { const b = el("button", k === dyAdd ? "on" : null, label); b.type = "button"; b.onclick = () => { dyAdd = k; dyReceipt(); }; seg.append(b); }
-  top.append(seg, el("span", "grow1"), el("span", "note", "for "), when);
-  add.append(el("h3", null, "WRITE ON THE BACK"), top);
+  when.type = "date"; when.value = (dySel && dySel.startsWith(dyM)) ? dySel : isoDay(new Date());
+  for (const [k, label] of [["essay", "AN ESSAY"], ["note", "A NOTE"]]) { const b = el("button", k === dyAdd ? "on" : null, label); b.type = "button"; b.onclick = () => { dyAdd = k; dyAddDraw(); }; seg.append(b); }
+  top.append(seg, el("span", "grow1"), el("span", "note", dyAdd === "essay" ? "read on " : "for "), when);
+  add.append(top);
   const go = el("button", null, dyAdd === "note" ? "ADD THE NOTE" : "ADD THE ESSAY"); go.type = "button";
+  const done = () => { dyAddOpen = false; dyAddDraw(); };
   if (dyAdd === "note") {
     const ta = el("textarea"); ta.placeholder = "what happened, what you thought…";
-    go.onclick = () => dyEntry(when.value, { op: "add", k: "note", text: ta.value });
+    go.onclick = () => dyEntry(when.value, { op: "add", k: "note", text: ta.value }).then(done);
     add.append(ta, go);
   } else {
-    const ur = el("input"); ur.placeholder = "link (NYT, Substack…: the phone fills in the picture, title and author)";
-    const tt = el("input"); tt.placeholder = "title (optional with a link)"; const au = el("input"); au.placeholder = "who wrote it (optional with a link)";
+    const ur = el("input"); ur.placeholder = "link (the phone fills in the picture, title and author)";
+    const tt = el("input"); tt.placeholder = "title (if there's no link)"; const au = el("input"); au.placeholder = "who wrote it (if there's no link)";
     const ta = el("textarea"); ta.placeholder = "a line on why it stuck (optional)"; ta.style.minHeight = "3em";
-    const fv = el("label", "row"), cb = el("input"); cb.type = "checkbox"; fv.append(cb, el("span", null, "♥ one of my favourites"));
-    go.onclick = () => dyEntry(when.value, { op: "add", k: "essay", t: tt.value, a: au.value, url: ur.value.trim(), text: ta.value, fav: cb.checked }, ur.value.trim() ? "Reading the essay's page for its picture…" : "");
+    const fv = el("label", "row"), cb = el("input"); cb.type = "checkbox"; fv.append(cb, el("span", null, "♥ a favourite"));
+    go.onclick = () => dyEntry(when.value, { op: "add", k: "essay", t: tt.value, a: au.value, url: ur.value.trim(), text: ta.value, fav: cb.checked }, ur.value.trim() ? "Reading the essay's page for its picture…" : "").then(done);
     add.append(ur, tt, au, ta, fv, go);
   }
   box.append(add);
+  (add.querySelector("input:not([type=date]), textarea") || when).focus();
 }
+$("dyAddBtn").onclick = () => { dyAddOpen = !dyAddOpen; dyAddDraw(); };
 function dyFavs() {
   const fv = $("dyFavs"); fv.textContent = "";
   const favs = (dyData.favs || []).slice().sort((a, b) => b.d.localeCompare(a.d));
@@ -1445,13 +1491,12 @@ function dyFavs() {
 async function dyEntry(d, o, wait) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d || "")) { $("dyMsg").className = "msg bad"; $("dyMsg").textContent = "Pick a day for it first."; return; }
   $("dyMsg").className = "msg"; $("dyMsg").textContent = wait || "";
-  try { dyData = await api("/api/diary/entry", Object.assign({ d }, o)); $("dyMsg").textContent = ""; dySel = d; dyM = d.slice(0, 7); dyDraw(); }
+  try { dyData = await api("/api/diary/entry", Object.assign({ d }, o)); $("dyMsg").textContent = ""; const at = o.op === "move" ? o.to : d; dySel = at; dyM = at.slice(0, 7); dyDraw(); }
   catch (e) { $("dyMsg").className = "msg bad"; $("dyMsg").textContent = e.message; }
 }
 async function loadDiary(month) {
   dyM = month || dyM || isoDay(new Date()).slice(0, 7);
   if (!dySel || !dySel.startsWith(dyM)) dySel = isoDay(new Date()).startsWith(dyM) ? isoDay(new Date()) : null;
-  for (const b of document.querySelectorAll("#dyInks button")) b.classList.toggle("on", b.dataset.i === dyInk);
   $("dyMsg").className = "msg"; $("dyMsg").textContent = "";
   try { dyData = await api("/api/diary?month=" + dyM); dyDraw(); }
   catch (e) { $("dyMsg").className = "msg bad"; $("dyMsg").textContent = e.message; }
@@ -1460,8 +1505,6 @@ const dyShift = (n) => { const [y, m] = dyM.split("-").map(Number), d = new Date
 $("dyPrev").onclick = () => { dySel = null; loadDiary(dyShift(-1)); };
 $("dyNext").onclick = () => { dySel = null; loadDiary(dyShift(1)); };
 for (const b of document.querySelectorAll("#dyKinds button")) b.onclick = () => { dyKind = b.dataset.k; for (const x of b.parentNode.children) x.classList.toggle("on", x === b); if (dyData) dyDraw(); };
-for (const b of document.querySelectorAll("#dyModes button")) b.onclick = () => { dyMode = b.dataset.m; for (const x of b.parentNode.children) x.classList.toggle("on", x === b); if (dyData) dyDraw(); };
-for (const b of document.querySelectorAll("#dyInks button")) b.onclick = () => { dyInk = b.dataset.i; localStorage.setItem("dyInk", dyInk); for (const x of b.parentNode.children) x.classList.toggle("on", x === b); if (dyData) dyDraw(); };
 
 // ---- drop
 $("dropSend").addEventListener("click", async () => {
