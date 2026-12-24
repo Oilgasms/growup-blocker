@@ -43,6 +43,9 @@ final class Desk {
         JSONObject in = post && !body.isEmpty() ? new JSONObject(body) : new JSONObject();
         switch (path) {
             // ---- sent to the phone
+            // ---- the log: a day of the workout sheet and the M'Cheyne plan, through the relay
+            case "/api/log/day": return Log.get(c, p.get("d"));
+            case "/api/log/save": if (post) return Log.save(c, in); break;
             case "/api/drops": return new JSONObject().put("drops", Drops.all(c));
             case "/api/drop":
                 if (!post) return null;

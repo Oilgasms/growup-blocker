@@ -171,6 +171,26 @@
   /* reading */
   .cols2 { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; align-items: start; }
   @media (max-width: 860px) { .cols2 { grid-template-columns: 1fr; } }
+  /* the log */
+  .lognav h2 { margin: 0; min-width: 16ch; text-align: center; }
+  .logf { display: grid; grid-template-columns: 9ch 1fr; gap: 6px 10px; align-items: center; margin: 10px 0; }
+  .logf label { font-size: 12px; letter-spacing: .1em; color: var(--fade); text-transform: uppercase; }
+  .logf input { width: 100%; }
+  .logf .two { display: flex; gap: 10px; align-items: center; }
+  .logf .two input { width: 9ch; }
+  .lift { display: grid; grid-template-columns: minmax(12ch, 34%) 1fr auto; gap: 8px; align-items: center; padding: 5px 0; border-bottom: 1px dashed var(--line); }
+  .lift b { font-weight: 600; }
+  .lift .bump { display: flex; gap: 3px; }
+  .lift .bump button { padding: 3px 7px; font-size: 12px; box-shadow: none !important; }
+  .lift.said { grid-template-columns: 1fr; }
+  .lift.said input { color: var(--fade); border-color: var(--line); }
+  #logWork textarea { width: 100%; min-height: 16em; }
+  .reading { display: flex; gap: 10px; align-items: center; padding: 6px 0; border-bottom: 1px dashed var(--line); cursor: pointer; }
+  .reading input { width: 18px; height: 18px; }
+  .reading.on span { text-decoration: line-through; }
+  .reading small { color: var(--fade); width: 9ch; }
+  .logbar { margin-top: 18px; }
+  .dirty #logSave { background: var(--ink); color: var(--paper); }
   h1.sect { font-size: 13px; letter-spacing: .2em; margin: 18px 0 0; border-bottom: 2px solid var(--ink); padding-bottom: 4px; }
   .book .who { color: #555; font-size: 12px; padding-left: 16px; }
   .book { border-bottom: 1px dotted var(--line); padding: 8px 0; }
@@ -246,6 +266,7 @@
   <button class="tab" data-v="listsView">LISTS</button>
   <button class="tab" data-v="readView">READ &amp; WATCH</button>
   <button class="tab" data-v="frView">FRANÇAIS</button>
+  <button class="tab" data-v="logView">LOG</button>
   <button class="tab" data-v="calView">CALENDAR</button>
   <button class="tab" data-v="fromView">FROM PHONE</button>
   <span class="grow"></span>
@@ -367,6 +388,17 @@
   </form>
   <p class="note">accents: <span id="frKeys"></span></p>
   <div id="frMine"></div>
+</div></section>
+
+<section id="logView" class="view hidden"><div class="page">
+  <div class="row lognav"><button id="logPrev" type="button" title="the day before">◂</button><h2 id="logDate">…</h2><button id="logNext" type="button" title="the day after">▸</button><button id="logToday" type="button">TODAY</button></div>
+  <div class="msg" id="logMsg"></div>
+  <h1 class="sect">WORKOUT <span class="note" id="logTab"></span></h1>
+  <div id="logWork"></div>
+  <h1 class="sect">BIBLE · M'CHEYNE <span class="note" id="logDay"></span></h1>
+  <div id="logBible"></div>
+  <div class="row logbar"><button id="logSave" type="button" disabled>SAVE TO THE SHEET</button><span class="note" id="logState"></span></div>
+  <p class="note">Straight into your Google sheets, through the relay. The phone keeps a copy of every day too, and if the relay can't be reached a save waits on the phone and goes later. Ctrl+S saves; [ and ] change the day.</p>
 </div></section>
 
 <section id="calView" class="view hidden"><div class="page">
@@ -685,13 +717,140 @@ function show(v) {
   if (view === "notesView" && v !== view) flushNote();
   view = v;
   for (const b of document.querySelectorAll("#tabs .tab")) b.classList.toggle("on", b.dataset.v === v);
-  for (const id of ["app", "dropView", "notesView", "listsView", "readView", "frView", "calView", "fromView"]) $(id).classList.toggle("hidden", id !== v);
-  ({ dropView: loadDrops, notesView: loadNotes, listsView: loadLists, readView: () => { loadBooks(); loadWatch(); loadLb(); }, frView: loadFrench, calView: loadCal, fromView: loadFrom })[v]?.();
+  for (const id of ["app", "dropView", "notesView", "listsView", "readView", "frView", "logView", "calView", "fromView"]) $(id).classList.toggle("hidden", id !== v);
+  ({ dropView: loadDrops, notesView: loadNotes, listsView: loadLists, readView: () => { loadBooks(); loadWatch(); loadLb(); }, frView: loadFrench, logView: loadLog, calView: loadCal, fromView: loadFrom })[v]?.();
   if (v === "app") $("text").focus();
   const pg = document.querySelector("#" + v + " .page");      // the page feeds out like a receipt
   if (pg) reprint(pg, "feed");
   stampTime();
 }
+
+// ---- the log: a day of the workout sheet and the M'Cheyne plan
+let logD = null, logGot = null, logBusy = false;
+const isoDay = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+const logShift = (n) => { const d = new Date(logD + "T12:00:00"); d.setDate(d.getDate() + n); return isoDay(d); };
+const LIFT = /^(\s*\d+[A-Za-z]?[.)]\s*)([^:]{2,80}?):\s*(.*)$/;
+function logDirty(on) { $("logView").classList.toggle("dirty", on); $("logSave").disabled = !on || logBusy; $("logState").textContent = on ? "not saved yet" : ""; }
+function logNum(input, by) {                                  // the weight: the last number of the first set block ("3.6-8.115")
+  const v = input.value, seg = v.match(/^\d+[.:](?:\([^)]*\)|[^.\s,]+)\.\d+(?:\.\d+)?/), m = seg && seg[0].match(/^(\d+[.:](?:\([^)]*\)|[^.\s,]+)\.)(\d+(?:\.\d+)?)$/);
+  if (!m) return;
+  const n = Math.max(0, +m[2] + by);
+  input.value = m[1] + (Math.round(n * 10) / 10) + v.slice(seg[0].length);
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+}
+function logField(box, label, key, value, wide) {
+  const l = el("label", null, label), i = el("input"); i.value = value || ""; i.dataset.k = key;
+  if (wide === false) { i.inputMode = "decimal"; }
+  box.append(l, i); return i;
+}
+function logLines(notes) {
+  const box = el("div"); box.id = "logLines";
+  for (const line of String(notes || "").split("\n")) {
+    const m = line.match(LIFT), row = el("div", "lift" + (m ? "" : " said")), i = el("input");
+    if (m) {
+      const name = el("b", null, (m[1].trim() + " " + m[2].trim()).trim());
+      i.value = m[3]; i.dataset.pre = m[1] + m[2] + ": ";
+      i.title = "sets.reps.weight — change it to what you did";
+      const bump = el("div", "bump"), down = el("button", null, "−5"), up = el("button", null, "+5");
+      down.type = up.type = "button"; down.title = up.title = "the weight, by 5";
+      down.onclick = () => logNum(i, -5); up.onclick = () => logNum(i, 5);
+      bump.append(down, up); row.append(name, i, bump);
+    } else { i.value = line; i.dataset.pre = ""; row.append(i); }
+    box.append(row);
+  }
+  const add = el("button", null, "+ a line"); add.type = "button";
+  add.onclick = () => { const row = el("div", "lift said"), i = el("input"); i.dataset.pre = ""; i.placeholder = "e.g. 3A. Cable Curl: 3.12.50"; row.append(i); box.insertBefore(row, add); i.focus(); logDirty(true); };
+  box.append(add);
+  return box;
+}
+function logNotes() {
+  const raw = $("logRaw");
+  if (raw && !raw.classList.contains("hidden")) return raw.value;
+  return [...document.querySelectorAll("#logLines input")].map(i => i.dataset.pre + i.value).join("\n").replace(/\n+$/, "");
+}
+function renderLog(r) {
+  logGot = r;
+  const d = new Date(logD + "T12:00:00");
+  $("logDate").textContent = d.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" }).toUpperCase();
+  $("logToday").classList.toggle("hidden", logD === isoDay(new Date()));
+  const W = r.workout || {}, F = W.fields || {}, work = $("logWork"); work.innerHTML = "";
+  $("logTab").textContent = W.tab ? "· " + W.tab : "";
+  if (W.error) work.append(el("p", "msg bad", W.error));
+  else if (!W.row) work.append(el("p", "note", "There's no row for this day in " + (W.tab || "the sheet") + " yet."));
+  else {
+    const top = el("div", "logf");
+    logField(top, "session", "morning", F.morning);
+    if ("lunch" in F) logField(top, "lunch", "lunch", F.lunch);
+    if ("evening" in F) logField(top, "evening", "evening", F.evening);
+    if ("bike" in F) logField(top, "bike", "bike", F.bike);
+    const l2 = el("label", null, "weigh-in"), two = el("div", "two");
+    for (const [k, ph] of [["weight", "lb"], ["drinks", "drinks"]]) if (k in F) { const i = el("input"); i.value = F[k]; i.dataset.k = k; i.placeholder = ph; i.inputMode = "decimal"; two.append(i, el("span", "note", ph)); }
+    top.append(l2, two);
+    work.append(top, logLines(F.notes));
+    const raw = el("textarea", "hidden"); raw.id = "logRaw"; raw.value = F.notes || "";
+    const tog = el("button", null, "edit as text"); tog.type = "button";
+    tog.onclick = () => { const on = raw.classList.contains("hidden"); if (on) raw.value = logNotes(); raw.classList.toggle("hidden", !on); $("logLines").classList.toggle("hidden", on); tog.textContent = on ? "edit line by line" : "edit as text"; if (!on) { const nb = logLines(raw.value); $("logLines").replaceWith(nb); } };
+    work.append(el("div", "row", ""), raw); work.lastChild.previousSibling.append(tog);
+  }
+  const B = r.bible || {}, bb = $("logBible"); bb.innerHTML = "";
+  $("logDay").textContent = B.day ? "· day " + B.day : "";
+  if (B.error) bb.append(el("p", "msg bad", B.error));
+  else if (!B.row) bb.append(el("p", "note", "No readings on the plan for this day."));
+  else {
+    for (const x of B.readings) {
+      const lab = el("label", "reading" + (x.done ? " on" : "")), c = el("input"); c.type = "checkbox"; c.checked = x.done; c.className = "rd";
+      c.onchange = () => { lab.classList.toggle("on", c.checked); logDirty(true); };
+      lab.append(c, el("small", null, String(x.label).toLowerCase()), el("span", null, x.ref)); bb.append(lab);
+    }
+    const nf = el("div", "logf"); const ni = logField(nf, "notes", "bnotes", B.notes); ni.placeholder = "a line on what stood out"; bb.append(nf);
+  }
+  const p = r.pending;
+  logDirty(false);
+  $("logMsg").className = "msg" + (r.offline || p ? " bad" : "");
+  $("logMsg").textContent = r.offline ? "The relay can't be reached: this is the phone's last copy of the day." : p ? "A save for this day is waiting on the phone and goes when the relay answers." : "";
+}
+async function loadLog(d) {
+  logD = d || logD || isoDay(new Date());
+  $("logMsg").className = "msg"; $("logMsg").textContent = "asking the sheet…";
+  try { renderLog(await api("/api/log/day?d=" + logD)); }
+  catch (e) { $("logWork").innerHTML = ""; $("logBible").innerHTML = ""; $("logMsg").className = "msg bad"; $("logMsg").textContent = e.message; }
+}
+async function saveLog() {
+  if (!logGot || logBusy) return;
+  const F = (logGot.workout || {}).fields || {}, w = {}, B = logGot.bible || {};
+  for (const i of document.querySelectorAll("#logWork input[data-k]")) if ((F[i.dataset.k] || "") !== i.value) w[i.dataset.k] = i.value;
+  if ((logGot.workout || {}).row) { const n = logNotes(); if (n !== (F.notes || "")) w.notes = n; }
+  const body = { d: logD };
+  if (Object.keys(w).length) body.workout = w;
+  if (B.row) {
+    const done = [...document.querySelectorAll("#logBible .rd")].map(c => c.checked), ni = document.querySelector("#logBible input[data-k=bnotes]");
+    const changed = done.some((v, i) => v !== B.readings[i].done) || (ni && ni.value !== (B.notes || ""));
+    if (changed) body.bible = { done, notes: ni ? ni.value : undefined };
+  }
+  if (!body.workout && !body.bible) { logDirty(false); return; }
+  logBusy = true; $("logSave").disabled = true; $("logState").textContent = "saving…";
+  try {
+    const r = await api("/api/log/save", body);
+    if (r.queued) { $("logState").textContent = ""; $("logMsg").className = "msg bad"; $("logMsg").textContent = "The relay didn't answer, so the phone is holding this save. It goes on its own."; logDirty(false); }
+    else { logBusy = false; renderLog(r); $("logState").textContent = "saved ✓ " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); }
+  } catch (e) { $("logState").textContent = ""; $("logMsg").className = "msg bad"; $("logMsg").textContent = e.message; }
+  logBusy = false; if ($("logView").classList.contains("dirty")) $("logSave").disabled = false;
+}
+$("logView").addEventListener("input", () => logDirty(true));
+$("logSave").addEventListener("click", saveLog);
+$("logPrev").addEventListener("click", () => logGo(-1));
+$("logNext").addEventListener("click", () => logGo(1));
+$("logToday").addEventListener("click", () => logGo(0));
+function logGo(n) {
+  if ($("logView").classList.contains("dirty") && !confirm("This day has changes you haven't saved. Leave them?")) return;
+  loadLog(n ? logShift(n) : isoDay(new Date()));
+}
+document.addEventListener("keydown", (e) => {
+  if (view !== "logView") return;
+  if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); saveLog(); return; }
+  if (/input|textarea/i.test(e.target.tagName)) return;
+  if (e.key === "[") logGo(-1); else if (e.key === "]") logGo(1);
+});
 
 // ---- drop
 $("dropSend").addEventListener("click", async () => {

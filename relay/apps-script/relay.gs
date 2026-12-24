@@ -17,6 +17,10 @@
  * The link is a key: anyone with the whole link can use your phone's computer page. Run setupRelay again
  * to make a new one (the old one stops working; put the new one on the phone).
  *
+ * The log: the computer page's LOG tab reads and writes a day of your workout sheet and your M'Cheyne
+ * ticks through here (the phone asks; this script, as you, touches the sheets). Run setupLog once to
+ * give it access to them.
+ *
  * The mixtape: the phone also sends its weekly top 10 here once a day. Run setupMixtape once to get a
  * read-only link to it (for the Yukon town's record corner): it shows the songs, never the phone.
  */
@@ -140,6 +144,9 @@ function doPost(e) {
     return out_({ ok: true });
   }
   if (b.v === "mixtape") return out_(mixtapeIn_(b));
+  if (b.v === "sheet") {
+    try { return out_(sheetOp_(b)); } catch (x) { return out_({ error: "The sheet said: " + (x && x.message || x) }); }
+  }
   return out_({ error: "?" });
 }
 
@@ -345,3 +352,109 @@ var PAGE = [
   "})();",
   "</script></body></html>"
 ].join("\n");
+
+
+// ---- the log: one day of the workout sheet and the M'Cheyne plan, read and written
+var LOG_WORKOUT_ID = "1ezfrNTfIvEWl_mphezu3zOHHLqCIJjRi4sE3gAHbHho";
+var LOG_BIBLE_ID = "18H8UIzPnUcA-tuPPp8i17TbBM9CE_TSY3s4U0hl5XuA";
+var LOG_FIELDS = ["bike", "morning", "lunch", "evening", "notes", "drinks", "weight"];
+var LOG_WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+
+function sheetOp_(b) {
+  var d = String(b.d || "");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return { error: "Which day?" };
+  if (b.op === "save") {
+    var w = workoutDay_(d);
+    if (b.workout && w.row) {
+      for (var k in b.workout) {
+        if (LOG_FIELDS.indexOf(k) < 0 || w.cols[k] == null) continue;
+        var v = b.workout[k];
+        if ((k === "weight" || k === "drinks") && /^\s*-?\d+(\.\d+)?\s*$/.test(String(v))) v = Number(v);
+        w.sheet.getRange(w.row, w.cols[k] + 1).setValue(v == null ? "" : v);
+      }
+    }
+    var bb = bibleDay_(d);
+    if (b.bible && bb.row) {
+      (b.bible.done || []).forEach(function (on, i) { if (bb.readings[i]) bb.sheet.getRange(bb.row, bb.readings[i].col + 1).setValue(!!on); });
+      if (b.bible.notes != null && bb.notesCol != null) bb.sheet.getRange(bb.row, bb.notesCol + 1).setValue(String(b.bible.notes));
+    }
+    SpreadsheetApp.flush();
+  }
+  return { d: d, workout: shown_(workoutDay_(d)), bible: shown_(bibleDay_(d)), at: Date.now() };
+}
+
+function shown_(o) { var c = {}; for (var k in o) if (k !== "sheet" && k !== "cols") c[k] = o[k]; return c; }
+
+function cellText_(v, tz) {
+  if (v == null) return "";
+  if (v instanceof Date) return Utilities.formatDate(v, tz, "yyyy-MM-dd");
+  return String(v);
+}
+
+/** The day's row in the newest "Phase" tab: its cells by name, and where they are. */
+function workoutDay_(d) {
+  var ss = SpreadsheetApp.openById(LOG_WORKOUT_ID), tz = ss.getSpreadsheetTimeZone();
+  var tabs = ss.getSheets().filter(function (s) { return /^phase\s*\d+/i.test(s.getName()); });
+  tabs.sort(function (a, c) { return Number(c.getName().match(/\d+/)[0]) - Number(a.getName().match(/\d+/)[0]); });
+  var sheet = tabs[0];
+  if (!sheet) return { error: "No Phase tab in the workout sheet." };
+  var rows = sheet.getDataRange().getValues(), cols = {};
+  for (var i = 0; i < Math.min(rows.length, 15); i++) {
+    var names = rows[i].map(function (c) { return String(c == null ? "" : c).trim().toLowerCase(); });
+    if (names.indexOf("morning") < 0 || names.indexOf("notes") < 0) continue;
+    LOG_FIELDS.forEach(function (n) { var at = names.indexOf(n); if (at >= 0) cols[n] = at; });
+    break;
+  }
+  if (cols.morning == null) return { error: "Couldn't find the Morning and Notes columns." };
+  var weekStart = null, found = -1;
+  for (var r = 0; r < rows.length && found < 0; r++) {
+    var a = rows[r][0], next = rows[r + 1] || [];
+    if (a instanceof Date) {
+      var k = Utilities.formatDate(a, tz, "yyyy-MM-dd");
+      var header = String(rows[r][cols.morning] || "").trim().toLowerCase() === "morning" ||
+        (!rows[r][cols.morning] && !rows[r][cols.notes] && LOG_WEEKDAYS.indexOf(String(next[0]).trim().toLowerCase()) >= 0);
+      if (header) { weekStart = k; continue; }
+      if (k === d) found = r;
+      continue;
+    }
+    var s = String(a == null ? "" : a).trim(), m = s.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/);
+    if (m) { weekStart = m[3] + "-" + ("0" + m[1]).slice(-2) + "-" + ("0" + m[2]).slice(-2); continue; }
+    var wd = LOG_WEEKDAYS.indexOf(s.toLowerCase());
+    if (wd >= 0 && weekStart) {
+      var t = new Date(Date.parse(weekStart + "T12:00:00Z") + wd * 864e5).toISOString().slice(0, 10);
+      if (t === d) found = r;
+    }
+  }
+  var out = { sheet: sheet, cols: cols, tab: sheet.getName(), row: found >= 0 ? found + 1 : 0, fields: {} };
+  if (found >= 0) for (var n in cols) out.fields[n] = cellText_(rows[found][cols[n]], tz);
+  return out;
+}
+
+/** The day's four readings on the M'Cheyne plan, with their ticks. */
+function bibleDay_(d) {
+  var ss = SpreadsheetApp.openById(LOG_BIBLE_ID), tz = ss.getSpreadsheetTimeZone();
+  var sheet = ss.getSheets().filter(function (s) { return /cheyne\s*plan/i.test(s.getName().replace(/[^A-Za-z ]/g, "")); })[0];
+  if (!sheet) return { error: "No M'Cheyne Plan tab in the Bible sheet." };
+  var rows = sheet.getDataRange().getValues(), head = rows[0].map(function (c) { return String(c).trim().toLowerCase(); });
+  var dateCol = head.indexOf("date"), notesCol = head.indexOf("notes"), dayCol = head.indexOf("day"), readings = [];
+  head.forEach(function (h, i) { if (/^(family|secret)\s*\d/.test(h) && head[i + 1] === "done") readings.push({ label: rows[0][i], col: i + 1, refCol: i }); });
+  var out = { sheet: sheet, row: 0, readings: [], notesCol: notesCol >= 0 ? notesCol : null };
+  for (var r = 1; r < rows.length; r++) {
+    if (!(rows[r][dateCol] instanceof Date) || Utilities.formatDate(rows[r][dateCol], tz, "yyyy-MM-dd") !== d) continue;
+    out.row = r + 1;
+    out.day = dayCol >= 0 ? rows[r][dayCol] : null;
+    out.notes = notesCol >= 0 ? cellText_(rows[r][notesCol], tz) : "";
+    out.readings = readings.map(function (x) { return { label: x.label, ref: String(rows[r][x.refCol]), done: rows[r][x.col] === true, col: x.col }; });
+    break;
+  }
+  return out;
+}
+
+/** Run once from the editor (and approve): lets this script read and write your workout and Bible sheets. */
+function setupLog() {
+  var w = workoutDay_(Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd"));
+  var b = bibleDay_(Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd"));
+  Logger.log("Workout sheet: " + (w.error || "tab " + w.tab + (w.row ? ", today is row " + w.row : ", no row for today")) +
+    "\nBible sheet: " + (b.error || (b.row ? "today is row " + b.row + ": " + b.readings.map(function (x) { return x.ref; }).join(", ") : "no row for today")) +
+    "\nAll set. Now Deploy > Manage deployments > edit > Version: New version > Deploy.");
+}

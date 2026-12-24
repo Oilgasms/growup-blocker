@@ -1,0 +1,142 @@
+package com.growup.launcher;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+import org.json.JSONObject;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.Iterator;
+
+/**
+ * The LOG tab on the computer page: a day of your workout sheet (the session, each lift, weight, drinks) and
+ * that day's four M'Cheyne readings. The phone asks your relay script, which reads and writes the sheets as you.
+ * The phone keeps its own copy of every day you look at or save (files/log/2026-12-24.json), and a save that
+ * can't get through waits here and goes the next time the log is used, or the launcher is opened.
+ */
+final class Log {
+    private Log() {}
+
+    private static SharedPreferences prefs(Context c) { return c.getSharedPreferences("log", Context.MODE_PRIVATE); }
+
+    private static JSONObject ask(Context c, JSONObject req) throws Exception {
+        String u = Relay.url(c);
+        if (u == null) throw new IllegalStateException("norelay");
+        req.put("v", "sheet").put("t", Relay.param(u, "t"));
+        return new JSONObject(Relay.post(u.substring(0, u.indexOf('?')), req.toString(), 40_000));
+    }
+
+    private static boolean day(String d) { return d != null && d.matches("\\d{4}-\\d{2}-\\d{2}"); }
+
+    /** GET /api/log/day?d=2026-12-24 */
+    static JSONObject get(Context c, String d) {
+        if (!day(d)) return Desk.err("Which day?");
+        flush(c);
+        try {
+            JSONObject r = ask(c, new JSONObject().put("op", "day").put("d", d));
+            if (r.has("error")) return Desk.err(r.optString("error"));
+            keep(c, d, r);
+            return mark(c, r, d);
+        } catch (IllegalStateException e) {
+            return Desk.err("Put your relay link on the phone first: APPS > texts on computer > add a relay link.");
+        } catch (Exception e) {
+            JSONObject had = kept(c, d);                                       // offline: what the phone last saw
+            if (had != null) { try { return mark(c, had, d).put("offline", true); } catch (Exception ignored) {} }
+            return Desk.err("Couldn't reach your relay script just now. Try again in a minute.");
+        }
+    }
+
+    /** POST /api/log/save {d, workout:{field:value…}, bible:{done:[…], notes}} — only what changed. */
+    static JSONObject save(Context c, JSONObject in) {
+        String d = in.optString("d");
+        if (!day(d)) return Desk.err("Which day?");
+        try {
+            JSONObject req = new JSONObject().put("op", "save").put("d", d);
+            if (in.has("workout")) req.put("workout", in.getJSONObject("workout"));
+            if (in.has("bible")) req.put("bible", in.getJSONObject("bible"));
+            try {
+                JSONObject r = ask(c, req);
+                if (r.has("error")) return Desk.err(r.optString("error"));
+                drop(c, d);
+                keep(c, d, r);
+                return r.put("saved", true);
+            } catch (IllegalStateException e) {
+                return Desk.err("Put your relay link on the phone first: APPS > texts on computer > add a relay link.");
+            } catch (Exception e) {
+                queue(c, d, req);                                              // keep it; it goes later
+                return new JSONObject().put("queued", true).put("d", d);
+            }
+        } catch (Exception e) {
+            return Desk.err("The phone couldn't read that.");
+        }
+    }
+
+    // ---- saves waiting for the relay (newer edits to the same day fold into the waiting one)
+    private static synchronized void queue(Context c, String d, JSONObject req) throws Exception {
+        JSONObject all = new JSONObject(prefs(c).getString("pending", "{}"));
+        JSONObject had = all.optJSONObject(d);
+        if (had != null) {
+            for (String part : new String[] { "workout", "bible" }) {
+                JSONObject now = req.optJSONObject(part), old = had.optJSONObject(part);
+                if (now == null) { if (old != null) req.put(part, old); continue; }
+                if (old == null) continue;
+                for (Iterator<String> it = old.keys(); it.hasNext(); ) { String k = it.next(); if (!now.has(k)) now.put(k, old.get(k)); }
+            }
+        }
+        all.put(d, req);
+        prefs(c).edit().putString("pending", all.toString()).apply();
+    }
+
+    private static synchronized void drop(Context c, String d) {
+        try {
+            JSONObject all = new JSONObject(prefs(c).getString("pending", "{}"));
+            all.remove(d);
+            prefs(c).edit().putString("pending", all.toString()).apply();
+        } catch (Exception ignored) {}
+    }
+
+    /** Send any saves that are waiting. Safe from any thread (it does network: not the UI thread). */
+    static void flush(Context c) {
+        JSONObject all;
+        try { all = new JSONObject(prefs(c).getString("pending", "{}")); } catch (Exception e) { return; }
+        for (Iterator<String> it = all.keys(); it.hasNext(); ) {
+            String d = it.next();
+            try {
+                JSONObject r = ask(c, all.getJSONObject(d));
+                if (!r.has("error")) { drop(c, d); keep(c, d, r); }
+            } catch (Exception e) { return; }                                  // still can't: try next time
+        }
+    }
+
+    static void flushSoon(final Context c) {
+        try { if (new JSONObject(prefs(c).getString("pending", "{}")).length() == 0) return; } catch (Exception e) { return; }
+        new Thread(() -> flush(c.getApplicationContext()), "log-flush").start();
+    }
+
+    private static JSONObject mark(Context c, JSONObject r, String d) throws Exception {
+        JSONObject all = new JSONObject(prefs(c).getString("pending", "{}"));
+        if (all.has(d)) r.put("pending", all.getJSONObject(d));
+        return r;
+    }
+
+    // ---- the phone's own copy
+    private static File file(Context c, String d) { return new File(new File(c.getFilesDir(), "log"), d + ".json"); }
+
+    private static void keep(Context c, String d, JSONObject r) {
+        try {
+            File f = file(c, d);
+            f.getParentFile().mkdirs();
+            try (FileOutputStream o = new FileOutputStream(f)) { o.write(r.toString().getBytes(StandardCharsets.UTF_8)); }
+        } catch (Exception ignored) {}
+    }
+
+    private static JSONObject kept(Context c, String d) {
+        try {
+            File f = file(c, d);
+            if (!f.exists()) return null;
+            return new JSONObject(new String(java.nio.file.Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8));
+        } catch (Exception e) { return null; }
+    }
+}
