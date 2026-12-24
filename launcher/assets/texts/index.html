@@ -204,48 +204,99 @@
   .reading small { color: var(--fade); width: 9ch; }
   .logbar { margin-top: 18px; }
   .dirty #logSave { background: var(--ink); color: var(--paper); }
-  /* the diary */
-  .seg { display: inline-flex; }
-  .seg button { box-shadow: none !important; padding: 4px 9px; font-size: 12px; letter-spacing: .08em; }
+  /* the LOG tab's sheet */
+  .shbar { gap: 6px; align-items: center; margin-bottom: 8px; }
+  .shbar button { box-shadow: none !important; padding: 3px 8px; font-size: 11px; letter-spacing: .08em; }
+  .shbar .sw i { display: inline-block; width: 10px; height: 10px; margin-right: 5px; border: 1px solid var(--ink); vertical-align: -1px; }
+  .shwrap { overflow: auto; max-height: 70vh; border: 1.5px solid var(--ink); background: #fff; position: relative; }
+  #sheet { border-collapse: separate; border-spacing: 0; font-size: 12.5px; min-width: 100%; }
+  #sheet th, #sheet td { border-right: 1px solid #d6d6d6; border-bottom: 1px solid #d6d6d6; padding: 3px 6px; vertical-align: top; min-width: 74px; max-width: 220px; height: 22px; }
+  #sheet th { position: sticky; top: 0; z-index: 2; background: #f1f1f1; font-weight: 600; font-size: 11px; text-align: left; letter-spacing: .04em; white-space: nowrap; }
+  #sheet td { cursor: cell; white-space: pre-wrap; overflow: hidden; }
+  #sheet td .v { display: block; max-height: 2.7em; overflow: hidden; line-height: 1.35; }
+  #sheet td.wide { min-width: 340px; max-width: 460px; }
+  #sheet .rh { position: sticky; left: 0; z-index: 1; background: #f7f7f7; cursor: pointer; white-space: nowrap; font-weight: 600; min-width: 92px; }
+  #sheet th.rh { z-index: 3; }
+  #sheet tr.on .rh { background: var(--ink); color: #fff; }
+  #sheet tr.today .rh::after { content: " ●"; }
+  #sheet tr.none td:not(.rh) { background: repeating-linear-gradient(135deg, #fff 0 6px, #f3f3f3 6px 7px); cursor: not-allowed; }
+  #sheet td.f-done { background: #34a853; color: #fff; } #sheet td.f-rest { background: #fbbc04; } #sheet td.f-missed { background: #ea4335; color: #fff; }
+  #sheet td.in { box-shadow: inset 0 0 0 9999px #1a73e81f; }
+  #sheet td.cur { outline: 2px solid #1a73e8; outline-offset: -2px; }
+  #sheet td.saving .v { opacity: .5; font-style: italic; }
+  #sheet td.queued .v { text-decoration: underline dotted; }
+  #sheet td.bad { outline: 2px solid #ea4335; outline-offset: -2px; }
+  .shed { position: absolute; z-index: 5; font: inherit; font-size: 12.5px; padding: 3px 6px; border: 2px solid #1a73e8; background: #fff; resize: none; line-height: 1.35; box-shadow: 0 4px 14px #0003; }
+
+  /* the diary: a till receipt */
+  #diaryView { background: #e9e9e6; }
+  #diaryView .page { max-width: 1400px; }
+  #dyPaper { max-width: 1340px; }
+  .dycell .n { font-size: 14px; padding: 2px 7px; }
+  .dycell .tt { font-size: 12.5px; inset: 26px 8px 16px; }
+  .dyadd .row { flex-wrap: nowrap; align-items: center; }
+  .seg { display: inline-flex; flex-wrap: wrap; }
+  .seg button { box-shadow: none !important; padding: 3px 8px; font-size: 11px; letter-spacing: .08em; border-radius: 0; }
   .seg button + button { border-left: 0; }
   .seg button.on { background: var(--ink); color: var(--paper); }
-  .dygrid { display: grid; grid-template-columns: repeat(7, 1fr); border: 1.5px solid var(--ink); border-radius: 10px; overflow: hidden; margin-top: 10px; }
-  .dygrid .wd { text-align: center; font-size: 11px; letter-spacing: .12em; padding: 5px 0; border-bottom: 1.5px solid var(--ink); color: var(--fade); }
-  .dycell { position: relative; aspect-ratio: 1 / 1; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--paper) center / cover no-repeat; cursor: pointer; overflow: hidden; }
-  .dycell:nth-child(7n) { border-right: 0; }
-  .dycell.off { background: repeating-linear-gradient(135deg, transparent 0 6px, #0000000a 6px 7px); cursor: default; }
-  .dycell .n { position: absolute; top: 4px; right: 6px; font-size: 12px; font-weight: 600; }
-  .dycell.pic .n { color: #fff; text-shadow: 0 0 3px #000, 0 0 6px #000; }
-  .dycell .ks { position: absolute; bottom: 4px; left: 5px; display: flex; gap: 3px; }
-  .dycell .full { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-  .dycell .n, .dycell .ks { z-index: 1; }
-  .dycell .tt { position: absolute; inset: 22px 6px 16px; font-size: 11px; line-height: 1.25; overflow: hidden; color: var(--ink); }
-  .dycell .ks i { display: block; flex: none; width: 8px; height: 8px; border-radius: 50%; border: 1px solid #fff; box-shadow: 0 0 2px #000; }
-  .ks i.film { background: #ea4335; } .ks i.book, .ks i.start { background: #34a853; } .ks i.song { background: #4285f4; } .ks i.pod { background: #a142f4; } .ks i.essay { background: #111; } .ks i.note { background: #fbbc04; }
-  #dyDay .mine { display: flex; gap: 6px; margin-top: 6px; } #dyDay .mine button { padding: 2px 8px; font-size: 11px; box-shadow: none !important; }
-  #dyDay .txt { white-space: pre-wrap; margin-top: 2px; }
-  .dyadd { margin-top: 14px; border: 1.5px dashed var(--ink); padding: 10px; border-radius: 8px; display: grid; gap: 8px; }
-  .dyadd textarea { width: 100%; min-height: 5em; }
-  #dyDay .item .ph.big { font-size: 26px; color: var(--ink); }
-  #dyDay a, #dyFavs a { color: inherit; text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
-  .dyfav { display: grid; grid-template-columns: 9ch 1fr; gap: 10px; padding: 6px 0; border-bottom: 1px dashed var(--line); }
-  .dycell.today { outline: 2.5px solid var(--ink); outline-offset: -3px; }
-  .dycell.sel { outline: 3px solid #ffe680; outline-offset: -4px; }
-  .dycell:hover:not(.off) { filter: brightness(1.06); }
-  .dyweek h3 { font: 600 14px/1 Georgia, serif; letter-spacing: .14em; margin: 22px 0 8px; text-transform: uppercase; }
-  .dyweek h3 em { font-weight: 400; text-transform: none; letter-spacing: 0; }
-  .dystrip { display: grid; grid-template-columns: repeat(7, minmax(110px, 1fr)); border: 1.5px solid var(--ink); border-radius: 10px; overflow-x: auto; }
-  .dystrip > div { border-right: 1px solid var(--line); padding: 6px; min-height: 150px; cursor: pointer; }
+  .rcpt { --zig: 9px; background: #fff; max-width: 820px; margin: 8px auto 0; padding: 26px 26px 30px; position: relative;
+    filter: drop-shadow(0 1px 1px #0002) drop-shadow(0 6px 14px #0001);
+    -webkit-mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / calc(var(--zig) * 2) 51% repeat-x,
+                  conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg) top / calc(var(--zig) * 2) 51% repeat-x;
+            mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / calc(var(--zig) * 2) 51% repeat-x,
+                  conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg) top / calc(var(--zig) * 2) 51% repeat-x; }
+  .rc-head { text-align: center; }
+  .rc-title { font: 700 26px/1 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .35em; padding-left: .35em; }
+  .rc-nav { display: flex; justify-content: center; align-items: center; gap: 14px; margin: 10px 0 12px; font-size: 13px; letter-spacing: .25em; }
+  .rc-nav button { box-shadow: none !important; padding: 0 8px; border: 0; font-size: 16px; }
+  .rc-opts { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
+  .rc-rule { border-top: 2px dashed var(--ink); margin: 16px 0; opacity: .75; }
+  .dygrid { display: grid; grid-template-columns: repeat(7, 1fr); border-top: 2px dashed var(--ink); border-left: 1px dashed #999; margin-top: 16px; }
+  .dygrid .wd { text-align: center; font-size: 11px; letter-spacing: .2em; padding: 6px 0; border-bottom: 2px dashed var(--ink); border-right: 1px dashed #999; }
+  .dycell { position: relative; aspect-ratio: 1 / 1; border-right: 1px dashed #999; border-bottom: 1px dashed #999; background: #fff; cursor: pointer; overflow: hidden; }
+  .dycell.off { background: repeating-linear-gradient(135deg, transparent 0 5px, #0000000d 5px 6px); cursor: default; }
+  .dycell .full { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; image-rendering: auto; }
+  .dycell .n { position: absolute; top: 0; left: 0; z-index: 1; background: #fff; font-size: 11px; font-weight: 700; padding: 1px 5px; border-right: 1px dashed #999; border-bottom: 1px dashed #999; }
+  .dycell .ks { position: absolute; bottom: 0; right: 0; z-index: 1; display: flex; background: #fff; font-size: 10px; padding: 0 3px; letter-spacing: .05em; border-left: 1px dashed #999; border-top: 1px dashed #999; }
+  .dycell .tt { position: absolute; inset: 20px 5px 14px; font-size: 10.5px; line-height: 1.25; overflow: hidden; text-transform: uppercase; }
+  .dycell.today .n { background: var(--ink); color: #fff; }
+  .dycell.sel { outline: 3px solid var(--ink); outline-offset: -3px; }
+  .dycell:hover:not(.off) .full { opacity: .85; }
+  .dyweek h3 { font: 700 12px/1 ui-monospace, Menlo, monospace; letter-spacing: .25em; margin: 18px 0 6px; }
+  .dystrip { display: grid; grid-template-columns: repeat(7, minmax(96px, 1fr)); border-top: 2px dashed var(--ink); border-bottom: 2px dashed var(--ink); overflow-x: auto; }
+  .dystrip > div { border-right: 1px dashed #999; padding: 6px; min-height: 140px; cursor: pointer; }
   .dystrip > div:last-child { border-right: 0; }
-  .dystrip .h { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 6px; }
-  .dystrip img, .dystrip .ph { width: 100%; aspect-ratio: 1 / 1; object-fit: cover; border-radius: 8px; display: block; background: #f3f3f3; }
-  .dystrip .ph { display: flex; align-items: center; justify-content: center; font-size: 11px; color: var(--fade); padding: 6px; text-align: center; }
-  #dyDay .item { display: grid; grid-template-columns: 64px 1fr; gap: 12px; padding: 10px 0; border-bottom: 1px dashed var(--line); }
-  #dyDay .item img, #dyDay .item .ph { width: 64px; height: 64px; object-fit: cover; border-radius: 6px; background: #f3f3f3; }
-  #dyDay .item .ph, .dystrip .ph { overflow: hidden; font-size: 10px; line-height: 1.25; padding: 5px; display: flex; align-items: center; justify-content: center; text-align: center; color: var(--fade); }
-  #dyDay .item .what { font-size: 11px; letter-spacing: .12em; color: var(--fade); }
-  #dyDay .item .rv { font-size: 12px; margin-top: 4px; font-style: italic; }
-  .dyfoot { text-align: center; font: 13px/1.6 Georgia, serif; letter-spacing: .14em; color: var(--fade); text-transform: uppercase; margin-top: 26px; }
+  .dystrip > div.sel { background: #f2f2f2; }
+  .dystrip .h { display: flex; justify-content: space-between; font-size: 11px; margin-bottom: 6px; letter-spacing: .1em; }
+  .dystrip img, .dystrip .ph { width: 100%; aspect-ratio: 1 / 1; object-fit: cover; display: block; background: #f3f3f3; }
+  .ph { overflow: hidden; font-size: 10px; line-height: 1.25; padding: 5px; display: flex; align-items: center; justify-content: center; text-align: center; color: var(--fade); background: #f3f3f3; text-transform: uppercase; }
+  .rc-total { display: flex; justify-content: space-between; font-size: 13px; letter-spacing: .08em; padding: 2px 0; }
+  .rc-total.big { font-weight: 700; font-size: 15px; }
+  .rc-total .lead { flex: 1; border-bottom: 1px dotted #888; margin: 0 8px 4px; }
+  /* one day, printed */
+  #dyDay .rcpt { max-width: 480px; margin-top: 30px; animation: rcprint .7s steps(14) both; }
+  @keyframes rcprint { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 0 0); } }
+  .rc-c { text-align: center; font-size: 12px; letter-spacing: .14em; line-height: 1.7; }
+  .rc-c b { font-size: 16px; letter-spacing: .3em; }
+  .rc-strip { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; margin: 4px 0; }
+  .rc-strip img { width: 76px; height: 76px; object-fit: cover; }
+  .rc-it { display: grid; grid-template-columns: 4ch 1fr auto; gap: 0 8px; font-size: 13px; padding: 5px 0; align-items: baseline; }
+  .rc-it .q { text-align: right; }
+  .rc-it .k { font-size: 10px; letter-spacing: .15em; margin-right: 6px; }
+  .rc-it .sub { grid-column: 2 / 4; font-size: 11.5px; color: #555; }
+  .rc-it .sub.rv { font-style: italic; }
+  .rc-it .sub.txt { white-space: pre-wrap; color: var(--ink); font-size: 12.5px; }
+  .rc-it .tr { grid-column: 2 / 4; display: grid; grid-template-columns: 4ch 1fr; font-size: 11.5px; color: #333; }
+  .rc-it a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+  .rc-it .mine { grid-column: 2 / 4; display: flex; gap: 10px; font-size: 11px; }
+  .rc-it .mine button { box-shadow: none !important; border: 0; padding: 0; text-decoration: underline; font-size: 11px; background: none; }
+  .dyadd { max-width: 480px; margin: 18px auto 0; border: 1.5px dashed var(--ink); padding: 12px; display: grid; gap: 8px; background: #fff; }
+  .dyadd h3 { margin: 0; font-size: 12px; letter-spacing: .25em; text-align: center; }
+  .dyadd textarea { width: 100%; min-height: 5em; }
+  #dyFavs .rcpt { max-width: 560px; margin-top: 30px; }
+  .dyfav { display: grid; grid-template-columns: 72px 1fr; gap: 12px; padding: 10px 0; border-bottom: 1px dashed #999; font-size: 13px; }
+  .dyfav img, .dyfav .ph { width: 72px; height: 72px; object-fit: cover; }
+  .dyfav a { color: inherit; }
   h1.sect { font-size: 13px; letter-spacing: .2em; margin: 18px 0 0; border-bottom: 2px solid var(--ink); padding-bottom: 4px; }
   .book .who { color: #555; font-size: 12px; padding-left: 16px; }
   .book { border-bottom: 1px dotted var(--line); padding: 8px 0; }
@@ -449,6 +500,12 @@
 <section id="logView" class="view hidden"><div class="page">
   <div class="row lognav"><button id="logPrev" type="button" title="the day before">◂</button><h2 id="logDate">…</h2><button id="logNext" type="button" title="the day after">▸</button><button id="logToday" type="button">TODAY</button></div>
   <div class="msg" id="logMsg"></div>
+  <h1 class="sect">THE SHEET <span class="note" id="shTab"></span></h1>
+  <div class="row shbar"><button id="shPrev" type="button">◂ WEEK</button><span id="shWeek" class="note"></span><button id="shNext" type="button">WEEK ▸</button>
+    <span class="grow1"></span><span class="note">fill</span>
+    <button type="button" class="sw" data-c="done" title="done (Alt+1)"><i style="background:#34a853"></i>DONE</button><button type="button" class="sw" data-c="rest" title="rest (Alt+2)"><i style="background:#fbbc04"></i>REST</button><button type="button" class="sw" data-c="missed" title="missed (Alt+3)"><i style="background:#ea4335"></i>MISSED</button><button type="button" class="sw" data-c="" title="no colour (Alt+0)"><i></i>NONE</button></div>
+  <div class="shwrap"><table id="sheet"></table></div>
+  <p class="note shhelp">Like the sheet: click a cell and type, Enter saves it (Shift+Enter for a new line), Tab and the arrows move, Delete clears, Esc cancels. Shift+click picks a block to fill. Click a date to open that day below, with the lift list and the Bible.</p>
   <h1 class="sect">WORKOUT <span class="note" id="logTab"></span></h1>
   <div id="logWork"></div>
   <h1 class="sect">BIBLE · M'CHEYNE <span class="note" id="logDay"></span></h1>
@@ -463,14 +520,22 @@
 </div></section>
 
 <section id="diaryView" class="view hidden"><div class="page">
-  <div class="row lognav"><button id="dyPrev" type="button">◂</button><h2 id="dyMonth">…</h2><button id="dyNext" type="button">▸</button>
-    <span class="grow1"></span>
-    <span class="seg" id="dyKinds"><button data-k="all" class="on">ALL</button><button data-k="film">FILMS</button><button data-k="book">BOOKS</button><button data-k="song">MUSIC</button><button data-k="pod">PODCASTS</button><button data-k="words">WORDS</button></span>
-    <span class="seg" id="dyModes"><button data-m="month" class="on">MONTH</button><button data-m="weeks">WEEKS</button></span></div>
-  <div class="msg" id="dyMsg"></div>
-  <div id="dyBody"></div>
+  <div class="rcpt" id="dyPaper">
+    <div class="rc-head">
+      <div class="rc-title">THE DIARY</div>
+      <div class="rc-nav"><button id="dyPrev" type="button" title="the month before">◂</button><span id="dyMonth">…</span><button id="dyNext" type="button" title="the month after">▸</button></div>
+      <div class="rc-opts">
+        <span class="seg" id="dyKinds"><button data-k="all" class="on">ALL</button><button data-k="film">FILMS</button><button data-k="book">BOOKS</button><button data-k="song">MUSIC</button><button data-k="pod">PODS</button><button data-k="words">WORDS</button></span>
+        <span class="seg" id="dyModes"><button data-m="month" class="on">MONTH</button><button data-m="weeks">WEEKS</button></span>
+        <span class="seg" id="dyInks"><button data-i="colour">COLOUR</button><button data-i="dots">DOTS</button></span>
+      </div>
+    </div>
+    <div class="msg" id="dyMsg"></div>
+    <div id="dyBody"></div>
+    <div class="rc-rule"></div>
+    <div id="dyFoot"></div>
+  </div>
   <div id="dyDay"></div>
-  <p class="dyfoot" id="dyFoot"></p>
   <div id="dyFavs"></div>
 </div></section>
 
@@ -934,6 +999,8 @@ $("logBookForm").addEventListener("submit", async e => {
 async function loadLog(d) {
   logD = d || logD || isoDay(new Date());
   if (!d) loadBooks();
+  if (!d || shMonday(logD) !== shW || !shGot) loadSheet(logD);
+  else for (const tr of document.querySelectorAll("#sheet tbody tr")) tr.classList.toggle("on", shGot.days[tr.rowIndex - 1] && shGot.days[tr.rowIndex - 1].d === logD);
   $("logMsg").className = "msg"; $("logMsg").textContent = "asking the sheet…";
   try { renderLog(await api("/api/log/day?d=" + logD)); }
   catch (e) { $("logWork").innerHTML = ""; $("logBible").innerHTML = ""; $("logMsg").className = "msg bad"; $("logMsg").textContent = e.message; }
@@ -957,7 +1024,7 @@ async function saveLog() {
   try {
     const r = await api("/api/log/save", body);
     if (r.queued) { $("logState").textContent = ""; $("logMsg").className = "msg bad"; $("logMsg").textContent = "The relay didn't answer, so the phone is holding this save. It goes on its own."; logDirty(false); }
-    else { logBusy = false; renderLog(r); $("logState").textContent = "saved ✓ " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); }
+    else { logBusy = false; renderLog(r); $("logState").textContent = "saved ✓ " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); if (shW === shMonday(logD)) loadSheet(logD); }
   } catch (e) { $("logState").textContent = ""; $("logMsg").className = "msg bad"; $("logMsg").textContent = e.message; }
   logBusy = false; if ($("logView").classList.contains("dirty")) $("logSave").disabled = false;
 }
@@ -977,137 +1044,332 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "[") logGo(-1); else if (e.key === "]") logGo(1);
 });
 
-// ---- the diary: a month of covers (films, books, songs)
-let dyM = null, dyData = null, dyKind = "all", dyMode = "month", dySel = null;
+// ---- the sheet: a week of the workout tab, every column, edited like the spreadsheet
+let shW = null, shGot = null, shCur = null, shAnchor = null, shEd = null;
+const shMonday = (d) => { const x = new Date(d + "T12:00:00"); x.setDate(x.getDate() - (x.getDay() + 6) % 7); return isoDay(x); };
+const shAdd = (d, n) => { const x = new Date(d + "T12:00:00"); x.setDate(x.getDate() + n); return isoDay(x); };
+async function loadSheet(d) {
+  const w = shMonday(d || logD || isoDay(new Date()));
+  if (w !== shW) { shCur = shAnchor = null; }
+  shW = w;
+  $("shWeek").textContent = "week of " + new Date(w + "T12:00:00").toLocaleDateString([], { month: "short", day: "numeric" });
+  try { shGot = await api("/api/log/week?d=" + w); drawSheet(); }
+  catch (e) { $("sheet").textContent = ""; $("shTab").textContent = ""; $("shWeek").textContent += " · " + e.message; }
+}
+function shCell(r, c) { return document.querySelector('#sheet td[data-r="' + r + '"][data-c="' + c + '"]'); }
+function drawSheet() {
+  const t = $("sheet"), H = shGot.heads || [], today = isoDay(new Date()); t.textContent = "";
+  $("shTab").textContent = "· " + (shGot.tab || "") + (shGot.offline ? " · the phone's last copy (relay not answering)" : "");
+  const hr = el("tr"); hr.append(el("th", "rh", "DATE"));
+  for (const h of H) hr.append(el("th", null, h));
+  const th = el("thead"); th.append(hr); t.append(th);
+  const tb = el("tbody");
+  shGot.days.forEach((day, r) => {
+    const tr = el("tr", (day.row ? "" : "none") + (day.d === logD ? " on" : "") + (day.d === today ? " today" : ""));
+    const dd = new Date(day.d + "T12:00:00"), rh = el("td", "rh", dd.toLocaleDateString([], { weekday: "short" }).toUpperCase() + " " + dd.getDate());
+    rh.title = day.row ? "open this day below" : "no row for this day in the sheet";
+    rh.onclick = () => { if ($("logView").classList.contains("dirty") && !confirm("The day below has changes you haven't saved. Leave them?")) return; loadLog(day.d); };
+    tr.append(rh);
+    H.forEach((h, c) => {
+      const td = el("td", /^notes?$/i.test(h) ? "wide" : null); td.dataset.r = r; td.dataset.c = c;
+      td.append(el("span", "v", day.row ? (day.cells[c] || "") : ""));
+      const f = day.row && day.fills[c]; if (f) td.classList.add("f-" + f);
+      if (day.row) td.title = day.cells[c] || "";
+      tr.append(td);
+    });
+    tb.append(tr);
+  });
+  t.append(tb);
+  shMark();
+}
+function shMark() {
+  for (const td of document.querySelectorAll("#sheet td.in, #sheet td.cur")) td.classList.remove("in", "cur");
+  if (!shCur) return;
+  const a = shAnchor || shCur, r0 = Math.min(a.r, shCur.r), r1 = Math.max(a.r, shCur.r), c0 = Math.min(a.c, shCur.c), c1 = Math.max(a.c, shCur.c);
+  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) { const td = shCell(r, c); if (td && (r1 > r0 || c1 > c0)) td.classList.add("in"); }
+  const cur = shCell(shCur.r, shCur.c); if (cur) { cur.classList.add("cur"); cur.scrollIntoView({ block: "nearest", inline: "nearest" }); }
+}
+function shBlock() {
+  const a = shAnchor || shCur, out = [];
+  for (let r = Math.min(a.r, shCur.r); r <= Math.max(a.r, shCur.r); r++) for (let c = Math.min(a.c, shCur.c); c <= Math.max(a.c, shCur.c); c++) out.push({ r, c });
+  return out.filter(x => shGot.days[x.r].row);
+}
+$("sheet").addEventListener("mousedown", (e) => {
+  const td = e.target.closest("td[data-c]"); if (!td) return;
+  if (shEd) shCommit();
+  const at = { r: +td.dataset.r, c: +td.dataset.c };
+  if (e.shiftKey && shCur) { shCur = at; } else { shCur = at; shAnchor = null; }
+  if (!e.shiftKey) shAnchor = at;
+  shMark(); e.preventDefault();
+});
+$("sheet").addEventListener("dblclick", (e) => { const td = e.target.closest("td[data-c]"); if (td) shEdit(); });
+function shEdit(first) {
+  if (!shCur || !shGot.days[shCur.r].row) return;
+  const td = shCell(shCur.r, shCur.c), wrap = document.querySelector(".shwrap"), box = td.getBoundingClientRect(), wb = wrap.getBoundingClientRect();
+  const ta = el("textarea", "shed"), wide = td.classList.contains("wide");
+  ta.value = first !== undefined ? first : (shGot.days[shCur.r].cells[shCur.c] || "");
+  ta.style.left = (box.left - wb.left + wrap.scrollLeft) + "px"; ta.style.top = (box.top - wb.top + wrap.scrollTop) + "px";
+  ta.style.width = Math.max(box.width, wide ? 460 : 140) + "px"; ta.style.height = Math.max(box.height, wide ? 190 : 30) + "px";
+  ta.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { e.preventDefault(); const t = shEd; shEd = null; t.remove(); return; }
+    if (e.key === "Enter" && !e.shiftKey && !e.altKey) { e.preventDefault(); shCommit(); shMove(1, 0); }
+    else if (e.key === "Tab") { e.preventDefault(); shCommit(); shMove(0, e.shiftKey ? -1 : 1); }
+    e.stopPropagation();
+  });
+  ta.addEventListener("blur", () => { if (shEd === ta) shCommit(); });
+  ta.dataset.r = shCur.r; ta.dataset.c = shCur.c;
+  wrap.append(ta); shEd = ta; ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+}
+function shCommit() {
+  const ta = shEd; if (!ta) return; shEd = null; ta.remove();
+  const r = +ta.dataset.r, c = +ta.dataset.c;
+  if ((shGot.days[r].cells[c] || "") === ta.value) return;
+  shSave(r, { cells: { [shGot.heads[c]]: ta.value } }, [c], ta.value);
+}
+async function shSave(r, part, cols, text) {
+  const day = shGot.days[r];
+  for (const c of cols) { const td = shCell(r, c); if (!td) continue; td.classList.add("saving"); td.classList.remove("bad", "queued"); if (text !== undefined) { day.cells[c] = text; td.querySelector(".v").textContent = text; } }
+  try {
+    const res = await api("/api/log/save", Object.assign({ d: day.d, only: "sheet" }, part));
+    if (res.queued) for (const c of cols) { const td = shCell(r, c); if (td) { td.classList.remove("saving"); td.classList.add("queued"); td.title = "waiting on the phone: goes when the relay answers"; } }
+    else {
+      if (res.day && shGot.days[r].d === res.day.d) { shGot.days[r] = res.day; const keep = shCur, a = shAnchor; drawSheet(); shCur = keep; shAnchor = a; shMark(); }
+      if (day.d === logD && !$("logView").classList.contains("dirty")) loadLog(logD);
+    }
+  } catch (e) {
+    for (const c of cols) { const td = shCell(r, c); if (td) { td.classList.remove("saving"); td.classList.add("bad"); td.title = e.message; } }
+    $("logMsg").className = "msg bad"; $("logMsg").textContent = e.message;
+  }
+}
+function shFill(colour) {
+  if (!shCur) return;
+  const byRow = {};
+  for (const x of shBlock()) (byRow[x.r] = byRow[x.r] || []).push(x.c);
+  for (const r in byRow) {
+    const fills = {};
+    for (const c of byRow[r]) { fills[shGot.heads[c]] = colour; shGot.days[r].fills[c] = colour; const td = shCell(r, c); td.classList.remove("f-done", "f-rest", "f-missed"); if (colour) td.classList.add("f-" + colour); }
+    shSave(+r, { fills }, byRow[r]);
+  }
+}
+function shClear() {
+  const byRow = {};
+  for (const x of shBlock()) if (shGot.days[x.r].cells[x.c]) (byRow[x.r] = byRow[x.r] || []).push(x.c);
+  for (const r in byRow) { const cells = {}; for (const c of byRow[r]) cells[shGot.heads[c]] = ""; shSave(+r, { cells }, byRow[r], ""); }
+}
+function shMove(dr, dc, extend) {
+  if (!shCur) return;
+  const R = shGot.days.length - 1, C = shGot.heads.length - 1;
+  const next = { r: Math.max(0, Math.min(R, shCur.r + dr)), c: Math.max(0, Math.min(C, shCur.c + dc)) };
+  if (!extend) shAnchor = next;
+  shCur = next; shMark();
+}
+for (const b of document.querySelectorAll(".shbar .sw")) b.addEventListener("mousedown", (e) => { e.preventDefault(); shFill(b.dataset.c); });
+document.addEventListener("keydown", (e) => {
+  if (view !== "logView" || !shCur || shEd || !shGot) return;
+  if (/input|textarea|select/i.test(e.target.tagName)) return;
+  const k = e.key;
+  if (e.altKey && /^[0-3]$/.test(k)) { e.preventDefault(); shFill(["", "done", "rest", "missed"][+k]); return; }
+  if (k === "ArrowDown") { e.preventDefault(); shMove(1, 0, e.shiftKey); }
+  else if (k === "ArrowUp") { e.preventDefault(); shMove(-1, 0, e.shiftKey); }
+  else if (k === "ArrowLeft") { e.preventDefault(); shMove(0, -1, e.shiftKey); }
+  else if (k === "ArrowRight") { e.preventDefault(); shMove(0, 1, e.shiftKey); }
+  else if (k === "Tab") { e.preventDefault(); shMove(0, e.shiftKey ? -1 : 1); }
+  else if (k === "Enter" || k === "F2") { e.preventDefault(); shEdit(); }
+  else if (k === "Delete" || k === "Backspace") { e.preventDefault(); shClear(); }
+  else if (k === "Escape") { shCur = shAnchor = null; shMark(); }
+  else if (k.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); shEdit(k); }
+  if (e.defaultPrevented) e.stopPropagation();                         // the sheet had it: not the day keys too
+}, true);
+$("shPrev").onclick = () => loadSheet(shAdd(shW, -7));
+$("shNext").onclick = () => loadSheet(shAdd(shW, 7));
+
+// ---- the diary: a month of covers (films, books, songs, podcasts, essays, notes), printed like a receipt
+let dyM = null, dyData = null, dyKind = "all", dyMode = "month", dySel = null, dyInk = localStorage.getItem("dyInk") || "colour", dyAdd = "note";
 const DY_ORDER = { film: 0, book: 1, start: 2, essay: 3, song: 4, pod: 5, note: 6 };
-const DY_WORD = { film: "WATCHED", book: "FINISHED", start: "STARTED", song: "ON REPEAT", pod: "LISTENED", essay: "READ", note: "NOTE" };
+const DY_WORD = { film: "FILM", book: "BOOK", start: "BEGUN", song: "SONGS", pod: "POD", essay: "ESSAY", note: "NOTE" };
 const DY_GROUP = { all: null, film: ["film"], book: ["book", "start"], song: ["song"], pod: ["pod"], words: ["essay", "note"] };
-let dyAdd = "note";
+const DY_WD = ["M", "TU", "W", "TH", "F", "SA", "SU"];
 function dyItems(d) {
   const g = DY_GROUP[dyKind], a = ((dyData && dyData.days[d]) || []).filter(x => !g || g.includes(x.k));
   return a.slice().sort((x, y) => DY_ORDER[x.k] - DY_ORDER[y.k]);
 }
-function dyStars(r) { return r ? "★".repeat(Math.floor(r)) + (r % 1 ? "½" : "") : ""; }
-function dyPic(x, cls) {
-  if (x && x.img) { const i = el("img", cls); i.src = x.img; i.alt = ""; i.loading = "lazy"; i.referrerPolicy = "no-referrer"; i.onerror = () => i.replaceWith(el("div", "ph", x.t)); return i; }
-  return el("div", "ph", x ? x.t : "");
+function dyStars(r) { r = Number(r) || 0; return r ? "★".repeat(Math.floor(r)) + (r % 1 ? "½" : "") : ""; }
+// a picture as dots (the phone prints it) or in colour
+function dySrc(img) {
+  if (!img) return "";
+  if (dyInk !== "dots") return img;
+  return img.indexOf("/api/diary/img?") === 0 ? img + "&dot=1" : "/api/diary/img?dot=1&u=" + encodeURIComponent(img);
 }
+function dyPic(x, cls) {
+  const src = x && dySrc(x.img);
+  if (src) { const i = el("img", cls); i.src = src; i.alt = ""; i.loading = "lazy"; i.referrerPolicy = "no-referrer"; i.onerror = () => i.replaceWith(el("div", "ph " + (cls || ""), x.t || "")); return i; }
+  return el("div", "ph " + (cls || ""), x ? (x.t || x.text || "") : "");
+}
+const dyKey = (d) => dyM + "-" + String(d).padStart(2, "0");
+const dyLong = (d) => new Date(d + "T12:00:00").toLocaleDateString([], { weekday: "long", day: "numeric", month: "short", year: "numeric" }).toUpperCase();
+function dyPick(k) { dySel = k; dyDraw(); setTimeout(() => { const r = document.querySelector("#dyDay .rcpt"); if (r) r.scrollIntoView({ behavior: "smooth", block: "start" }); }, 30); }
+
 function dyDraw() {
   const [y, m] = dyM.split("-").map(Number), first = new Date(y, m - 1, 1), n = new Date(y, m, 0).getDate(), lead = (first.getDay() + 6) % 7, today = isoDay(new Date());
   $("dyMonth").textContent = first.toLocaleDateString([], { month: "long", year: "numeric" }).toUpperCase();
+  $("diaryView").classList.toggle("inkdots", dyInk === "dots");
   const body = $("dyBody"); body.textContent = "";
-  const key = (d) => dyM + "-" + String(d).padStart(2, "0");
   if (dyMode === "month") {
     const g = el("div", "dygrid");
-    for (const w of ["M", "Tu", "W", "Th", "F", "Sa", "Su"]) g.append(el("div", "wd", w));
+    for (const w of DY_WD) g.append(el("div", "wd", w));
     for (let i = 0; i < lead; i++) g.append(el("div", "dycell off"));
     for (let d = 1; d <= n; d++) {
-      const k = key(d), it = dyItems(k), c = el("div", "dycell");
+      const k = dyKey(d), it = dyItems(k), c = el("div", "dycell");
       c.append(el("span", "n", String(d)));
-      const pics = it.filter(x => x.img), tryPic = (j) => {        // the first picture that loads; else the title
-        if (j >= pics.length) { if (it.length) { c.classList.remove("pic"); c.append(el("span", "tt", it[0].t || it[0].text)); } return; }
-        const im = el("img", "full"); im.alt = ""; im.referrerPolicy = "no-referrer"; im.src = pics[j].img;
+      const pics = it.filter(x => x.img), tryPic = (j) => {          // the first picture that loads; else the title
+        if (j >= pics.length) { if (it.length) c.append(el("span", "tt", it[0].t || it[0].text)); return; }
+        const im = el("img", "full"); im.alt = ""; im.referrerPolicy = "no-referrer"; im.loading = "lazy"; im.src = dySrc(pics[j].img);
         im.onerror = () => { im.remove(); tryPic(j + 1); };
-        c.classList.add("pic"); c.prepend(im);
+        c.prepend(im);
       };
       tryPic(0);
-      if (it.length) { const ks = el("div", "ks"); for (const x of it) ks.append(el("i", x.k)); c.append(ks); c.title = it.map(x => x.t).join(" · "); }
+      if (it.length > 1) c.append(el("span", "ks", "×" + it.length));
+      if (it.length) c.title = it.map(x => x.t || x.text).join(" · ");
       c.classList.toggle("today", k === today); c.classList.toggle("sel", k === dySel);
-      c.onclick = () => { dySel = k; dyDraw(); };
+      c.onclick = () => dyPick(k);
       g.append(c);
     }
-    const tail = (7 - (lead + n) % 7) % 7;
-    for (let i = 0; i < tail; i++) g.append(el("div", "dycell off"));
+    for (let i = 0; i < (7 - (lead + n) % 7) % 7; i++) g.append(el("div", "dycell off"));
     body.append(g);
   } else {
     const start = new Date(y, m - 1, 1 - lead);
     for (let w = new Date(start); w <= new Date(y, m - 1, n); w.setDate(w.getDate() + 7)) {
-      const sec = el("div", "dyweek"), h = el("h3");
-      h.append("WEEK ", el("em", null, "of"), " " + w.toLocaleDateString([], { month: "long", day: "numeric" }).toUpperCase());
+      const sec = el("div", "dyweek");
+      sec.append(el("h3", null, "WEEK OF " + w.toLocaleDateString([], { month: "long", day: "numeric" }).toUpperCase()));
       const strip = el("div", "dystrip");
       for (let i = 0; i < 7; i++) {
         const d = new Date(w); d.setDate(d.getDate() + i);
-        const k = isoDay(d), it = d.getMonth() === m - 1 ? dyItems(k) : [], cell = el("div"), hd = el("div", "h");
-        hd.append(el("span", null, ["M", "Tu", "W", "Th", "F", "Sa", "Su"][i]), el("span", "note", String(d.getDate())));
+        const k = isoDay(d), it = d.getMonth() === m - 1 ? dyItems(k) : [], cell = el("div", k === dySel ? "sel" : null), hd = el("div", "h");
+        hd.append(el("span", null, DY_WD[i]), el("span", null, String(d.getDate())));
         cell.append(hd);
-        if (it.length) cell.append(dyPic(it[0]));
+        if (it.length) cell.append(dyPic(it.find(x => x.img) || it[0]));
         if (it.length > 1) cell.append(el("div", "note", "+" + (it.length - 1) + " more"));
-        cell.onclick = () => { dySel = k; dyDraw(); };
-        if (k === dySel) cell.style.background = "#fff8d6";
+        if (d.getMonth() === m - 1) cell.onclick = () => dyPick(k);
         strip.append(cell);
       }
-      sec.append(h, strip); body.append(sec);
+      sec.append(strip); body.append(sec);
     }
   }
-  // the chosen day
-  const box = $("dyDay"); box.textContent = "";
-  if (dySel && dySel.startsWith(dyM)) {
-    box.append(el("h1", "sect", new Date(dySel + "T12:00:00").toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" }).toUpperCase()));
-    const it = dyItems(dySel);
-    if (!it.length) box.append(el("p", "note", "Nothing in the diary this day."));
-    for (const x of it) {
-      const row = el("div", "item"), t = el("div"), mine = x.k === "note" || x.k === "essay";
-      t.append(el("div", "what", DY_WORD[x.k] + (x.fav ? "  ♥" : "")));
-      if (x.k === "essay" && x.url) { const l = el("a", null, x.t || x.url); l.href = x.url; l.target = "_blank"; l.rel = "noopener"; const b = el("b"); b.append(l); t.append(b); }
-      else if (x.t) t.append(el("b", null, x.t + (x.y ? " (" + x.y + ")" : "")));
-      const sub = [x.a ? (x.k === "song" || x.k === "pod" ? x.a : "by " + x.a) : "", x.r ? dyStars(x.r) : "", x.rw ? "rewatch" : "", x.k === "song" ? x.n + " of " + x.all + " plays that day" : ""].filter(Boolean).join(" · ");
-      if (sub) t.append(el("div", "note", sub));
-      if (x.rv) t.append(el("div", "rv", "“" + x.rv + "”"));
-      if (x.text) t.append(el("div", "txt", x.text));
-      if (mine) {
-        const m = el("div", "mine");
-        if (x.k === "essay") { const h = el("button", null, x.fav ? "♥ favourite" : "♡ favourite"); h.onclick = () => dyEntry({ op: "edit", id: x.id, fav: !x.fav }); m.append(h); }
-        const ed = el("button", null, "edit"); ed.onclick = () => {
-          const v = prompt(x.k === "note" ? "Your note" : "A line on it", x.text || ""); if (v !== null) dyEntry({ op: "edit", id: x.id, text: v }); };
-        const rm = el("button", null, "remove"); rm.onclick = () => { if (confirm("Remove this from the day?")) dyEntry({ op: "remove", id: x.id }); };
-        m.append(ed, rm); t.append(m);
-      }
-      row.append(mine && !x.img ? el("div", "ph big", x.k === "note" ? "✎" : "¶") : dyPic(x), t); box.append(row);
-    }
-    // add your own to the day
-    const add = el("div", "dyadd"), seg = el("span", "seg");
-    for (const [k, label] of [["note", "A NOTE"], ["essay", "AN ESSAY"]]) { const b = el("button", k === dyAdd ? "on" : null, label); b.type = "button"; b.onclick = () => { dyAdd = k; dyDraw(); }; seg.append(b); }
-    add.append(seg);
-    if (dyAdd === "note") {
-      const ta = el("textarea"); ta.placeholder = "what happened, what you thought…";
-      const go = el("button", null, "ADD THE NOTE"); go.type = "button"; go.onclick = () => dyEntry({ op: "add", k: "note", text: ta.value });
-      add.append(ta, go);
-    } else {
-      const tt = el("input"); tt.placeholder = "title (or just the link: the phone fills it in)"; const au = el("input"); au.placeholder = "who wrote it"; const ur = el("input"); ur.placeholder = "link (optional)";
-      const ta = el("textarea"); ta.placeholder = "a line on why it stuck (optional)"; ta.style.minHeight = "3em";
-      const fv = el("label", "row"), cb = el("input"); cb.type = "checkbox"; fv.append(cb, el("span", null, "♥ one of my favourites"));
-      const go = el("button", null, "ADD THE ESSAY"); go.type = "button";
-      go.onclick = () => { $("dyMsg").className = "msg"; $("dyMsg").textContent = ur.value.trim() ? "Fetching the essay's picture…" : ""; dyEntry({ op: "add", k: "essay", t: tt.value, a: au.value, url: ur.value, text: ta.value, fav: cb.checked }).then(() => { $("dyMsg").textContent = ""; }); };
-      add.append(tt, au, ur, ta, fv, go);
-    }
-    box.append(add);
-  }
-  // the month in a line
+  // the month's total, like the bottom of a till roll
   const all = Object.keys(dyData.days).filter(k => k.startsWith(dyM)), count = (k) => all.reduce((s, d) => s + dyData.days[d].filter(x => x.k === k).length, 0);
-  const bits = [[count("film"), "film"], [count("book"), "book finished", "books finished"], [count("essay"), "essay"], [count("pod"), "episode"], [all.filter(d => dyData.days[d].some(x => x.k === "song")).length, "day of music", "days of music"], [count("note"), "note"]].filter(b => b[0]);
-  $("dyFoot").textContent = bits.map(b => b[0] + " " + (b[0] === 1 ? b[1] : (b[2] || b[1] + "s"))).join(" · ") || "a quiet month";
+  const plays = all.reduce((s, d) => s + dyData.days[d].filter(x => x.k === "song").reduce((a, x) => a + (x.all || 0), 0), 0);
+  const foot = $("dyFoot"); foot.textContent = "";
+  const lines = [["FILMS", count("film")], ["BOOKS FINISHED", count("book")], ["ESSAYS", count("essay")], ["PODCAST EPISODES", count("pod")], ["SONGS PLAYED", plays], ["NOTES", count("note")]].filter(l => l[1]);
+  for (const [a, b] of lines) { const r = el("div", "rc-total"); r.append(el("span", null, a), el("span", "lead"), el("span", null, String(b))); foot.append(r); }
+  const tot = el("div", "rc-total big"); tot.append(el("span", null, "DAYS WITH SOMETHING"), el("span", "lead"), el("span", null, all.filter(d => dyData.days[d].length).length + " / " + n)); foot.append(tot);
+  dyReceipt(); dyFavs();
+}
+
+// one day as a receipt: what you watched, read, heard and wrote
+function dyVerdict(it) {
+  const has = (k) => it.filter(x => x.k === k).length, songs = it.filter(x => x.k === "song").reduce((a, x) => a + (x.all || 0), 0);
+  if (!it.length) return "A BLANK PAGE";
+  if (has("film") && has("book")) return "A FULL PLATE";
+  if (has("film") > 1) return "A DOUBLE FEATURE";
+  if (has("film")) return "A FILM NIGHT";
+  if (has("book")) return "THE LAST PAGE";
+  if (has("essay")) return "SOMETHING TO THINK ABOUT";
+  if (songs > 40) return "THE SPEAKERS GOT HOT";
+  if (has("pod") > 1) return "ALL EARS";
+  if (songs) return "A SOUNDTRACK";
+  if (has("pod")) return "SOMEONE TALKING";
+  return "IN YOUR OWN WORDS";
+}
+function dyReceipt() {
+  const box = $("dyDay"); box.textContent = "";
+  if (!dySel || !dySel.startsWith(dyM)) return;
+  const it = dyItems(dySel), r = el("div", "rcpt"), seq = Math.round((new Date(dySel + "T12:00:00") - new Date(dySel.slice(0, 4) + "-01-01T12:00:00")) / 864e5) + 1;
+  const head = el("div", "rc-c"); head.append(el("b", null, "THE DAY'S TAKE"), el("br"), dyLong(dySel), el("br"), "RECEIPT NO. " + dySel.slice(0, 4) + "-" + String(seq).padStart(3, "0"));
+  r.append(head, el("div", "rc-rule"));
+  const pics = it.filter(x => x.img).slice(0, 6);
+  if (pics.length) { const s = el("div", "rc-strip"); for (const x of pics) s.append(dyPic(x)); r.append(s, el("div", "rc-rule")); }
+  if (!it.length) r.append(el("p", "rc-c", "NOTHING RUNG UP THIS DAY."));
+  for (const x of it) {
+    const row = el("div", "rc-it"), name = el("span");
+    const qty = x.k === "song" ? (x.all || 1) : 1;
+    name.append(el("span", "k", DY_WORD[x.k]));
+    if (x.k === "essay" && x.url) { const l = el("a", null, x.t || x.url); l.href = x.url; l.target = "_blank"; l.rel = "noopener"; name.append(l); }
+    else if (x.k === "note") name.append("");
+    else if (x.k === "song") name.append((x.songs || 1) + " SONG" + ((x.songs || 1) === 1 ? "" : "S"));
+    else name.append(x.t + (x.y ? " (" + x.y + ")" : ""));
+    row.append(el("span", "q", String(qty)), name, el("span", null, x.r ? dyStars(x.r) : x.fav ? "♥" : x.rw ? "AGAIN" : ""));
+    if (x.a && x.k !== "song") row.append(el("span", "sub", (x.k === "pod" ? "" : "by ") + x.a));
+    if (x.k === "song") for (const t of (x.tracks || [{ t: x.t, a: x.a, n: x.n }])) { const tr = el("span", "tr"); tr.append(el("span", null, t.n + "×"), el("span", null, t.t + (t.a ? " — " + t.a : ""))); row.append(tr); }
+    if (x.rv) row.append(el("span", "sub rv", "“" + x.rv + "”"));
+    if (x.text) row.append(el("span", "sub txt", x.text));
+    if (x.k === "note" || x.k === "essay") {
+      const mine = el("span", "mine");
+      if (x.k === "essay") { const h = el("button", null, x.fav ? "unheart" : "♥ favourite"); h.type = "button"; h.onclick = () => dyEntry(dySel, { op: "edit", id: x.id, fav: !x.fav }); mine.append(h); }
+      const ed = el("button", null, "edit"); ed.type = "button";
+      ed.onclick = () => { const v = prompt(x.k === "note" ? "Your note" : "A line on it", x.text || ""); if (v !== null) dyEntry(dySel, { op: "edit", id: x.id, text: v }); };
+      const rm = el("button", null, "remove"); rm.type = "button";
+      rm.onclick = () => { if (confirm("Take this off the receipt?")) dyEntry(dySel, { op: "remove", id: x.id }); };
+      mine.append(ed, rm); row.append(mine);
+    }
+    r.append(row);
+  }
+  r.append(el("div", "rc-rule"));
+  const items = it.length, plays = it.filter(x => x.k === "song").reduce((a, x) => a + (x.all || 0), 0);
+  for (const [a, b] of [["ITEMS", items], ["SONGS PLAYED", plays]].filter(l => l[1])) { const t = el("div", "rc-total"); t.append(el("span", null, a), el("span", "lead"), el("span", null, String(b))); r.append(t); }
+  const v = el("div", "rc-total big"); v.append(el("span", null, "TODAY WAS"), el("span", "lead"), el("span", null, dyVerdict(it))); r.append(v);
+  r.append(el("div", "rc-c", "THANK YOU FOR PAYING ATTENTION"));
+  box.append(r);
+
+  // write on the back: a note or an essay, on whichever day you choose
+  const add = el("div", "dyadd"), top = el("div", "row"), seg = el("span", "seg"), when = el("input");
+  when.type = "date"; when.value = dySel;
+  for (const [k, label] of [["note", "A NOTE"], ["essay", "AN ESSAY"]]) { const b = el("button", k === dyAdd ? "on" : null, label); b.type = "button"; b.onclick = () => { dyAdd = k; dyReceipt(); }; seg.append(b); }
+  top.append(seg, el("span", "grow1"), el("span", "note", "for "), when);
+  add.append(el("h3", null, "WRITE ON THE BACK"), top);
+  const go = el("button", null, dyAdd === "note" ? "ADD THE NOTE" : "ADD THE ESSAY"); go.type = "button";
+  if (dyAdd === "note") {
+    const ta = el("textarea"); ta.placeholder = "what happened, what you thought…";
+    go.onclick = () => dyEntry(when.value, { op: "add", k: "note", text: ta.value });
+    add.append(ta, go);
+  } else {
+    const ur = el("input"); ur.placeholder = "link (NYT, Substack…: the phone fills in the picture, title and author)";
+    const tt = el("input"); tt.placeholder = "title (optional with a link)"; const au = el("input"); au.placeholder = "who wrote it (optional with a link)";
+    const ta = el("textarea"); ta.placeholder = "a line on why it stuck (optional)"; ta.style.minHeight = "3em";
+    const fv = el("label", "row"), cb = el("input"); cb.type = "checkbox"; fv.append(cb, el("span", null, "♥ one of my favourites"));
+    go.onclick = () => dyEntry(when.value, { op: "add", k: "essay", t: tt.value, a: au.value, url: ur.value.trim(), text: ta.value, fav: cb.checked }, ur.value.trim() ? "Reading the essay's page for its picture…" : "");
+    add.append(ur, tt, au, ta, fv, go);
+  }
+  box.append(add);
+}
+function dyFavs() {
   const fv = $("dyFavs"); fv.textContent = "";
   const favs = (dyData.favs || []).slice().sort((a, b) => b.d.localeCompare(a.d));
-  if (favs.length) {
-    fv.append(el("h1", "sect", "FAVOURITE ESSAYS ♥"));
-    for (const x of favs) {
-      const r = el("div", "dyfav"), t = el("div");
-      if (x.img) { const im = el("img"); im.src = x.img; im.alt = ""; im.referrerPolicy = "no-referrer"; im.style.cssText = "width:100%;max-height:150px;object-fit:cover;border-radius:6px;margin-bottom:4px;display:block"; im.onerror = () => im.remove(); t.append(im); }
-      if (x.url) { const l = el("a", null, x.t || x.url); l.href = x.url; l.target = "_blank"; l.rel = "noopener"; const b = el("b"); b.append(l); t.append(b); } else t.append(el("b", null, x.t));
-      if (x.a) t.append(el("span", "note", "  by " + x.a));
-      if (x.text) t.append(el("div", "note", x.text));
-      const dd = el("a", "note", new Date(x.d + "T12:00:00").toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" })); dd.href = "#";
-      dd.onclick = (e) => { e.preventDefault(); dySel = x.d; loadDiary(x.d.slice(0, 7)); };
-      r.append(dd, t); fv.append(r);
-    }
+  if (!favs.length) return;
+  const r = el("div", "rcpt"); r.append(el("div", "rc-c", ""), el("div", "rc-c"));
+  r.firstChild.append(el("b", null, "FAVOURITE ESSAYS"), el("br"), favs.length + " KEPT");
+  r.append(el("div", "rc-rule"));
+  for (const x of favs) {
+    const row = el("div", "dyfav"), t = el("div");
+    if (x.url) { const l = el("a", null, x.t || x.url); l.href = x.url; l.target = "_blank"; l.rel = "noopener"; const b = el("b"); b.append(l); t.append(b); } else t.append(el("b", null, x.t));
+    if (x.a) t.append(el("div", "note", "by " + x.a));
+    if (x.text) t.append(el("div", "note", x.text));
+    const dd = el("a", "note", "read " + new Date(x.d + "T12:00:00").toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" })); dd.href = "#";
+    dd.onclick = (e) => { e.preventDefault(); dySel = x.d; loadDiary(x.d.slice(0, 7)); };
+    t.append(dd);
+    row.append(dyPic(x), t); r.append(row);
   }
+  fv.append(r);
 }
-async function dyEntry(o) {
-  try { dyData = await api("/api/diary/entry", Object.assign({ d: dySel }, o)); dyDraw(); }
+async function dyEntry(d, o, wait) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d || "")) { $("dyMsg").className = "msg bad"; $("dyMsg").textContent = "Pick a day for it first."; return; }
+  $("dyMsg").className = "msg"; $("dyMsg").textContent = wait || "";
+  try { dyData = await api("/api/diary/entry", Object.assign({ d }, o)); $("dyMsg").textContent = ""; dySel = d; dyM = d.slice(0, 7); dyDraw(); }
   catch (e) { $("dyMsg").className = "msg bad"; $("dyMsg").textContent = e.message; }
 }
 async function loadDiary(month) {
   dyM = month || dyM || isoDay(new Date()).slice(0, 7);
+  if (!dySel || !dySel.startsWith(dyM)) dySel = isoDay(new Date()).startsWith(dyM) ? isoDay(new Date()) : null;
+  for (const b of document.querySelectorAll("#dyInks button")) b.classList.toggle("on", b.dataset.i === dyInk);
   $("dyMsg").className = "msg"; $("dyMsg").textContent = "";
   try { dyData = await api("/api/diary?month=" + dyM); dyDraw(); }
   catch (e) { $("dyMsg").className = "msg bad"; $("dyMsg").textContent = e.message; }
@@ -1117,6 +1379,7 @@ $("dyPrev").onclick = () => { dySel = null; loadDiary(dyShift(-1)); };
 $("dyNext").onclick = () => { dySel = null; loadDiary(dyShift(1)); };
 for (const b of document.querySelectorAll("#dyKinds button")) b.onclick = () => { dyKind = b.dataset.k; for (const x of b.parentNode.children) x.classList.toggle("on", x === b); if (dyData) dyDraw(); };
 for (const b of document.querySelectorAll("#dyModes button")) b.onclick = () => { dyMode = b.dataset.m; for (const x of b.parentNode.children) x.classList.toggle("on", x === b); if (dyData) dyDraw(); };
+for (const b of document.querySelectorAll("#dyInks button")) b.onclick = () => { dyInk = b.dataset.i; localStorage.setItem("dyInk", dyInk); for (const x of b.parentNode.children) x.classList.toggle("on", x === b); if (dyData) dyDraw(); };
 
 // ---- drop
 $("dropSend").addEventListener("click", async () => {

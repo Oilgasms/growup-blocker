@@ -89,7 +89,7 @@ final class Diary {
             if (Books.DONE.equals(b.optString("s")) && b.optLong("fin") > 0) {
                 String d = day.format(new Date(b.optLong("fin")));
                 if (d.startsWith(month)) put(days, d, new JSONObject().put("k", "book").put("t", b.optString("t")).put("a", b.optString("a"))
-                        .put("r", b.optDouble("r", 0)).put("img", img).put("rv", b.optString("review")));
+                        .put("r", stars(b.opt("r"))).put("img", img).put("rv", b.optString("review")));
             }
             if (b.optLong("st") > 0) {
                 String d = day.format(new Date(b.optLong("st")));
@@ -97,7 +97,7 @@ final class Diary {
             }
         }
 
-        // the song you played most each day
+        // the songs you played each day (most played first), with their covers
         Map<String, Map<String, int[]>> plays = new HashMap<>();
         Map<String, String[]> names = new HashMap<>();
         for (String line : Mixtape.prefs(c).getString("log", "").split("\n")) {
@@ -116,13 +116,18 @@ final class Diary {
             n[0]++;
         }
         for (Map.Entry<String, Map<String, int[]>> e : plays.entrySet()) {
-            String best = null; int most = 0, all = 0;
-            for (Map.Entry<String, int[]> t : e.getValue().entrySet()) { all += t.getValue()[0]; if (t.getValue()[0] > most) { most = t.getValue()[0]; best = t.getKey(); } }
-            if (best == null) continue;
-            String[] nm = names.get(best);
-            File cf = Mixtape.coverFile(c, best);
-            put(days, e.getKey(), new JSONObject().put("k", "song").put("t", nm[0]).put("a", nm[1]).put("n", most).put("all", all)
-                    .put("img", cf.exists() ? "/api/diary/cover?f=" + cf.getName() : ""));
+            java.util.List<Map.Entry<String, int[]>> ts = new java.util.ArrayList<>(e.getValue().entrySet());
+            java.util.Collections.sort(ts, (x, y) -> y.getValue()[0] - x.getValue()[0]);
+            int all = 0;
+            for (Map.Entry<String, int[]> t : ts) all += t.getValue()[0];
+            JSONArray tracks = new JSONArray();
+            for (int i = 0; i < ts.size() && i < 12; i++) {
+                String[] nm = names.get(ts.get(i).getKey());
+                tracks.put(new JSONObject().put("t", nm[0]).put("a", nm[1]).put("n", ts.get(i).getValue()[0]).put("img", songImg(nm[0], nm[1])));
+            }
+            JSONObject top = tracks.getJSONObject(0);
+            put(days, e.getKey(), new JSONObject().put("k", "song").put("t", top.optString("t")).put("a", top.optString("a"))
+                    .put("n", top.optInt("n")).put("all", all).put("songs", ts.size()).put("tracks", tracks).put("img", top.optString("img")));
         }
 
         // podcasts, and your own notes and essays
@@ -135,7 +140,7 @@ final class Diary {
                 for (int i = 0; i < a.length(); i++) {
                     JSONObject x = a.getJSONObject(i);
                     put(days, d, new JSONObject().put("k", "pod").put("t", x.optString("t")).put("a", x.optString("show"))
-                            .put("img", x.optString("art").isEmpty() ? "" : "/api/diary/cover?f=" + x.optString("art")));
+                            .put("img", x.optString("art").isEmpty() ? "" : "/api/diary/img?f=" + x.optString("art")));
                 }
             }
         } catch (Exception ignored) {}
@@ -282,10 +287,116 @@ final class Diary {
         a.put(o);
     }
 
-    /** A mixtape cover by its file name (only files in the mixtape folder). */
-    static byte[] cover(Context c, String name) {
-        if (name == null || !name.matches("p?[0-9a-f-]{1,12}\\.png")) return null;
-        File f = new File(new File(c.getFilesDir(), "mixtape"), name);
-        try { return f.exists() ? java.nio.file.Files.readAllBytes(f.toPath()) : null; } catch (Exception e) { return null; }
+    private static Object stars(Object r) {
+        if (r instanceof Number) { double v = ((Number) r).doubleValue(); return Double.isNaN(v) || Double.isInfinite(v) ? 0 : v; }
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("^\\s*(\\d+(?:\\.\\d+)?)").matcher(String.valueOf(r));
+        return m.find() ? Double.parseDouble(m.group(1)) : 0;
+    }
+
+    private static String songImg(String t, String a) {
+        try { return "/api/diary/img?s=" + java.net.URLEncoder.encode(t, "UTF-8") + "&a=" + java.net.URLEncoder.encode(a, "UTF-8"); }
+        catch (Exception e) { return ""; }
+    }
+
+    /**
+     * GET /api/diary/img: a picture for the diary, as PNG. f = a cover the phone keeps (mixtape or podcast),
+     * s & a = a song (its mixtape cover, else looked up on iTunes once and kept), u = a picture on the web.
+     * dot=1 prints it in dots, like the launcher's receipt. Kept in files/diary.
+     */
+    static byte[] img(Context c, Map<String, String> p) {
+        try {
+            boolean dot = "1".equals(p.get("dot"));
+            String f = p.get("f"), s = p.get("s"), u = p.get("u"), id;
+            File local = null;
+            if (f != null) {
+                if (!f.matches("p?[0-9a-f-]{1,12}\\.png")) return null;
+                local = new File(new File(c.getFilesDir(), "mixtape"), f);
+                id = "f" + f;
+            } else if (s != null) {
+                String k = Mixtape.key(s, p.containsKey("a") ? p.get("a") : "");
+                local = Mixtape.coverFile(c, k);
+                if (!local.exists()) songArt(c, s, p.containsKey("a") ? p.get("a") : "", local);
+                id = "s" + k;
+            } else if (u != null && u.matches("https?://\\S+")) {
+                id = "u" + u;
+            } else return null;
+            if (!dot && local != null) return local.exists() ? java.nio.file.Files.readAllBytes(local.toPath()) : null;
+
+            File dir = new File(c.getFilesDir(), "diary");
+            File out = new File(dir, (dot ? "d" : "c") + Integer.toHexString(id.hashCode()) + ".png");
+            if (out.exists()) return java.nio.file.Files.readAllBytes(out.toPath());
+            android.graphics.Bitmap b;
+            if (local != null) b = local.exists() ? android.graphics.BitmapFactory.decodeFile(local.getPath()) : null;
+            else b = decode(download(u));
+            if (b == null) return null;
+            if (dot) b = NowPlaying.print(b, null, 72, 3, 0.85f, 0.6f);
+            else if (b.getWidth() > 400) b = android.graphics.Bitmap.createScaledBitmap(b, 400, Math.max(1, Math.round(400f * b.getHeight() / b.getWidth())), true);
+            if (b == null) return null;
+            dir.mkdirs();
+            java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+            b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, bo);
+            try (java.io.FileOutputStream o = new java.io.FileOutputStream(out)) { o.write(bo.toByteArray()); }
+            return bo.toByteArray();
+        } catch (Throwable e) { return null; }
+    }
+
+    /** A song's cover from iTunes, saved as its mixtape cover (so the mixtape has it too). Tried once a week at most. */
+    private static void songArt(Context c, String title, String artist, File to) {
+        SharedPreferences p = prefs(c);
+        String k = "art_" + Integer.toHexString(Mixtape.key(title, artist).hashCode());
+        if (System.currentTimeMillis() - p.getLong(k, 0) < 7 * 86400_000L) return;
+        p.edit().putLong(k, System.currentTimeMillis()).apply();
+        try {
+            String q = (title.replaceAll("\\s*[(\\[].*?[)\\]]", "") + " " + artist).trim();
+            String js = Lookup.get("https://itunes.apple.com/search?entity=song&limit=5&term=" + java.net.URLEncoder.encode(q, "UTF-8"));
+            JSONArray a = js == null ? null : new JSONObject(js).optJSONArray("results");
+            if (a == null || a.length() == 0) return;
+            JSONObject best = a.getJSONObject(0);
+            for (int i = 0; i < a.length(); i++)
+                if (a.getJSONObject(i).optString("artistName").equalsIgnoreCase(artist)) { best = a.getJSONObject(i); break; }
+            String art = best.optString("artworkUrl100").replace("100x100bb", "300x300bb");
+            android.graphics.Bitmap b = decode(download(art));
+            if (b == null) return;
+            to.getParentFile().mkdirs();
+            android.graphics.Bitmap sm = android.graphics.Bitmap.createScaledBitmap(b, 120, Math.max(1, Math.round(120f * b.getHeight() / b.getWidth())), true);
+            try (java.io.FileOutputStream o = new java.io.FileOutputStream(to)) { sm.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, o); }
+        } catch (Exception ignored) {}
+    }
+
+    private static byte[] download(String url) throws Exception {
+        if (url == null || !url.matches("https?://\\S+")) return null;
+        for (int hop = 0; hop < 5; hop++) {
+            java.net.HttpURLConnection con = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+            con.setConnectTimeout(10_000);
+            con.setReadTimeout(15_000);
+            con.setInstanceFollowRedirects(false);
+            con.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Mobile Safari/537.36");
+            int code = con.getResponseCode();
+            if (code >= 300 && code < 400 && con.getHeaderField("Location") != null) {
+                url = new java.net.URL(new java.net.URL(url), con.getHeaderField("Location")).toString();
+                con.disconnect();
+                continue;
+            }
+            if (code != 200) return null;
+            try (java.io.InputStream in = con.getInputStream()) {
+                java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream();
+                byte[] buf = new byte[16384];
+                for (int n; (n = in.read(buf)) > 0; ) { b.write(buf, 0, n); if (b.size() > 6_000_000) return null; }
+                return b.toByteArray();
+            }
+        }
+        return null;
+    }
+
+    private static android.graphics.Bitmap decode(byte[] b) {
+        if (b == null) return null;
+        android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+        o.inJustDecodeBounds = true;
+        android.graphics.BitmapFactory.decodeByteArray(b, 0, b.length, o);
+        int s = 1;
+        while (o.outWidth / (s * 2) >= 400) s *= 2;
+        o = new android.graphics.BitmapFactory.Options();
+        o.inSampleSize = s;
+        return android.graphics.BitmapFactory.decodeByteArray(b, 0, b.length, o);
     }
 }

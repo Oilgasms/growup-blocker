@@ -369,8 +369,24 @@ function sheetOp_(b) {
   if (b.op === "book") return bookAdd_(b.row || {});
   var d = String(b.d || "");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return { error: "Which day?" };
+  if (b.op === "week") return weekRows_(d);
   if (b.op === "save") {
     var w = workoutDay_(d);
+    if (w.row && (b.cells || b.fills)) {                                  // the grid: any column, by its header
+      for (var h in (b.cells || {})) {
+        var hk = String(h).trim().toLowerCase(), at = w.all[hk];
+        if (at == null || at === 0 || hk === "day" || hk === "date") continue;
+        var cv = b.cells[h];
+        if (!/^notes?$/i.test(h) && /^\s*-?\d+(\.\d+)?\s*$/.test(String(cv))) cv = Number(cv);
+        w.sheet.getRange(w.row, at + 1).setValue(cv == null ? "" : cv);
+      }
+      for (var f in (b.fills || {})) {
+        var fk = String(f).trim().toLowerCase(), fa = w.all[fk];
+        if (fa == null || fa === 0 || fk === "day" || fk === "date") continue;
+        w.sheet.getRange(w.row, fa + 1).setBackground(LOG_COLOURS[b.fills[f]] || null);
+      }
+      if (b.only === "sheet" && !b.workout && !b.colours && !b.bible) { SpreadsheetApp.flush(); return weekRow_(w, d); }
+    }
     if (w.row && (b.workout || b.colours)) {
       for (var k in (b.workout || {})) {
         if (LOG_FIELDS.indexOf(k) < 0 || w.cols[k] == null) continue;
@@ -394,7 +410,40 @@ function sheetOp_(b) {
   return { d: d, workout: shown_(wd), bible: shown_(bibleDay_(d)), lifts: liftsBefore_(d, wd.ss), at: Date.now() };
 }
 
-function shown_(o) { var c = {}; for (var k in o) if (k !== "sheet" && k !== "cols" && k !== "ss") c[k] = o[k]; return c; }
+function shown_(o) { var c = {}; for (var k in o) if (k !== "sheet" && k !== "cols" && k !== "ss" && k !== "all" && k !== "ix") c[k] = o[k]; return c; }
+
+/** The week starting on day d (seven rows of the newest Phase tab), every column, as a grid: for the LOG tab's sheet. */
+function weekRows_(d) {
+  var ss = SpreadsheetApp.openById(LOG_WORKOUT_ID), tz = ss.getSpreadsheetTimeZone(), sheet = phaseTabs_(ss)[0];
+  if (!sheet) return { error: "No Phase tab in the workout sheet." };
+  var ix = indexTab_(sheet, tz);
+  if (ix.cols.morning == null) return { error: "Couldn't find the Morning and Notes columns." };
+  var heads = ix.heads.filter(function (h) { return h.i > 0 && h.k !== "day"; });
+  var width = ix.rows[0].length, out = [];
+  var hits = [];
+  for (var n = 0; n < 7; n++) {
+    var dd = new Date(Date.parse(d + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
+    hits.push({ d: dd, hit: ix.days.filter(function (x) { return x.d === dd; })[0] });
+  }
+  var rs = hits.filter(function (h) { return h.hit; }).map(function (h) { return h.hit.r; });
+  var lo = rs.length ? Math.min.apply(null, rs) : 0, hi = rs.length ? Math.max.apply(null, rs) : 0;
+  var bgs = rs.length ? sheet.getRange(lo + 1, 1, hi - lo + 1, width).getBackgrounds() : [];
+  hits.forEach(function (h) {
+    if (!h.hit) { out.push({ d: h.d, row: 0 }); return; }
+    var r = h.hit.r, bg = bgs[r - lo];
+    out.push({ d: h.d, row: r + 1,
+      cells: heads.map(function (x) { return cellText_(ix.rows[r][x.i], tz); }),
+      fills: heads.map(function (x) { return colourOf_(bg[x.i]); }) });
+  });
+  return { tab: sheet.getName(), heads: heads.map(function (h) { return h.name; }), days: out, at: Date.now() };
+}
+
+/** One row again after a grid save. */
+function weekRow_(w, d) {
+  var tz = w.ss.getSpreadsheetTimeZone(), ix = w.ix, heads = ix.heads.filter(function (h) { return h.i > 0 && h.k !== "day"; });
+  var vals = w.sheet.getRange(w.row, 1, 1, ix.rows[0].length).getValues()[0], bg = w.sheet.getRange(w.row, 1, 1, ix.rows[0].length).getBackgrounds()[0];
+  return { d: d, saved: true, day: { d: d, row: w.row, cells: heads.map(function (x) { return cellText_(vals[x.i], tz); }), fills: heads.map(function (x) { return colourOf_(bg[x.i]); }) } };
+}
 
 function cellText_(v, tz) {
   if (v == null) return "";
@@ -422,14 +471,15 @@ function phaseTabs_(ss) {
 
 /** Every day row of a Phase tab: its columns, its rows, and [{r, d}] (row index from 0, "yyyy-MM-dd"). */
 function indexTab_(sheet, tz) {
-  var rows = sheet.getDataRange().getValues(), cols = {}, days = [];
+  var rows = sheet.getDataRange().getValues(), cols = {}, days = [], all = {}, heads = [];
   for (var i = 0; i < Math.min(rows.length, 15); i++) {
     var names = rows[i].map(function (c) { return String(c == null ? "" : c).trim().toLowerCase(); });
     if (names.indexOf("morning") < 0 || names.indexOf("notes") < 0) continue;
     LOG_FIELDS.forEach(function (n) { var at = names.indexOf(n); if (at >= 0) cols[n] = at; });
+    names.forEach(function (n, at) { if (n && all[n] == null) { all[n] = at; heads.push({ k: n, i: at, name: String(rows[i][at]).trim() }); } });
     break;
   }
-  if (cols.morning == null) return { rows: rows, cols: cols, days: days };
+  if (cols.morning == null) return { rows: rows, cols: cols, days: days, all: all, heads: heads };
   var weekStart = null;
   for (var r = 0; r < rows.length; r++) {
     var a = rows[r][0], next = rows[r + 1] || [];
@@ -445,7 +495,7 @@ function indexTab_(sheet, tz) {
     var wd = LOG_WEEKDAYS.indexOf(s.toLowerCase());
     if (wd >= 0 && weekStart) days.push({ r: r, d: new Date(Date.parse(weekStart + "T12:00:00Z") + wd * 864e5).toISOString().slice(0, 10) });
   }
-  return { rows: rows, cols: cols, days: days };
+  return { rows: rows, cols: cols, days: days, all: all, heads: heads };
 }
 
 /** The day's row in the newest Phase tab: its cells by name, their colours, and where they are. */
@@ -455,7 +505,7 @@ function workoutDay_(d) {
   var ix = indexTab_(sheet, tz);
   if (ix.cols.morning == null) return { error: "Couldn't find the Morning and Notes columns." };
   var hit = ix.days.filter(function (x) { return x.d === d; })[0];
-  var out = { ss: ss, sheet: sheet, cols: ix.cols, tab: sheet.getName(), row: hit ? hit.r + 1 : 0, fields: {}, colours: {} };
+  var out = { ss: ss, sheet: sheet, cols: ix.cols, all: ix.all, ix: ix, tab: sheet.getName(), row: hit ? hit.r + 1 : 0, fields: {}, colours: {} };
   if (hit) {
     for (var n in ix.cols) out.fields[n] = cellText_(ix.rows[hit.r][ix.cols[n]], tz);
     var bg = sheet.getRange(hit.r + 1, 1, 1, ix.rows[0].length).getBackgrounds()[0];

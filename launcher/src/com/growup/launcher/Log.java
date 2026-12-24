@@ -48,6 +48,24 @@ final class Log {
         }
     }
 
+    /** GET /api/log/week?d=2026-12-21 (a Monday): the sheet's seven rows, every column. */
+    static JSONObject week(Context c, String d) {
+        if (!day(d)) return Desk.err("Which week?");
+        flush(c);
+        try {
+            JSONObject r = ask(c, new JSONObject().put("op", "week").put("d", d));
+            if (r.has("error")) return Desk.err(r.optString("error"));
+            keep(c, "week-" + d, r);
+            return r;
+        } catch (IllegalStateException e) {
+            return Desk.err("Put your relay link on the phone first: APPS > texts on computer > add a relay link.");
+        } catch (Exception e) {
+            JSONObject had = kept(c, "week-" + d);
+            if (had != null) { try { return had.put("offline", true); } catch (Exception ignored) {} }
+            return Desk.err("Couldn't reach your relay script just now. Try again in a minute.");
+        }
+    }
+
     /** POST /api/log/save {d, workout:{field:value…}, colours:{slot:done|rest|missed|""}, bible:{done:[…], notes}} — only what changed. */
     static JSONObject save(Context c, JSONObject in) {
         String d = in.optString("d");
@@ -57,11 +75,14 @@ final class Log {
             if (in.has("workout")) req.put("workout", in.getJSONObject("workout"));
             if (in.has("bible")) req.put("bible", in.getJSONObject("bible"));
             if (in.has("colours")) req.put("colours", in.getJSONObject("colours"));
+            if (in.has("cells")) req.put("cells", in.getJSONObject("cells"));
+            if (in.has("fills")) req.put("fills", in.getJSONObject("fills"));
+            if (in.has("only")) req.put("only", in.optString("only"));
             try {
                 JSONObject r = ask(c, req);
                 if (r.has("error")) return Desk.err(r.optString("error"));
                 drop(c, d);
-                keep(c, d, r);
+                if (!r.has("day")) keep(c, d, r);
                 return r.put("saved", true);
             } catch (IllegalStateException e) {
                 return Desk.err("Put your relay link on the phone first: APPS > texts on computer > add a relay link.");
@@ -79,7 +100,7 @@ final class Log {
         JSONObject all = new JSONObject(prefs(c).getString("pending", "{}"));
         JSONObject had = all.optJSONObject(d);
         if (had != null) {
-            for (String part : new String[] { "workout", "bible", "colours" }) {
+            for (String part : new String[] { "workout", "bible", "colours", "cells", "fills" }) {
                 JSONObject now = req.optJSONObject(part), old = had.optJSONObject(part);
                 if (now == null) { if (old != null) req.put(part, old); continue; }
                 if (old == null) continue;
@@ -106,7 +127,7 @@ final class Log {
             String d = it.next();
             try {
                 JSONObject r = ask(c, all.getJSONObject(d));
-                if (!r.has("error")) { drop(c, d); keep(c, d, r); }
+                if (!r.has("error")) { drop(c, d); if (!r.has("day")) keep(c, d, r); }
             } catch (Exception e) { return; }                                  // still can't: try next time
         }
     }
