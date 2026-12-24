@@ -201,6 +201,7 @@ final class Diary {
             JSONObject o = new JSONObject().put("id", Long.toString(System.currentTimeMillis(), 36)).put("k", k);
             for (String f : new String[] { "t", "a", "url", "text" }) o.put(f, in.optString(f).trim());
             o.put("fav", in.optBoolean("fav"));
+            if (k.equals("essay")) preview(o);
             a.put(o);
             out = a;
         } else {
@@ -210,12 +211,69 @@ final class Diary {
                 if (op.equals("remove")) continue;
                 for (String f : new String[] { "t", "a", "url", "text" }) if (in.has(f)) o.put(f, in.optString(f).trim());
                 if (in.has("fav")) o.put("fav", in.optBoolean("fav"));
+                if (in.has("url") && "essay".equals(o.optString("k"))) { o.remove("img"); preview(o); }
                 out.put(o);
             }
         }
         if (out.length() == 0) all.remove(d); else all.put(d, out);
         prefs(c).edit().putString("entries", all.toString()).apply();
         return month(c, d.substring(0, 7));
+    }
+
+    /** An essay's link: the picture it shows when shared (og:image, as on NYT and Substack), and its title and
+     *  author when you left them blank. Best effort: a page that won't answer just keeps what you typed. */
+    private static void preview(JSONObject o) {
+        String url = o.optString("url");
+        if (!url.matches("https?://\\S+")) return;
+        try {
+            String html = page(url);
+            if (html == null) return;
+            String img = meta(html, "og:image"), t = meta(html, "og:title"), a = meta(html, "author");
+            if (a.isEmpty()) a = meta(html, "article:author");
+            if (a.isEmpty()) a = meta(html, "byl").replaceFirst("(?i)^by\\s+", "");
+            if (!img.isEmpty()) o.put("img", new java.net.URL(new java.net.URL(url), img).toString());
+            if (o.optString("t").isEmpty() && !t.isEmpty()) o.put("t", t);
+            if (o.optString("a").isEmpty() && !a.isEmpty() && !a.startsWith("http")) o.put("a", a);
+        } catch (Exception ignored) {}
+    }
+
+    /** The start of a web page (where the <head> is), as a browser would ask for it. */
+    private static String page(String url) throws Exception {
+        for (int hop = 0; hop < 5; hop++) {
+            java.net.HttpURLConnection con = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+            con.setConnectTimeout(10_000);
+            con.setReadTimeout(15_000);
+            con.setInstanceFollowRedirects(false);
+            con.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Mobile Safari/537.36");
+            con.setRequestProperty("Accept", "text/html,application/xhtml+xml");
+            con.setRequestProperty("Accept-Language", "en");
+            int code = con.getResponseCode();
+            if (code >= 300 && code < 400 && con.getHeaderField("Location") != null) {
+                url = new java.net.URL(new java.net.URL(url), con.getHeaderField("Location")).toString();
+                con.disconnect();
+                continue;
+            }
+            if (code != 200) return null;
+            try (java.io.InputStream in = con.getInputStream()) {
+                java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream();
+                byte[] buf = new byte[8192];
+                for (int n; b.size() < 400_000 && (n = in.read(buf)) > 0; ) b.write(buf, 0, n);
+                return b.toString("UTF-8");
+            }
+        }
+        return null;
+    }
+
+    /** <meta property|name="key" content="…"> in either order. */
+    private static String meta(String html, String key) {
+        String k = java.util.regex.Pattern.quote(key);
+        for (String re : new String[] {
+                "<meta[^>]+(?:property|name)=[\"']" + k + "[\"'][^>]*?content=[\"']([^\"']*)[\"']",
+                "<meta[^>]+content=[\"']([^\"']*)[\"'][^>]*?(?:property|name)=[\"']" + k + "[\"']" }) {
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile(re, java.util.regex.Pattern.CASE_INSENSITIVE).matcher(html);
+            if (m.find()) return android.text.Html.fromHtml(m.group(1)).toString().trim();
+        }
+        return "";
     }
 
     private static void put(Map<String, JSONArray> days, String d, JSONObject o) {

@@ -1062,7 +1062,7 @@ function dyDraw() {
         const rm = el("button", null, "remove"); rm.onclick = () => { if (confirm("Remove this from the day?")) dyEntry({ op: "remove", id: x.id }); };
         m.append(ed, rm); t.append(m);
       }
-      row.append(mine ? el("div", "ph big", x.k === "note" ? "✎" : "¶") : dyPic(x), t); box.append(row);
+      row.append(mine && !x.img ? el("div", "ph big", x.k === "note" ? "✎" : "¶") : dyPic(x), t); box.append(row);
     }
     // add your own to the day
     const add = el("div", "dyadd"), seg = el("span", "seg");
@@ -1073,11 +1073,11 @@ function dyDraw() {
       const go = el("button", null, "ADD THE NOTE"); go.type = "button"; go.onclick = () => dyEntry({ op: "add", k: "note", text: ta.value });
       add.append(ta, go);
     } else {
-      const tt = el("input"); tt.placeholder = "title"; const au = el("input"); au.placeholder = "who wrote it"; const ur = el("input"); ur.placeholder = "link (optional)";
+      const tt = el("input"); tt.placeholder = "title (or just the link: the phone fills it in)"; const au = el("input"); au.placeholder = "who wrote it"; const ur = el("input"); ur.placeholder = "link (optional)";
       const ta = el("textarea"); ta.placeholder = "a line on why it stuck (optional)"; ta.style.minHeight = "3em";
       const fv = el("label", "row"), cb = el("input"); cb.type = "checkbox"; fv.append(cb, el("span", null, "♥ one of my favourites"));
       const go = el("button", null, "ADD THE ESSAY"); go.type = "button";
-      go.onclick = () => dyEntry({ op: "add", k: "essay", t: tt.value, a: au.value, url: ur.value, text: ta.value, fav: cb.checked });
+      go.onclick = () => { $("dyMsg").className = "msg"; $("dyMsg").textContent = ur.value.trim() ? "Fetching the essay's picture…" : ""; dyEntry({ op: "add", k: "essay", t: tt.value, a: au.value, url: ur.value, text: ta.value, fav: cb.checked }).then(() => { $("dyMsg").textContent = ""; }); };
       add.append(tt, au, ur, ta, fv, go);
     }
     box.append(add);
@@ -1092,6 +1092,7 @@ function dyDraw() {
     fv.append(el("h1", "sect", "FAVOURITE ESSAYS ♥"));
     for (const x of favs) {
       const r = el("div", "dyfav"), t = el("div");
+      if (x.img) { const im = el("img"); im.src = x.img; im.alt = ""; im.referrerPolicy = "no-referrer"; im.style.cssText = "width:100%;max-height:150px;object-fit:cover;border-radius:6px;margin-bottom:4px;display:block"; im.onerror = () => im.remove(); t.append(im); }
       if (x.url) { const l = el("a", null, x.t || x.url); l.href = x.url; l.target = "_blank"; l.rel = "noopener"; const b = el("b"); b.append(l); t.append(b); } else t.append(el("b", null, x.t));
       if (x.a) t.append(el("span", "note", "  by " + x.a));
       if (x.text) t.append(el("div", "note", x.text));
