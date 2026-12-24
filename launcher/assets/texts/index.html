@@ -228,6 +228,21 @@
   #sheet td.bad { outline: 2px solid #ea4335; outline-offset: -2px; }
   .shed { position: absolute; z-index: 5; font: inherit; font-size: 12.5px; padding: 3px 6px; border: 2px solid #1a73e8; background: #fff; resize: none; line-height: 1.35; box-shadow: 0 4px 14px #0003; }
 
+  /* hover a day: it bursts into the day's best things */
+  #dyPop { position: fixed; z-index: 50; pointer-events: none; display: flex; gap: 14px; padding: 16px; background: #fffdf8; border: 2px solid var(--ink);
+    box-shadow: 0 18px 50px #0004; transform-origin: var(--ox) var(--oy); animation: dyBoom .42s cubic-bezier(.2, 1.6, .4, 1) both; }
+  #dyPop.out { animation: dyGone .16s ease-in both; }
+  @keyframes dyBoom { from { transform: scale(.15) rotate(-4deg); opacity: 0; } to { transform: none; opacity: 1; } }
+  @keyframes dyGone { to { transform: scale(.6); opacity: 0; } }
+  #dyPop .tile { width: 168px; animation: dyFly .5s cubic-bezier(.2, 1.5, .4, 1) both; animation-delay: calc(var(--i) * 55ms); }
+  @keyframes dyFly { from { transform: translate(var(--fx), var(--fy)) scale(.2) rotate(var(--fr)); opacity: 0; } to { transform: rotate(var(--rr)); opacity: 1; } }
+  #dyPop .tile img, #dyPop .tile .ph { width: 168px; height: 168px; object-fit: cover; display: block; box-shadow: 0 3px 10px #0003; }
+  #dyPop .tile .ph.big { font-size: 15px; padding: 14px; background: #fff; border: 1.5px dashed var(--ink); color: var(--ink); text-transform: none; text-align: left; align-items: flex-start; justify-content: flex-start; white-space: pre-wrap; }
+  #dyPop .tile .ph.glyph { font-size: 64px; align-items: center; justify-content: center; text-align: center; }
+  #dyPop .tile .w { font-size: 10px; letter-spacing: .2em; margin-top: 8px; }
+  #dyPop .tile .t { font-size: 13px; font-weight: 700; line-height: 1.25; margin-top: 2px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  #dyPop .tile .a { font-size: 11px; color: #666; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #dyPop .day { writing-mode: vertical-rl; transform: rotate(180deg); font: 700 13px/1 ui-monospace, Menlo, monospace; letter-spacing: .3em; text-align: center; }
   /* the diary: a till receipt */
   #diaryView { background: #e9e9e6; }
   #diaryView .page { max-width: 1400px; }
@@ -1209,10 +1224,56 @@ const dyKey = (d) => dyM + "-" + String(d).padStart(2, "0");
 const dyLong = (d) => new Date(d + "T12:00:00").toLocaleDateString([], { weekday: "long", day: "numeric", month: "short", year: "numeric" }).toUpperCase();
 function dyPick(k) { dySel = k; dyDraw(); setTimeout(() => { const r = document.querySelector("#dyDay .rcpt"); if (r) r.scrollIntoView({ behavior: "smooth", block: "start" }); }, 30); }
 
+// hover a day: it bursts into that day's best things (album, film, book, essay, podcast, note)
+const DY_POPW = { film: "FILM", song: "ALBUM ON REPEAT", book: "BOOK FINISHED", start: "BOOK BEGUN", essay: "ESSAY", pod: "PODCAST", note: "NOTE" };
+let dyPopT = null;
+function dyBest(d) {
+  const it = (dyData.days[d] || []), out = [];
+  for (const k of ["film", "song", "book", "start", "essay", "pod", "note"]) {
+    const xs = it.filter(x => x.k === k);
+    if (k === "essay") xs.sort((a, b) => (b.fav ? 1 : 0) - (a.fav ? 1 : 0));
+    if (k === "film") xs.sort((a, b) => (b.r || 0) - (a.r || 0));
+    out.push(...xs.slice(0, k === "film" ? 2 : 1));
+  }
+  return out.slice(0, 6);
+}
+function dyPop(cell, d) {
+  clearTimeout(dyPopT); dyPopGone(true);
+  const best = dyBest(d); if (!best.length) return;
+  const pop = el("div"); pop.id = "dyPop";
+  const day = el("div", "day", new Date(d + "T12:00:00").toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" }).toUpperCase());
+  pop.append(day);
+  best.forEach((x, i) => {
+    const t = el("div", "tile");
+    const ang = (i / best.length) * Math.PI * 2;
+    t.style.setProperty("--i", i); t.style.setProperty("--fx", Math.round(Math.cos(ang) * -120) + "px"); t.style.setProperty("--fy", Math.round(Math.sin(ang) * -90) + "px");
+    t.style.setProperty("--fr", (i % 2 ? 25 : -25) + "deg"); t.style.setProperty("--rr", ((i * 37) % 5 - 2) * 0.8 + "deg");
+    const glyph = { film: "▶", song: "♪", book: "▤", start: "▤", essay: "¶", pod: "◉" }[x.k];
+    const pic = x.img ? dyPic(x) : x.k === "note" ? el("div", "ph big", (x.text || "").slice(0, 180)) : el("div", "ph big glyph", glyph);
+    if (pic.tagName === "IMG") pic.loading = "eager";
+    t.append(pic, el("div", "w", DY_POPW[x.k] + (x.fav ? " ♥" : "") + (x.r ? "  " + dyStars(x.r) : "")));
+    if (x.k !== "note") t.append(el("div", "t", x.t || ""));
+    const sub = x.k === "song" ? (x.a || "") + (x.all ? " · " + x.all + " plays" : "") : x.k === "film" ? (x.y || "") : x.a || "";
+    if (sub) t.append(el("div", "a", String(sub)));
+    pop.append(t);
+  });
+  document.body.append(pop);
+  // place it over the day, kept on screen; it grows out of the day itself
+  const c = cell.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight, m = 10;
+  let left = c.left + c.width / 2 - w / 2, top = c.top + c.height / 2 - h / 2;
+  left = Math.max(m, Math.min(innerWidth - w - m, left)); top = Math.max(m, Math.min(innerHeight - h - m, top));
+  pop.style.left = left + "px"; pop.style.top = top + "px";
+  pop.style.setProperty("--ox", (c.left + c.width / 2 - left) + "px"); pop.style.setProperty("--oy", (c.top + c.height / 2 - top) + "px");
+}
+function dyPopGone(now) {
+  const p = $("dyPop"); if (!p) return;
+  if (now) { p.remove(); return; }
+  p.classList.add("out"); setTimeout(() => p.remove(), 170);
+}
 function dyDraw() {
   const [y, m] = dyM.split("-").map(Number), first = new Date(y, m - 1, 1), n = new Date(y, m, 0).getDate(), lead = (first.getDay() + 6) % 7, today = isoDay(new Date());
   $("dyMonth").textContent = first.toLocaleDateString([], { month: "long", year: "numeric" }).toUpperCase();
-  $("diaryView").classList.toggle("inkdots", dyInk === "dots");
+  $("diaryView").classList.toggle("inkdots", dyInk === "dots"); dyPopGone(true);
   const body = $("dyBody"); body.textContent = "";
   if (dyMode === "month") {
     const g = el("div", "dygrid");
@@ -1231,7 +1292,11 @@ function dyDraw() {
       if (it.length > 1) c.append(el("span", "ks", "×" + it.length));
       if (it.length) c.title = it.map(x => x.t || x.text).join(" · ");
       c.classList.toggle("today", k === today); c.classList.toggle("sel", k === dySel);
-      c.onclick = () => dyPick(k);
+      c.onclick = () => { clearTimeout(dyPopT); dyPopGone(true); dyPick(k); };
+      if (matchMedia("(hover: hover)").matches) {
+        c.onmouseenter = () => { clearTimeout(dyPopT); dyPopT = setTimeout(() => dyPop(c, k), 160); };
+        c.onmouseleave = () => { clearTimeout(dyPopT); dyPopGone(); };
+      }
       g.append(c);
     }
     for (let i = 0; i < (7 - (lead + n) % 7) % 7; i++) g.append(el("div", "dycell off"));
