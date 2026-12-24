@@ -261,10 +261,8 @@
   #dyPop .day { writing-mode: vertical-rl; transform: rotate(180deg); font: 700 13px/1 ui-monospace, Menlo, monospace; letter-spacing: .3em; text-align: center; }
   /* the diary: a till receipt */
   .dyadd .seg { flex-wrap: nowrap; } .dyadd .row .note { white-space: nowrap; }
-  #dyAddBox .dyadd { max-width: 620px; } .dyadd * { box-sizing: border-box; min-width: 0; } .dyadd .seg button { white-space: nowrap; } .dyadd input:not([type=checkbox]), .dyadd textarea { width: 100%; } .dyadd input[type=date] { width: auto; flex: none; }
-  #dyAddBtn { padding: 3px 10px; font-size: 11px; letter-spacing: .08em; box-shadow: none !important; }
+  #logWords .dyadd { max-width: 640px; margin: 6px 0 0; } .dyadd * { box-sizing: border-box; min-width: 0; } .dyadd .seg button { white-space: nowrap; } .dyadd input:not([type=checkbox]), .dyadd textarea { width: 100%; } .dyadd input[type=date] { width: auto; flex: none; }
   .dyline { text-align: center; font-size: 12px; letter-spacing: .14em; margin: 14px 0 0; }
-  #dyAddBox .dyadd { margin: 16px auto 4px; }
   .rc-it .mine input[type=date] { font-size: 11px; padding: 0 4px; }
   #diaryView { background: #e9e9e6; }
   #diaryView .page { max-width: 1400px; }
@@ -537,7 +535,7 @@
 <section id="logView" class="view hidden"><div class="page">
   <div class="row lognav"><button id="logPrev" type="button" title="the day before ( [ )">◂</button><h2 id="logDate">…</h2><button id="logNext" type="button" title="the day after ( ] )">▸</button><button id="logToday" type="button">TODAY</button>
     <span class="grow1"></span>
-    <span class="seg" id="logPanes"><button data-p="work" class="on">WORKOUT</button><button data-p="bible">BIBLE</button><button data-p="books">BOOKS</button></span></div>
+    <span class="seg" id="logPanes"><button data-p="work" class="on">WORKOUT</button><button data-p="bible">BIBLE</button><button data-p="books">BOOKS</button><button data-p="words">ESSAY · NOTE</button></span></div>
   <div class="msg" id="logMsg"></div>
 
   <div class="lp" data-p="work">
@@ -563,6 +561,12 @@
     <div id="books"></div>
   </div>
 
+  <div class="lp hidden" data-p="words">
+    <div id="logWords"></div>
+    <div class="msg" id="logWordsMsg"></div>
+    <div id="logWordsDay"></div>
+  </div>
+
   <div class="row logbar hidden" id="logBar"><button id="logSave" type="button" disabled>SAVE ▸</button><span class="note" id="logState"></span></div>
   <datalist id="liftNames"></datalist>
 </div></section>
@@ -574,10 +578,8 @@
       <div class="rc-nav"><button id="dyPrev" type="button" title="the month before">◂</button><span id="dyMonth">…</span><button id="dyNext" type="button" title="the month after">▸</button></div>
       <div class="rc-opts">
         <span class="seg" id="dyKinds"><button data-k="all" class="on">ALL</button><button data-k="film">FILMS</button><button data-k="book">BOOKS</button><button data-k="song">MUSIC</button><button data-k="pod">PODS</button><button data-k="words">WORDS</button></span>
-        <button id="dyAddBtn" type="button">+ ADD AN ESSAY OR NOTE</button>
       </div>
     </div>
-    <div id="dyAddBox"></div>
     <div class="msg" id="dyMsg"></div>
     <div id="dyBody"></div>
     <p class="dyline" id="dyFoot"></p>
@@ -1046,6 +1048,7 @@ $("logBookForm").addEventListener("submit", async e => {
 });
 async function loadLog(d) {
   logD = d || logD || isoDay(new Date());
+  if (logPane === "words") { wordsDraw(); wordsDay(logD); }
   if (!d) loadBooks();
   if (!d || shMonday(logD) !== shW || !shGot) loadSheet(logD);
   else for (const tr of document.querySelectorAll("#sheet tbody tr")) tr.classList.toggle("on", shGot.days[tr.rowIndex - 1] && shGot.days[tr.rowIndex - 1].d === logD);
@@ -1099,6 +1102,7 @@ function logShowPane(p) {
   for (const b of document.querySelectorAll("#logPanes button")) b.classList.toggle("on", b.dataset.p === p);
   for (const x of document.querySelectorAll("#logView .lp")) x.classList.toggle("hidden", x.dataset.p !== p);
   $("logBar").classList.toggle("hidden", p !== "work" || !$("logView").classList.contains("dirty"));
+  if (p === "words" && view === "logView") { wordsDraw(); wordsDay(logD || isoDay(new Date())); }
 }
 for (const b of document.querySelectorAll("#logPanes button")) b.onclick = () => logShowPane(b.dataset.p);
 logShowPane(logPane);
@@ -1243,7 +1247,7 @@ $("shPrev").onclick = () => loadSheet(shAdd(shW, -7));
 $("shNext").onclick = () => loadSheet(shAdd(shW, 7));
 
 // ---- the diary: a month of covers (films, books, songs, podcasts, essays, notes), printed like a receipt
-let dyM = null, dyData = null, dyKind = "all", dyMode = "month", dySel = null, dyInk = "colour", dyAdd = "note";
+let dyM = null, dyData = null, dyKind = "all", dyMode = "month", dySel = null, dyInk = "colour", dyAdd = "essay";
 const DY_ORDER = { film: 0, book: 1, start: 2, read: 3, essay: 4, song: 5, pod: 6, note: 7 };
 const DY_WORD = { film: "FILM", book: "BOOK", start: "BEGUN", read: "PAGES", song: "SONGS", pod: "POD", essay: "ESSAY", note: "NOTE" };
 const DY_GROUP = { all: null, film: ["film"], book: ["book", "start", "read"], song: ["song"], pod: ["pod"], words: ["essay", "note"] };
@@ -1440,35 +1444,56 @@ function dyReceipt() {
   box.append(r);
 
 }
-// + ADD: a note or an essay, on whatever day you pick (today unless you've picked a day)
-let dyAddOpen = false;
-function dyAddDraw() {
-  const box = $("dyAddBox"); box.textContent = "";
-  $("dyAddBtn").textContent = dyAddOpen ? "× CLOSE" : "+ ADD AN ESSAY OR NOTE";
-  if (!dyAddOpen) return;
+// LOG ▸ ESSAY · NOTE: add one on any day (the LOG's day unless you pick another); it goes in the diary
+function wordsDraw(keep) {
+  const box = $("logWords"); box.textContent = "";
   const add = el("div", "dyadd"), top = el("div", "row"), seg = el("span", "seg"), when = el("input");
-  when.type = "date"; when.value = (dySel && dySel.startsWith(dyM)) ? dySel : isoDay(new Date());
-  for (const [k, label] of [["essay", "AN ESSAY"], ["note", "A NOTE"]]) { const b = el("button", k === dyAdd ? "on" : null, label); b.type = "button"; b.onclick = () => { dyAdd = k; dyAddDraw(); }; seg.append(b); }
+  when.type = "date"; when.value = (keep && keep.d) || logD || isoDay(new Date());
+  for (const [k, label] of [["essay", "AN ESSAY"], ["note", "A NOTE"]]) { const b = el("button", k === dyAdd ? "on" : null, label); b.type = "button"; b.onclick = () => { dyAdd = k; wordsDraw({ d: when.value }); }; seg.append(b); }
   top.append(seg, el("span", "grow1"), el("span", "note", dyAdd === "essay" ? "read on " : "for "), when);
   add.append(top);
   const go = el("button", null, dyAdd === "note" ? "ADD THE NOTE" : "ADD THE ESSAY"); go.type = "button";
-  const done = () => { dyAddOpen = false; dyAddDraw(); };
+  const send = async (o, wait) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(when.value)) { say("logWordsMsg", "Pick a day for it.", true); return; }
+    go.disabled = true; say("logWordsMsg", wait || "Adding…");
+    try {
+      const r = await api("/api/diary/entry", Object.assign({ d: when.value }, o));
+      say("logWordsMsg", "Added to " + new Date(when.value + "T12:00:00").toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" }) + " in the diary ✓");
+      if (dyData && dyM === when.value.slice(0, 7)) dyData = r;
+      wordsDraw({ d: when.value }); wordsDay(when.value, r);
+    } catch (e) { say("logWordsMsg", e.message, true); go.disabled = false; }
+  };
   if (dyAdd === "note") {
     const ta = el("textarea"); ta.placeholder = "what happened, what you thought…";
-    go.onclick = () => dyEntry(when.value, { op: "add", k: "note", text: ta.value }).then(done);
+    go.onclick = () => send({ op: "add", k: "note", text: ta.value });
     add.append(ta, go);
   } else {
     const ur = el("input"); ur.placeholder = "link (the phone fills in the picture, title and author)";
     const tt = el("input"); tt.placeholder = "title (if there's no link)"; const au = el("input"); au.placeholder = "who wrote it (if there's no link)";
     const ta = el("textarea"); ta.placeholder = "a line on why it stuck (optional)"; ta.style.minHeight = "3em";
     const fv = el("label", "row"), cb = el("input"); cb.type = "checkbox"; fv.append(cb, el("span", null, "♥ a favourite"));
-    go.onclick = () => dyEntry(when.value, { op: "add", k: "essay", t: tt.value, a: au.value, url: ur.value.trim(), text: ta.value, fav: cb.checked }, ur.value.trim() ? "Reading the essay's page for its picture…" : "").then(done);
+    go.onclick = () => send({ op: "add", k: "essay", t: tt.value, a: au.value, url: ur.value.trim(), text: ta.value, fav: cb.checked }, ur.value.trim() ? "Reading the essay's page for its picture…" : "");
     add.append(ur, tt, au, ta, fv, go);
   }
+  when.onchange = () => wordsDay(when.value);
   box.append(add);
-  (add.querySelector("input:not([type=date]), textarea") || when).focus();
 }
-$("dyAddBtn").onclick = () => { dyAddOpen = !dyAddOpen; dyAddDraw(); };
+// what's already on that day (essays and notes), so you can see it landed
+async function wordsDay(d, got) {
+  const box = $("logWordsDay"); box.textContent = "";
+  try {
+    const r = got || await api("/api/diary?month=" + d.slice(0, 7));
+    const mine = (r.days[d] || []).filter(x => x.k === "essay" || x.k === "note");
+    if (!mine.length) return;
+    box.append(el("h1", "sect", "ALREADY ON " + new Date(d + "T12:00:00").toLocaleDateString([], { month: "short", day: "numeric" }).toUpperCase()));
+    for (const x of mine) {
+      const row = el("div", "book");
+      row.append(el("div", "note", x.k === "essay" ? "ESSAY" + (x.fav ? " ♥" : "") : "NOTE"), el("div", null, x.k === "essay" ? (x.t || x.url) + (x.a ? " — " + x.a : "") : x.text));
+      box.append(row);
+    }
+  } catch (e) {}
+}
+
 function dyFavs() {
   const fv = $("dyFavs"); fv.textContent = "";
   const favs = (dyData.favs || []).slice().sort((a, b) => b.d.localeCompare(a.d));
