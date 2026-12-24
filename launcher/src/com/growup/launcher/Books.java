@@ -44,11 +44,98 @@ final class Books {
             for (int i = 0; i < l.length(); i++) {
                 JSONObject o = l.getJSONObject(i);
                 if (!k.equals(key(o.optString("t")))) continue;
+                int was = o.optInt("p");
+                String wasS = o.optString("s");
                 java.util.Iterator<String> it = changes.keys();
                 while (it.hasNext()) { String f = it.next(); o.put(f, changes.get(f)); }
+                int now = o.optInt("p");
+                if (changes.has("p") && now != was && !(changes.has("s") && READING.equals(changes.optString("s")) && now == 0)) {
+                    if (WANT.equals(wasS) && !changes.has("s")) o.put("s", READING).put("st", System.currentTimeMillis());   // a page on a book: you've started it
+                    logPages(c, o, was, now);
+                }
             }
             put(c, l);
         } catch (Exception ignored) {}
+    }
+
+    // ---- the reading log: which pages you read each day, from every page update (phone or computer)
+    private static final java.text.SimpleDateFormat DAY = new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US);
+
+    static synchronized JSONObject reads(Context c) {
+        try { return new JSONObject(prefs(c).getString("reads", "{}")); } catch (Exception e) { return new JSONObject(); }
+    }
+
+    private static void logPages(Context c, JSONObject o, int from, int to) throws Exception {
+        String d;
+        synchronized (DAY) { d = DAY.format(new java.util.Date()); }
+        JSONObject all = reads(c), day = all.optJSONObject(d);
+        if (day == null) all.put(d, day = new JSONObject());
+        String k = key(o.optString("t"));
+        JSONObject e = day.optJSONObject(k);
+        if (e == null) {
+            if (to <= from) return;                                             // a correction downward on a new day: nothing read
+            e = new JSONObject().put("t", o.optString("t")).put("a", o.optString("a")).put("from", from);
+        }
+        e.put("to", to);
+        if (e.optInt("to") <= e.optInt("from")) day.remove(k); else day.put(k, e);
+        if (day.length() == 0) all.remove(d);
+        prefs(c).edit().putString("reads", all.toString()).apply();
+    }
+
+    /** The pages read of one book: {days: [{d, pages}], total, daysRead}. */
+    static JSONObject readOf(Context c, String title) {
+        JSONObject all = reads(c), out = new JSONObject();
+        String k = key(title);
+        int total = 0, n = 0;
+        try {
+            JSONArray days = new JSONArray();
+            JSONArray names = all.names();
+            java.util.List<String> ds = new java.util.ArrayList<>();
+            for (int i = 0; names != null && i < names.length(); i++) ds.add(names.getString(i));
+            java.util.Collections.sort(ds);
+            for (String d : ds) {
+                JSONObject e = all.getJSONObject(d).optJSONObject(k);
+                if (e == null) continue;
+                int pg = e.optInt("to") - e.optInt("from");
+                total += pg; n++;
+                days.put(new JSONObject().put("d", d).put("pages", pg));
+            }
+            out.put("days", days).put("total", total).put("daysRead", n);
+        } catch (Exception ignored) {}
+        return out;
+    }
+
+    /** "32 pages today · 18 a day · done around Jan 9", or for a finished one "took 12 days · 24 pages a day". */
+    static String pace(Context c, JSONObject o) {
+        long st = o.optLong("st"), fin = o.optLong("fin"), now = System.currentTimeMillis();
+        int p = o.optInt("p"), n = o.optInt("n");
+        JSONObject r = readOf(c, o.optString("t"));
+        String today;
+        synchronized (DAY) { today = DAY.format(new java.util.Date()); }
+        int todayPages = 0;
+        JSONArray ds = r.optJSONArray("days");
+        for (int i = 0; ds != null && i < ds.length(); i++) if (today.equals(ds.optJSONObject(i).optString("d"))) todayPages = ds.optJSONObject(i).optInt("pages");
+        if (DONE.equals(o.optString("s"))) {
+            if (st <= 0 || fin <= st) return "";
+            long days = Math.max(1, Math.round((fin - st) / 86400_000.0));
+            int pages = Math.max(n, p);
+            return "took " + days + (days == 1 ? " day" : " days") + (pages > 0 ? " · " + Math.round(pages / (float) days) + " pages a day" : "");
+        }
+        if (!READING.equals(o.optString("s"))) return "";
+        java.util.List<String> bits = new java.util.ArrayList<>();
+        if (todayPages > 0) bits.add(todayPages + " pages today");
+        if (st > 0 && p > 0) {
+            double days = Math.max(1, (now - st) / 86400_000.0);
+            double perDay = p / days;
+            bits.add(Math.round(perDay) + " a day");
+            if (n > p && perDay > 0.5) {
+                long left = (long) Math.ceil((n - p) / perDay);
+                bits.add("done around " + new java.text.SimpleDateFormat("MMM d", Locale.US).format(new java.util.Date(now + left * 86400_000L)));
+            }
+            long on = Math.round(days);
+            bits.add("day " + Math.max(1, on));
+        }
+        return android.text.TextUtils.join(" · ", bits);
     }
 
     static synchronized void remove(Context c, String title) {

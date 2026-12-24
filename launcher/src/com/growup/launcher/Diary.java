@@ -83,9 +83,9 @@ final class Diary {
         for (int i = 0; i < bs.length(); i++) {
             JSONObject b = bs.optJSONObject(i);
             if (b == null) continue;
-            String img = b.optString("cover");
+            String img = "/api/diary/img?b=" + java.net.URLEncoder.encode(b.optString("t"), "UTF-8");
             String saved = covers.optString("book:" + key(b.optString("t")), "");
-            if (!saved.isEmpty()) img = raw + saved;
+            if (!saved.isEmpty() && b.optString("cover").isEmpty()) img = raw + saved;
             if (Books.DONE.equals(b.optString("s")) && b.optLong("fin") > 0) {
                 String d = day.format(new Date(b.optLong("fin")));
                 if (d.startsWith(month)) put(days, d, new JSONObject().put("k", "book").put("t", b.optString("t")).put("a", b.optString("a"))
@@ -94,6 +94,20 @@ final class Diary {
             if (b.optLong("st") > 0) {
                 String d = day.format(new Date(b.optLong("st")));
                 if (d.startsWith(month)) put(days, d, new JSONObject().put("k", "start").put("t", b.optString("t")).put("a", b.optString("a")).put("img", img));
+            }
+        }
+
+        // the pages you read each day
+        JSONObject reads = Books.reads(c);
+        for (java.util.Iterator<String> it = reads.keys(); it.hasNext(); ) {
+            String d = it.next();
+            if (!d.startsWith(month)) continue;
+            JSONObject day1 = reads.getJSONObject(d);
+            for (java.util.Iterator<String> bk = day1.keys(); bk.hasNext(); ) {
+                JSONObject e = day1.getJSONObject(bk.next());
+                put(days, d, new JSONObject().put("k", "read").put("t", e.optString("t")).put("a", e.optString("a"))
+                        .put("from", e.optInt("from")).put("to", e.optInt("to")).put("pages", e.optInt("to") - e.optInt("from"))
+                        .put("img", "/api/diary/img?b=" + java.net.URLEncoder.encode(e.optString("t"), "UTF-8")));
             }
         }
 
@@ -330,6 +344,10 @@ final class Diary {
                 local = Mixtape.coverFile(c, k);
                 if (!local.exists()) songArt(c, s, p.containsKey("a") ? p.get("a") : "", local);
                 id = "s" + k;
+            } else if (p.get("b") != null) {
+                u = bookCover(c, p.get("b"));
+                if (u == null) return null;
+                id = "u" + u;
             } else if (u != null && u.matches("https?://\\S+")) {
                 id = "u" + u;
             } else return null;
@@ -351,6 +369,37 @@ final class Diary {
             try (java.io.FileOutputStream o = new java.io.FileOutputStream(out)) { o.write(bo.toByteArray()); }
             return bo.toByteArray();
         } catch (Throwable e) { return null; }
+    }
+
+    /** A book's cover: the one it has, else Open Library's (looked up once a week at most, then kept on the book). */
+    static String bookCover(Context c, String title) {
+        JSONObject o = Books.find(c, title);
+        if (o == null) return null;
+        String have = o.optString("cover");
+        if (have.matches("https?://\\S+")) return have;
+        SharedPreferences p = prefs(c);
+        String k = "bc_" + Books.key(title);
+        if (System.currentTimeMillis() - p.getLong(k, 0) < 7 * 86400_000L) return null;
+        p.edit().putLong(k, System.currentTimeMillis()).apply();
+        try {
+            String q = "https://openlibrary.org/search.json?limit=5&fields=cover_i,title,author_name&title=" + java.net.URLEncoder.encode(o.optString("t"), "UTF-8")
+                    + (o.optString("a").isEmpty() ? "" : "&author=" + java.net.URLEncoder.encode(o.optString("a"), "UTF-8"));
+            String js = Lookup.get(q);
+            JSONArray docs = js == null ? null : new JSONObject(js).optJSONArray("docs");
+            for (int i = 0; docs != null && i < docs.length(); i++) {
+                int id = docs.getJSONObject(i).optInt("cover_i");
+                if (id <= 0) continue;
+                String url = "https://covers.openlibrary.org/b/id/" + id + "-L.jpg";
+                Books.update(c, o.optString("t"), new JSONObject().put("cover", url));
+                return url;
+            }
+        } catch (Exception ignored) {}
+        return null;
+    }
+
+    /** After you change a book's cover: look again, and drop the kept pictures. */
+    static void forgetBook(Context c, String title) {
+        prefs(c).edit().remove("bc_" + Books.key(title)).apply();
     }
 
     /** A song's cover from iTunes, saved as its mixtape cover (so the mixtape has it too). Tried once a week at most. */

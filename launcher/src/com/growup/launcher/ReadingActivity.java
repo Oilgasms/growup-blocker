@@ -113,6 +113,8 @@ public class ReadingActivity extends ToolActivity {
             }
             small("◂ ▸ a page at a time (hold to go faster) · OK to type it");
             if (o.optLong("st") > 0) small("started " + day(o.optLong("st")));
+            String pace = Books.pace(this, o);
+            if (!pace.isEmpty()) small(pace);
             row("finished it", "✓", false, v -> {
                 Books.update(this, t, obj("s", Books.DONE, "fin", System.currentTimeMillis(), "p", Math.max(o.optInt("n"), o.optInt("p"))));
                 toast("Finished! Give it stars and a few words" + (BookTracker.setUp(this) ? ", then add it to your book tracker." : "."));

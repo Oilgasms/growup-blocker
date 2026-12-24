@@ -136,7 +136,17 @@ final class Desk {
                 if (op.equals("start")) Books.update(c, title, o("s", Books.READING, "st", System.currentTimeMillis()));
                 else if (op.equals("want")) Books.update(c, title, o("s", Books.WANT));
                 else if (op.equals("finish")) Books.update(c, title, o("s", Books.DONE, "fin", System.currentTimeMillis()));
-                else if (op.equals("page")) Books.update(c, title, o("p", Math.max(0, in.optInt("page")), "n", Math.max(0, in.optInt("pages"))));
+                else if (op.equals("page")) {
+                    JSONObject ch = o("p", Math.max(0, in.optInt("page")));
+                    if (in.optInt("pages") > 0) ch.put("n", in.optInt("pages"));
+                    Books.update(c, title, ch);
+                }
+                else if (op.equals("cover")) {
+                    String u = in.optString("cover").trim();
+                    if (!u.isEmpty() && !u.matches("https?://\\S+")) return err("Paste a link to the picture (it starts with https://).");
+                    Books.update(c, title, o("cover", u));
+                    Diary.forgetBook(c, title);
+                }
                 else if (op.equals("stars")) Books.update(c, title, o("r", Math.max(0, Math.min(5, Math.round(in.optDouble("stars", 0) * 2) / 2.0))));
                 else if (op.equals("review")) Books.update(c, title, o("review", in.optString("review").trim()));
                 else if (op.equals("who")) Books.update(c, title, o("who", in.optString("who").trim()));
@@ -531,6 +541,9 @@ final class Desk {
         for (int i = 0; i < l.length(); i++) {
             JSONObject o = l.getJSONObject(i), b = new JSONObject();
             for (String k : new String[]{"t", "a", "s", "p", "n", "r", "at", "st", "fin", "review", "sheet", "cover", "who"}) if (o.has(k)) b.put(k, o.get(k));
+            b.put("img", "/api/diary/img?b=" + java.net.URLEncoder.encode(o.optString("t"), "UTF-8") + "&v=" + Integer.toHexString(o.optString("cover").hashCode()));
+            String pace = Books.pace(c, o);
+            if (!pace.isEmpty()) b.put("pace", pace);
             Ask.Answer a = o.has("c") ? Ask.Answer.decode(o.optString("c")) : null;
             if (a != null) {
                 StringBuilder about = new StringBuilder();
