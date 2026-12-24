@@ -67,6 +67,7 @@ final class PodRecent {
                 if (!k.equals(key(x.optString("t"), x.optString("show")))) out.put(x);
             }
             put(c, out);
+            Diary.heardPodcast(c, mc, t, show);           // the diary's record of what you listened to each day
         } catch (Exception ignored) {}
     }
 

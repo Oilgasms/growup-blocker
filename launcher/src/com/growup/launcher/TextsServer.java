@@ -430,6 +430,12 @@ public class TextsServer extends Service implements Relay.Answerer {
                 json(s, 200, new JSONObject().put("ok", true));
                 return;
             }
+            case "/api/diary/cover": {
+                byte[] b = Diary.cover(c, p.get("f"));
+                if (b == null) { send(s, 404, "text/plain", new byte[0], null); return; }
+                send(s, 200, "image/png", b, "Cache-Control: private, max-age=86400\r\n");
+                return;
+            }
             case "/api/photo": {
                 String[] name = {"photo.jpg"};
                 boolean full = "1".equals(p.get("full"));
