@@ -178,11 +178,24 @@
   .logf input { width: 100%; }
   .logf .two { display: flex; gap: 10px; align-items: center; }
   .logf .two input { width: 9ch; }
-  .lift { display: grid; grid-template-columns: minmax(12ch, 34%) 1fr auto; gap: 8px; align-items: center; padding: 5px 0; border-bottom: 1px dashed var(--line); }
+  .lift { display: grid; grid-template-columns: 4ch minmax(14ch, 32%) 1fr auto; gap: 4px 8px; align-items: center; padding: 6px 0; border-bottom: 1px dashed var(--line); }
+  .lift .lbl { font-weight: 600; text-align: right; }
+  .lift .nm { font-weight: 600; }
+  .lift .last { grid-column: 2 / -1; font-size: 12px; color: var(--fade); display: flex; gap: 8px; align-items: center; min-height: 1em; }
+  .lift .last button { padding: 1px 7px; font-size: 11px; box-shadow: none !important; }
+  .slot { display: flex; gap: 8px; align-items: center; }
+  .slot input { flex: 1; }
+  .dots { display: flex; gap: 4px; }
+  .dots button { width: 22px; height: 22px; padding: 0; border-radius: 50%; border: 1.5px solid var(--ink); box-shadow: none !important; }
+  .dots button.on { outline: 2.5px solid var(--ink); outline-offset: 2px; }
+  .dots button[data-c=""] { background: var(--paper); }
+  .dots button[data-c=done] { background: #34a853; } .dots button[data-c=rest] { background: #fbbc04; } .dots button[data-c=missed] { background: #ea4335; }
+  .slot[data-c=done] input { background: #34a85322; } .slot[data-c=rest] input { background: #fbbc0426; } .slot[data-c=missed] input { background: #ea433522; }
   .lift b { font-weight: 600; }
   .lift .bump { display: flex; gap: 3px; }
   .lift .bump button { padding: 3px 7px; font-size: 12px; box-shadow: none !important; }
-  .lift.said { grid-template-columns: 1fr; }
+  .lift.said { grid-template-columns: 4ch 1fr; }
+  .lift.said input { grid-column: 2; }
   .lift.said input { color: var(--fade); border-color: var(--line); }
   #logWork textarea { width: 100%; min-height: 16em; }
   .reading { display: flex; gap: 10px; align-items: center; padding: 6px 0; border-bottom: 1px dashed var(--line); cursor: pointer; }
@@ -353,7 +366,7 @@
   <div class="msg" id="bookMsg"></div>
   <div id="lbPost"></div>
   <div class="cols2">
-    <div><h1 class="sect">BOOKS</h1><div id="books"></div></div>
+    <div><p class="note">Books live in the LOG tab now (adding "a book" here puts it there too).</p></div>
     <div><h1 class="sect">FILMS · SHOWS · PODCASTS</h1><div id="watch"></div></div>
   </div>
   <div id="lbFriends">
@@ -399,6 +412,11 @@
   <div id="logBible"></div>
   <div class="row logbar"><button id="logSave" type="button" disabled>SAVE TO THE SHEET</button><span class="note" id="logState"></span></div>
   <p class="note">Straight into your Google sheets, through the relay. The phone keeps a copy of every day too, and if the relay can't be reached a save waits on the phone and goes later. Ctrl+S saves; [ and ] change the day.</p>
+  <datalist id="liftNames"></datalist>
+  <h1 class="sect">BOOKS</h1>
+  <form id="logBookForm" class="row"><input id="lbkTitle" class="grow1" placeholder="a book to read: title"><input id="lbkAuthor" placeholder="author (helps find it)"><button>ADD ▸</button></form>
+  <div class="msg" id="logBookMsg"></div>
+  <div id="books"></div>
 </div></section>
 
 <section id="calView" class="view hidden"><div class="page">
@@ -738,35 +756,71 @@ function logNum(input, by) {                                  // the weight: the
   input.value = m[1] + (Math.round(n * 10) / 10) + v.slice(seg[0].length);
   input.dispatchEvent(new Event("input", { bubbles: true }));
 }
-function logField(box, label, key, value, wide) {
+const liftKey = (n) => String(n).replace(/\(.*?\)/g, "").toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
+const COLOURS = [["", "not marked"], ["done", "green: done"], ["rest", "yellow: rest"], ["missed", "red: missed"]];
+function logField(box, label, key, value, colour) {
   const l = el("label", null, label), i = el("input"); i.value = value || ""; i.dataset.k = key;
-  if (wide === false) { i.inputMode = "decimal"; }
-  box.append(l, i); return i;
+  if (colour === undefined) { box.append(l, i); return i; }
+  const slot = el("div", "slot"), dots = el("div", "dots"); slot.dataset.slot = key; slot.dataset.c = colour || "";
+  for (const [c, title] of COLOURS) {
+    const b = el("button"); b.type = "button"; b.dataset.c = c; b.title = title; b.classList.toggle("on", (colour || "") === c);
+    b.onclick = () => { slot.dataset.c = c; for (const x of dots.children) x.classList.toggle("on", x === b); logDirty(true); };
+    dots.append(b);
+  }
+  slot.append(i, dots); box.append(l, slot); return i;
+}
+function liftLast(row) {
+  const box = row.querySelector(".last"), name = row.querySelector(".nm").value, L = ((logGot && logGot.lifts) || []).find(x => x.key === liftKey(name));
+  box.textContent = "";
+  if (!name.trim()) return;
+  if (!L) { box.append(el("span", null, "first time: no earlier effort in the sheet")); return; }
+  const d = new Date(L.date + "T12:00:00").toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
+  const use = el("button", null, "use it"); use.type = "button"; use.title = "copy last time's numbers in";
+  use.onclick = () => { const sp = row.querySelector(".sp"); sp.value = L.spec; sp.dispatchEvent(new Event("input", { bubbles: true })); };
+  box.append(el("span", null, "last time · " + d + " · " + L.spec), use, el("span", null, "· " + L.n + "× in the sheet"));
+}
+function liftRow(label, name, spec) {
+  const row = el("div", "lift"), lb = el("span", "lbl", label.trim()), nm = el("input", "nm"), sp = el("input", "sp");
+  row.dataset.label = label; nm.value = name; nm.setAttribute("list", "liftNames"); nm.placeholder = "exercise (pick or type)";
+  sp.value = spec; sp.placeholder = "sets.reps.weight"; sp.title = "sets.reps.weight: change it to what you did";
+  nm.addEventListener("input", () => liftLast(row));
+  const bump = el("div", "bump"), down = el("button", null, "−5"), up = el("button", null, "+5");
+  down.type = up.type = "button"; down.title = up.title = "the weight, by 5";
+  down.onclick = () => logNum(sp, -5); up.onclick = () => logNum(sp, 5);
+  bump.append(down, up); row.append(lb, nm, sp, bump, el("div", "last"));
+  liftLast(row);
+  return row;
+}
+function nextLabel() {
+  let n = 0;
+  for (const r of document.querySelectorAll("#logLines .lift[data-label]")) { const m = r.dataset.label.match(/\d+/); if (m) n = Math.max(n, +m[0]); }
+  return (n + 1) + "A. ";
 }
 function logLines(notes) {
   const box = el("div"); box.id = "logLines";
   for (const line of String(notes || "").split("\n")) {
-    const m = line.match(LIFT), row = el("div", "lift" + (m ? "" : " said")), i = el("input");
-    if (m) {
-      const name = el("b", null, (m[1].trim() + " " + m[2].trim()).trim());
-      i.value = m[3]; i.dataset.pre = m[1] + m[2] + ": ";
-      i.title = "sets.reps.weight — change it to what you did";
-      const bump = el("div", "bump"), down = el("button", null, "−5"), up = el("button", null, "+5");
-      down.type = up.type = "button"; down.title = up.title = "the weight, by 5";
-      down.onclick = () => logNum(i, -5); up.onclick = () => logNum(i, 5);
-      bump.append(down, up); row.append(name, i, bump);
-    } else { i.value = line; i.dataset.pre = ""; row.append(i); }
-    box.append(row);
+    const m = line.match(LIFT);
+    if (m) { box.append(liftRow(m[1], m[2], m[3])); continue; }
+    const row = el("div", "lift said"), i = el("input"); i.value = line; row.append(el("span"), i); box.append(row);
   }
-  const add = el("button", null, "+ a line"); add.type = "button";
-  add.onclick = () => { const row = el("div", "lift said"), i = el("input"); i.dataset.pre = ""; i.placeholder = "e.g. 3A. Cable Curl: 3.12.50"; row.append(i); box.insertBefore(row, add); i.focus(); logDirty(true); };
-  box.append(add);
+  const add = el("button", null, "+ a lift"); add.type = "button";
+  add.onclick = () => { const r = liftRow(nextLabel(), "", ""); box.insertBefore(r, bar); r.querySelector(".nm").focus(); logDirty(true); };
+  const note = el("button", null, "+ a note line"); note.type = "button";
+  note.onclick = () => { const row = el("div", "lift said"), i = el("input"); i.placeholder = "warm-up, how it felt…"; row.append(el("span"), i); box.insertBefore(row, bar); i.focus(); logDirty(true); };
+  const bar = el("div", "row"); bar.append(add, note); box.append(bar);
   return box;
 }
 function logNotes() {
   const raw = $("logRaw");
   if (raw && !raw.classList.contains("hidden")) return raw.value;
-  return [...document.querySelectorAll("#logLines input")].map(i => i.dataset.pre + i.value).join("\n").replace(/\n+$/, "");
+  const out = [];
+  for (const r of document.querySelectorAll("#logLines .lift")) {
+    if (r.classList.contains("said")) { out.push(r.querySelector("input").value); continue; }
+    const nm = r.querySelector(".nm").value.trim(), sp = r.querySelector(".sp").value;
+    if (!nm && !sp.trim()) continue;
+    out.push(r.dataset.label + nm + ": " + sp);
+  }
+  return out.join("\n").replace(/\n+$/, "");
 }
 function renderLog(r) {
   logGot = r;
@@ -778,11 +832,13 @@ function renderLog(r) {
   if (W.error) work.append(el("p", "msg bad", W.error));
   else if (!W.row) work.append(el("p", "note", "There's no row for this day in " + (W.tab || "the sheet") + " yet."));
   else {
-    const top = el("div", "logf");
-    logField(top, "session", "morning", F.morning);
-    if ("lunch" in F) logField(top, "lunch", "lunch", F.lunch);
-    if ("evening" in F) logField(top, "evening", "evening", F.evening);
-    if ("bike" in F) logField(top, "bike", "bike", F.bike);
+    const top = el("div", "logf"), C = W.colours || {};
+    logField(top, "session", "morning", F.morning, C.morning || "");
+    if ("lunch" in F) logField(top, "lunch", "lunch", F.lunch, C.lunch || "");
+    if ("evening" in F) logField(top, "evening", "evening", F.evening, C.evening || "");
+    if ("bike" in F) logField(top, "bike", "bike", F.bike, C.bike || "");
+    const dl = $("liftNames"); dl.textContent = "";
+    for (const L of r.lifts || []) { const o = el("option"); o.value = L.name; o.label = "last " + L.date; dl.append(o); }
     const l2 = el("label", null, "weigh-in"), two = el("div", "two");
     for (const [k, ph] of [["weight", "lb"], ["drinks", "drinks"]]) if (k in F) { const i = el("input"); i.value = F[k]; i.dataset.k = k; i.placeholder = ph; i.inputMode = "decimal"; two.append(i, el("span", "note", ph)); }
     top.append(l2, two);
@@ -809,8 +865,20 @@ function renderLog(r) {
   $("logMsg").className = "msg" + (r.offline || p ? " bad" : "");
   $("logMsg").textContent = r.offline ? "The relay can't be reached: this is the phone's last copy of the day." : p ? "A save for this day is waiting on the phone and goes when the relay answers." : "";
 }
+$("logBookForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const t = $("lbkTitle").value.trim(), a = $("lbkAuthor").value.trim();
+  if (!t) return;
+  say("logBookMsg", "Looking it up on the phone…");
+  try {
+    const r = await api("/api/book", { op: "add", title: t, author: a });
+    say("logBookMsg", r.found ? "Added “" + r.title + "”, with its synopsis." : "Added. (The phone couldn't find it to look up, so it's just the title.)");
+    drawBooks(r.books); $("lbkTitle").value = ""; $("lbkAuthor").value = ""; $("lbkTitle").focus();
+  } catch (err) { say("logBookMsg", err.message, true); }
+});
 async function loadLog(d) {
   logD = d || logD || isoDay(new Date());
+  if (!d) loadBooks();
   $("logMsg").className = "msg"; $("logMsg").textContent = "asking the sheet…";
   try { renderLog(await api("/api/log/day?d=" + logD)); }
   catch (e) { $("logWork").innerHTML = ""; $("logBible").innerHTML = ""; $("logMsg").className = "msg bad"; $("logMsg").textContent = e.message; }
@@ -820,14 +888,16 @@ async function saveLog() {
   const F = (logGot.workout || {}).fields || {}, w = {}, B = logGot.bible || {};
   for (const i of document.querySelectorAll("#logWork input[data-k]")) if ((F[i.dataset.k] || "") !== i.value) w[i.dataset.k] = i.value;
   if ((logGot.workout || {}).row) { const n = logNotes(); if (n !== (F.notes || "")) w.notes = n; }
-  const body = { d: logD };
+  const body = { d: logD }, cols = {}, C0 = (logGot.workout || {}).colours || {};
+  for (const sl of document.querySelectorAll("#logWork .slot")) if ((C0[sl.dataset.slot] || "") !== sl.dataset.c) cols[sl.dataset.slot] = sl.dataset.c;
   if (Object.keys(w).length) body.workout = w;
+  if (Object.keys(cols).length) body.colours = cols;
   if (B.row) {
     const done = [...document.querySelectorAll("#logBible .rd")].map(c => c.checked), ni = document.querySelector("#logBible input[data-k=bnotes]");
     const changed = done.some((v, i) => v !== B.readings[i].done) || (ni && ni.value !== (B.notes || ""));
     if (changed) body.bible = { done, notes: ni ? ni.value : undefined };
   }
-  if (!body.workout && !body.bible) { logDirty(false); return; }
+  if (!body.workout && !body.bible && !body.colours) { logDirty(false); return; }
   logBusy = true; $("logSave").disabled = true; $("logState").textContent = "saving…";
   try {
     const r = await api("/api/log/save", body);
@@ -999,7 +1069,7 @@ $("clearGroc").addEventListener("click", () => listOp({ list: "groceries", op: "
 let openBook = null, booksTracker = false;
 function stars(r) { let t = ""; for (let i = 1; i <= 5; i++) t += i <= r ? "★" : i - 0.5 <= r ? "½" : "☆"; return t + " " + r; }
 async function loadBooks() { try { const j = await api("/api/books"); booksTracker = !!j.tracker; drawBooks(j.books); } catch (e) {} }
-async function bookOp(o) { try { const j = await api("/api/book", o); booksTracker = !!j.tracker; drawBooks(j.books); } catch (e) { say("bookMsg", e.message, true); } }
+async function bookOp(o) { try { const j = await api("/api/book", o); booksTracker = !!j.tracker; drawBooks(j.books); } catch (e) { say(view === "logView" ? "logBookMsg" : "bookMsg", e.message, true); } }
 function drawBooks(list) {
   const box = $("books"); box.textContent = "";
   for (const [s, head] of [["reading", "READING NOW"], ["want", "WANT TO READ"], ["done", "READ"]]) {
@@ -1040,16 +1110,16 @@ function drawBooks(list) {
           const rvSave = el("button", null, "save review");
           rvSave.addEventListener("click", () => bookOp({ title: b.t, op: "review", review: rv.value }));
           const tr = el("div", "row"); tr.style.marginTop = "8px";
-          if (!booksTracker) tr.append(el("span", "note", "Paste your book tracker link in the phone's setup to send finished books to the sheet."));
+          if (!booksTracker) tr.append(el("span", "note", "Put your relay link on the phone (APPS > texts on computer) to send finished books to the sheet."));
           else {
             const send = el("button", null, b.sheet ? "send to book tracker again" : "ADD TO BOOK TRACKER ▸");
             send.addEventListener("click", async () => {
-              send.disabled = true; say("bookMsg", "Sending to your book tracker…");
+              send.disabled = true; say(view === "logView" ? "logBookMsg" : "bookMsg", "Sending to your book tracker…");
               try {
                 await api("/api/book", { title: b.t, op: "review", review: rv.value });
                 const r = await api("/api/book", { title: b.t, op: "sheet" });
-                say("bookMsg", "“" + b.t + "” is in your book tracker."); drawBooks(r.books);
-              } catch (err) { say("bookMsg", err.message, true); send.disabled = false; }
+                say(view === "logView" ? "logBookMsg" : "bookMsg", "“" + b.t + "” is in your book tracker."); drawBooks(r.books);
+              } catch (err) { say(view === "logView" ? "logBookMsg" : "bookMsg", err.message, true); send.disabled = false; }
             });
             tr.append(send, el("span", "note", b.sheet ? "in the sheet ✓" : "not in the sheet yet"));
           }

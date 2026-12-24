@@ -21,7 +21,7 @@ final class Log {
 
     private static SharedPreferences prefs(Context c) { return c.getSharedPreferences("log", Context.MODE_PRIVATE); }
 
-    private static JSONObject ask(Context c, JSONObject req) throws Exception {
+    static JSONObject ask(Context c, JSONObject req) throws Exception {
         String u = Relay.url(c);
         if (u == null) throw new IllegalStateException("norelay");
         req.put("v", "sheet").put("t", Relay.param(u, "t"));
@@ -48,7 +48,7 @@ final class Log {
         }
     }
 
-    /** POST /api/log/save {d, workout:{field:value…}, bible:{done:[…], notes}} — only what changed. */
+    /** POST /api/log/save {d, workout:{field:value…}, colours:{slot:done|rest|missed|""}, bible:{done:[…], notes}} — only what changed. */
     static JSONObject save(Context c, JSONObject in) {
         String d = in.optString("d");
         if (!day(d)) return Desk.err("Which day?");
@@ -56,6 +56,7 @@ final class Log {
             JSONObject req = new JSONObject().put("op", "save").put("d", d);
             if (in.has("workout")) req.put("workout", in.getJSONObject("workout"));
             if (in.has("bible")) req.put("bible", in.getJSONObject("bible"));
+            if (in.has("colours")) req.put("colours", in.getJSONObject("colours"));
             try {
                 JSONObject r = ask(c, req);
                 if (r.has("error")) return Desk.err(r.optString("error"));
@@ -78,7 +79,7 @@ final class Log {
         JSONObject all = new JSONObject(prefs(c).getString("pending", "{}"));
         JSONObject had = all.optJSONObject(d);
         if (had != null) {
-            for (String part : new String[] { "workout", "bible" }) {
+            for (String part : new String[] { "workout", "bible", "colours" }) {
                 JSONObject now = req.optJSONObject(part), old = had.optJSONObject(part);
                 if (now == null) { if (old != null) req.put(part, old); continue; }
                 if (old == null) continue;

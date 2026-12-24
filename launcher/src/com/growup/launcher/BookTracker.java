@@ -31,12 +31,13 @@ final class BookTracker {
         return u.contains("/exec") && u.contains("t=") ? u : null;
     }
 
-    static boolean setUp(Context c) { return url(c) != null; }
+    /** A book tracker link, or else the relay (which writes the same sheet): either will do. */
+    static boolean setUp(Context c) { return url(c) != null || Relay.url(c) != null; }
 
     /** Adds the book's row. Null when it went in (or was already there), else why not. */
     static String send(Context c, String title) {
         String u = url(c);
-        if (u == null) return "Paste the book tracker link in setup first.";
+        if (u == null && Relay.url(c) == null) return "Put your relay link on the phone first (APPS > texts on computer).";
         JSONObject b = Books.find(c, title);
         if (b == null) return "Not on the list.";
         try {
@@ -52,8 +53,7 @@ final class BookTracker {
                     .put("pages", b.optInt("n") > 0 ? b.optInt("n") : JSONObject.NULL)
                     .put("rating", b.optDouble("r", 0) > 0 ? b.optDouble("r") : JSONObject.NULL)
                     .put("cover", cover).put("review", b.optString("review"));
-            String body = post(u, row.toString());
-            JSONObject r = new JSONObject(body);
+            JSONObject r = u != null ? new JSONObject(post(u, row.toString())) : Log.ask(c, new JSONObject().put("op", "book").put("row", row));
             if (r.has("error")) return r.optString("error");
             Books.update(c, title, new JSONObject().put("sheet", System.currentTimeMillis()));
             return null;
@@ -65,10 +65,9 @@ final class BookTracker {
     /** Brings the sheet's rows into READ (only ones not already on the list). How many came in, or -1. */
     static int pull(Context c) {
         String u = url(c);
-        if (u == null) return -1;
+        if (u == null && Relay.url(c) == null) return -1;
         try {
-            String body = get(u + (u.contains("?") ? "&" : "?") + "v=list");
-            JSONObject r = new JSONObject(body);
+            JSONObject r = u != null ? new JSONObject(get(u + (u.contains("?") ? "&" : "?") + "v=list")) : Log.ask(c, new JSONObject().put("op", "books"));
             JSONArray rows = r.optJSONArray("rows");
             if (rows == null) return -1;
             synchronized (Books.class) {                                  // read, merge and write in one go

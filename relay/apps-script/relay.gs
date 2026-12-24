@@ -357,20 +357,30 @@ var PAGE = [
 // ---- the log: one day of the workout sheet and the M'Cheyne plan, read and written
 var LOG_WORKOUT_ID = "1ezfrNTfIvEWl_mphezu3zOHHLqCIJjRi4sE3gAHbHho";
 var LOG_BIBLE_ID = "18H8UIzPnUcA-tuPPp8i17TbBM9CE_TSY3s4U0hl5XuA";
+var LOG_BOOKS_ID = "12y_x_81x0vXwEpqRJrU5eJaUcmWHCnVl7XMGSq_guTE";
 var LOG_FIELDS = ["bike", "morning", "lunch", "evening", "notes", "drinks", "weight"];
+var LOG_SLOTS = ["bike", "morning", "lunch", "evening"];                 // the cells that get coloured
 var LOG_WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+// Google's own green, yellow and red: the colours already in your sheet, and what the town reads.
+var LOG_COLOURS = { done: "#34a853", rest: "#fbbc04", missed: "#ea4335" };
 
 function sheetOp_(b) {
+  if (b.op === "books") return { rows: booksList_() };
+  if (b.op === "book") return bookAdd_(b.row || {});
   var d = String(b.d || "");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return { error: "Which day?" };
   if (b.op === "save") {
     var w = workoutDay_(d);
-    if (b.workout && w.row) {
-      for (var k in b.workout) {
+    if (w.row && (b.workout || b.colours)) {
+      for (var k in (b.workout || {})) {
         if (LOG_FIELDS.indexOf(k) < 0 || w.cols[k] == null) continue;
         var v = b.workout[k];
         if ((k === "weight" || k === "drinks") && /^\s*-?\d+(\.\d+)?\s*$/.test(String(v))) v = Number(v);
         w.sheet.getRange(w.row, w.cols[k] + 1).setValue(v == null ? "" : v);
+      }
+      for (var c in (b.colours || {})) {
+        if (LOG_SLOTS.indexOf(c) < 0 || w.cols[c] == null) continue;
+        w.sheet.getRange(w.row, w.cols[c] + 1).setBackground(LOG_COLOURS[b.colours[c]] || null);
       }
     }
     var bb = bibleDay_(d);
@@ -380,10 +390,11 @@ function sheetOp_(b) {
     }
     SpreadsheetApp.flush();
   }
-  return { d: d, workout: shown_(workoutDay_(d)), bible: shown_(bibleDay_(d)), at: Date.now() };
+  var wd = workoutDay_(d);
+  return { d: d, workout: shown_(wd), bible: shown_(bibleDay_(d)), lifts: liftsBefore_(d, wd.ss), at: Date.now() };
 }
 
-function shown_(o) { var c = {}; for (var k in o) if (k !== "sheet" && k !== "cols") c[k] = o[k]; return c; }
+function shown_(o) { var c = {}; for (var k in o) if (k !== "sheet" && k !== "cols" && k !== "ss") c[k] = o[k]; return c; }
 
 function cellText_(v, tz) {
   if (v == null) return "";
@@ -391,42 +402,99 @@ function cellText_(v, tz) {
   return String(v);
 }
 
-/** The day's row in the newest "Phase" tab: its cells by name, and where they are. */
-function workoutDay_(d) {
-  var ss = SpreadsheetApp.openById(LOG_WORKOUT_ID), tz = ss.getSpreadsheetTimeZone();
+/** A cell's colour as the town reads it: done (green), rest (yellow), missed (red), or "". */
+function colourOf_(hex) {
+  hex = String(hex || "").replace("#", "");
+  if (hex.length < 6) return "";
+  var r = parseInt(hex.slice(-6, -4), 16), g = parseInt(hex.slice(-4, -2), 16), bl = parseInt(hex.slice(-2), 16);
+  if (g > r + 30 && g > bl + 20) return "done";
+  if (r > 180 && g > 130 && bl < 120) return "rest";
+  if (r > g + 60 && r > bl + 40) return "missed";
+  return "";
+}
+
+/** The workout tabs, newest phase first. */
+function phaseTabs_(ss) {
   var tabs = ss.getSheets().filter(function (s) { return /^phase\s*\d+/i.test(s.getName()); });
   tabs.sort(function (a, c) { return Number(c.getName().match(/\d+/)[0]) - Number(a.getName().match(/\d+/)[0]); });
-  var sheet = tabs[0];
-  if (!sheet) return { error: "No Phase tab in the workout sheet." };
-  var rows = sheet.getDataRange().getValues(), cols = {};
+  return tabs;
+}
+
+/** Every day row of a Phase tab: its columns, its rows, and [{r, d}] (row index from 0, "yyyy-MM-dd"). */
+function indexTab_(sheet, tz) {
+  var rows = sheet.getDataRange().getValues(), cols = {}, days = [];
   for (var i = 0; i < Math.min(rows.length, 15); i++) {
     var names = rows[i].map(function (c) { return String(c == null ? "" : c).trim().toLowerCase(); });
     if (names.indexOf("morning") < 0 || names.indexOf("notes") < 0) continue;
     LOG_FIELDS.forEach(function (n) { var at = names.indexOf(n); if (at >= 0) cols[n] = at; });
     break;
   }
-  if (cols.morning == null) return { error: "Couldn't find the Morning and Notes columns." };
-  var weekStart = null, found = -1;
-  for (var r = 0; r < rows.length && found < 0; r++) {
+  if (cols.morning == null) return { rows: rows, cols: cols, days: days };
+  var weekStart = null;
+  for (var r = 0; r < rows.length; r++) {
     var a = rows[r][0], next = rows[r + 1] || [];
     if (a instanceof Date) {
       var k = Utilities.formatDate(a, tz, "yyyy-MM-dd");
       var header = String(rows[r][cols.morning] || "").trim().toLowerCase() === "morning" ||
         (!rows[r][cols.morning] && !rows[r][cols.notes] && LOG_WEEKDAYS.indexOf(String(next[0]).trim().toLowerCase()) >= 0);
-      if (header) { weekStart = k; continue; }
-      if (k === d) found = r;
+      if (header) weekStart = k; else days.push({ r: r, d: k });
       continue;
     }
     var s = String(a == null ? "" : a).trim(), m = s.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/);
     if (m) { weekStart = m[3] + "-" + ("0" + m[1]).slice(-2) + "-" + ("0" + m[2]).slice(-2); continue; }
     var wd = LOG_WEEKDAYS.indexOf(s.toLowerCase());
-    if (wd >= 0 && weekStart) {
-      var t = new Date(Date.parse(weekStart + "T12:00:00Z") + wd * 864e5).toISOString().slice(0, 10);
-      if (t === d) found = r;
-    }
+    if (wd >= 0 && weekStart) days.push({ r: r, d: new Date(Date.parse(weekStart + "T12:00:00Z") + wd * 864e5).toISOString().slice(0, 10) });
   }
-  var out = { sheet: sheet, cols: cols, tab: sheet.getName(), row: found >= 0 ? found + 1 : 0, fields: {} };
-  if (found >= 0) for (var n in cols) out.fields[n] = cellText_(rows[found][cols[n]], tz);
+  return { rows: rows, cols: cols, days: days };
+}
+
+/** The day's row in the newest Phase tab: its cells by name, their colours, and where they are. */
+function workoutDay_(d) {
+  var ss = SpreadsheetApp.openById(LOG_WORKOUT_ID), tz = ss.getSpreadsheetTimeZone(), sheet = phaseTabs_(ss)[0];
+  if (!sheet) return { error: "No Phase tab in the workout sheet." };
+  var ix = indexTab_(sheet, tz);
+  if (ix.cols.morning == null) return { error: "Couldn't find the Morning and Notes columns." };
+  var hit = ix.days.filter(function (x) { return x.d === d; })[0];
+  var out = { ss: ss, sheet: sheet, cols: ix.cols, tab: sheet.getName(), row: hit ? hit.r + 1 : 0, fields: {}, colours: {} };
+  if (hit) {
+    for (var n in ix.cols) out.fields[n] = cellText_(ix.rows[hit.r][ix.cols[n]], tz);
+    var bg = sheet.getRange(hit.r + 1, 1, 1, ix.rows[0].length).getBackgrounds()[0];
+    LOG_SLOTS.forEach(function (n) { if (ix.cols[n] != null) out.colours[n] = colourOf_(bg[ix.cols[n]]); });
+  }
+  return out;
+}
+
+/** "1A. Barbell Bench Press: 3.6.190 (...)" → "barbell bench press" (how the town matches lifts too). */
+function liftKey_(name) {
+  return String(name).replace(/\(.*?\)/g, "").toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
+}
+
+/** Every lift you've written down before day d, with the last time you did it (days marked missed or rest are skipped). */
+function liftsBefore_(d, ss) {
+  ss = ss || SpreadsheetApp.openById(LOG_WORKOUT_ID);
+  var tz = ss.getSpreadsheetTimeZone(), seen = {};
+  phaseTabs_(ss).forEach(function (sheet) {
+    var ix = indexTab_(sheet, tz);
+    if (ix.cols.notes == null || !ix.days.length) return;
+    var bgs = sheet.getRange(1, 1, ix.rows.length, ix.rows[0].length).getBackgrounds();
+    ix.days.forEach(function (x) {
+      if (x.d >= d) return;
+      var st = ix.cols.morning != null ? colourOf_(bgs[x.r][ix.cols.morning]) : "";
+      if (st === "missed" || st === "rest") return;
+      String(ix.rows[x.r][ix.cols.notes] || "").split("\n").forEach(function (line) {
+        var m = line.match(/^\s*\d+[A-Za-z]?[.)]\s*([^:]{2,80}?):\s*(.*)$/);
+        if (!m || !/\d/.test(m[2])) return;
+        var k = liftKey_(m[1]);
+        if (!k) return;
+        var o = seen[k] || (seen[k] = { name: m[1].trim(), n: 0, date: "", spec: "" });
+        o.n++;
+        if (x.d > o.date) { o.date = x.d; o.spec = m[2].trim().slice(0, 120); o.name = m[1].trim(); }
+      });
+    });
+  });
+  var out = [];
+  for (var k in seen) out.push({ key: k, name: seen[k].name, n: seen[k].n, date: seen[k].date, spec: seen[k].spec });
+  out.sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : b.n - a.n; });
   return out;
 }
 
@@ -450,11 +518,51 @@ function bibleDay_(d) {
   return out;
 }
 
+// ---- books: the same rows as the book tracker script, so the phone needs no second link
+function booksSheet2_() { return SpreadsheetApp.openById(LOG_BOOKS_ID).getSheets()[0]; }
+
+function booksList_() {
+  var sh = booksSheet2_(), tz = sh.getParent().getSpreadsheetTimeZone(), values = sh.getDataRange().getValues(), rows = [];
+  for (var i = 1; i < values.length; i++) {
+    var r = values[i];
+    if (!String(r[1]).trim()) continue;
+    var rating = r[4] instanceof Date ? (r[4].getMonth() + 1) + "/" + r[4].getDate() : String(r[4]).trim();   // "4/5" that turned into Apr 5
+    rows.push({ date: r[0] instanceof Date ? Utilities.formatDate(r[0], tz, "yyyy-MM-dd") : String(r[0]).trim(), title: String(r[1]).trim(),
+      author: String(r[2]).trim(), pages: r[3], rating: rating, cover: String(r[5]).trim(), review: String(r[6]).trim() });
+  }
+  return rows;
+}
+
+function bookAdd_(b) {
+  var title = String(b.title || "").trim();
+  if (!title) return { error: "No title." };
+  var parts = String(b.date || "").split("-"), when = parts.length === 3 ? new Date(+parts[0], +parts[1] - 1, +parts[2]) : new Date();
+  var shown = (when.getMonth() + 1) + "/" + when.getDate() + "/" + when.getFullYear();
+  var rating = b.rating ? String(b.rating).replace(/\.0$/, "") + "/5" : "";
+  var plain = function (v) { var s = String(v || ""); return /^[=+\-@]/.test(s) ? "'" + s : s; };
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sh = booksSheet2_(), tz = sh.getParent().getSpreadsheetTimeZone(), values = sh.getDataRange().getValues();
+    for (var i = 1; i < values.length; i++) {
+      var d = values[i][0] instanceof Date ? Utilities.formatDate(values[i][0], tz, "M/d/yyyy") : String(values[i][0]).trim().replace(/^0/, "").replace(/\/0/, "/");
+      if (String(values[i][1]).trim().toLowerCase() === title.toLowerCase() && d === shown) return { ok: true, already: true };
+    }
+    sh.appendRow([shown, plain(title), plain(b.author), b.pages ? Number(b.pages) : "", "", plain(b.cover), plain(b.review)]);
+    if (rating) sh.getRange(sh.getLastRow(), 5).setNumberFormat("@").setValue(rating);   // "4/5" as written, not April 5
+  } finally {
+    lock.releaseLock();
+  }
+  return { ok: true };
+}
+
 /** Run once from the editor (and approve): lets this script read and write your workout and Bible sheets. */
 function setupLog() {
   var w = workoutDay_(Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd"));
   var b = bibleDay_(Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd"));
+  var books = booksList_();
   Logger.log("Workout sheet: " + (w.error || "tab " + w.tab + (w.row ? ", today is row " + w.row : ", no row for today")) +
     "\nBible sheet: " + (b.error || (b.row ? "today is row " + b.row + ": " + b.readings.map(function (x) { return x.ref; }).join(", ") : "no row for today")) +
+    "\nBooks sheet: " + books.length + " books" +
     "\nAll set. Now Deploy > Manage deployments > edit > Version: New version > Deploy.");
 }
