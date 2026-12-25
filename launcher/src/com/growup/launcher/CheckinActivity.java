@@ -64,7 +64,8 @@ public class CheckinActivity extends ToolActivity {
         List<String> pend = Checkin.pending(this);
         if (pend.isEmpty()) {                                    // all caught up: the tracker instead
             JSONArray hs = Habits.board(this, 28);
-            if (hs.length() > 0) tracker(hs); else finish();
+            JSONObject es = Essays.stats(this);
+            if (hs.length() > 0 || es.optInt("month") > 0 || es.optInt("waiting") > 0) tracker(hs); else finish();
             return;
         }
         load(pend.get(0), pend.size());
@@ -341,9 +342,12 @@ public class CheckinActivity extends ToolActivity {
             h.post(() -> {
                 saving = false;
                 if (r.has("error")) { toast(r.optString("error")); render("save"); return; }
+                if (r.optBoolean("already")) toast("Already checked in for that day on the computer");
+                else {
                 String more = r.optBoolean("queued") ? " · the sheet gets it when there's signal" : "";
                 if (r.has("book")) more += " · " + r.optString("book");
                 toast(said + more);
+                }
                 JSONArray pend = r.optJSONArray("pending");
                 if (pend != null && pend.length() > 0) load(pend.optString(0), pend.length());   // the next day missed
                 else if (r.optJSONArray("habits") != null && (r.optJSONArray("habits").length() > 0

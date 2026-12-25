@@ -2177,6 +2177,7 @@ $("toList").addEventListener("click", () => { saveDraft(true); $("app").classLis
 // Asked the first time the page is opened each day (and on the phone the same morning; answered on one, gone
 // from both): did you read and what, did the planned workouts happen, the Bible readings. Later: closes it.
 // ●○– for a run of days, a gap between weeks (Mondays)
+let checkinAlready = false;
 function habitDots(cells, from) {
   let out = "", d = new Date(from + "T12:00:00");
   for (let i = 0; i < cells.length; i++) {
@@ -2451,6 +2452,7 @@ async function checkin(day) {
     go.disabled = true; go.textContent = "SAVING…";
     try {
       const r = await api("/api/checkin", body);
+      if (r.already) checkinAlready = true;                                      // saved on the phone first: nothing logged twice
       if (r.pending && r.pending.length) { close(); checkin(r.pending[0]); }   // the next day missed
       else if ((r.habits && r.habits.length) || (r.essays && (r.essays.month || r.essays.waiting))) tracker(r.habits || [], r.essays);       // caught up: the payoff
       else close();
@@ -2458,7 +2460,8 @@ async function checkin(day) {
   }
   function tracker(hs, es) {
     slip.textContent = "";
-    slip.append(el("h2", "", "CHECKED IN ✓"), el("div", "when", "the last four weeks · ● did it ○ didn't – rest"));
+    slip.append(el("h2", "", "CHECKED IN ✓"), el("div", "when", (checkinAlready ? "already done on the phone · " : "") + "the last four weeks · ● did it ○ didn't – rest"));
+    checkinAlready = false;
     const nudge = [];
     for (const h of hs) {
       slip.append(el("h3", "", h.name + (h.run > 1 ? " · " + h.run + " DAYS" : "")));

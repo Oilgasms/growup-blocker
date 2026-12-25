@@ -60,7 +60,16 @@ final class Habits {
         if (v.equals("r")) return 'r';
         if (v.equals("n") || v.equals("p")) return 'n';
         if ("french".equals(key) && Checkin.answered(c, d) && everDone(c, "french")) return 'n';   // tracked by itself
+        if ("workout".equals(key) && Sabbath.on(c) && sunday(d)) return 'r';     // the Sabbath is a rest, not a miss
         return ' ';
+    }
+
+    private static boolean sunday(String d) {
+        try {
+            Calendar k = Calendar.getInstance();
+            synchronized (Habits.class) { k.setTime(F.parse(d)); }
+            return k.get(Calendar.DAY_OF_WEEK) == Calendar.SUNDAY;
+        } catch (Exception e) { return false; }
     }
 
     private static boolean everDone(Context c, String streak) {

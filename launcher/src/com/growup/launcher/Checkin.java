@@ -190,49 +190,18 @@ final class Checkin {
         if (!d.matches("\\d{4}-\\d{2}-\\d{2}")) return Desk.err("Which day?");
         try {
             JSONObject out = Desk.ok();
+            if (answered(c, d)) {                                              // done already, on the other screen
+                out.put("already", true).put("pending", new JSONArray(pending(c)));
+                if (out.optJSONArray("pending").length() == 0) out.put("habits", Habits.board(c, 28)).put("essays", Essays.stats(c));
+                return out;
+            }
             if (in.optBoolean("skip")) {
                 done(c, d, "skip");
                 out.put("pending", new JSONArray(pending(c)));
                 if (out.optJSONArray("pending").length() == 0) out.put("habits", Habits.board(c, 28));
                 return out;
             }
-            JSONObject read = in.optJSONObject("read");
-            if (read != null) Habits.said(c, d, "read", read.optBoolean("none") ? "n" : "y");
-            if (read != null && !read.optBoolean("none")) {
-                String t = read.optString("t").trim();
-                if (!t.isEmpty()) {
-                    if (Books.find(c, t) == null) Books.add(c, t, read.optString("a").trim(), 0, null);
-                    Books.readOnDay(c, t, d, read.optInt("page", 0));
-                    Streaks.markOn(c, "book", d);
-                    if (read.optBoolean("finished")) {
-                        JSONObject ch = new JSONObject().put("s", Books.DONE).put("fin", cal(d).getTimeInMillis() + 20 * 3600_000L);
-                        if (read.optDouble("stars", 0) > 0) ch.put("r", read.optDouble("stars"));
-                        Books.update(c, t, ch);
-                    }
-                    JSONObject b = Books.find(c, t);
-                    if (b != null && Books.DONE.equals(b.optString("s")) && b.optLong("sheet") == 0 && BookTracker.setUp(c)) {
-                        String why = BookTracker.send(c, t);                     // into your book tracker
-                        out.put("book", why == null ? "in your book tracker" : why);
-                    }
-                }
-            }
-            JSONArray recs = in.optJSONArray("records");                     // vinyl, CDs, tapes put on that day
-            for (int i = 0; recs != null && i < recs.length(); i++) {
-                JSONObject x = recs.optJSONObject(i);
-                if (x != null) Records.add(c, d, x.optString("t"), x.optString("a"), x.optString("f"));
-            }
-            JSONObject dr = in.optJSONObject("draw");                          // drew? in the notebook
-            if (dr != null) {
-                Habits.said(c, d, "draw", dr.optBoolean("yes") ? "y" : "n");
-                if (dr.optBoolean("yes")) Streaks.markOn(c, "draw", d);
-            }
-            JSONArray es = in.optJSONArray("essays");                          // essays read that day: off the list, into the diary
-            for (int i = 0; es != null && i < es.length(); i++) {
-                JSONObject x = es.optJSONObject(i);
-                if (x == null) continue;
-                if (!x.optString("id").isEmpty()) Essays.read(c, x.optString("id"), d);
-                else Essays.readNew(c, x.optString("t"), x.optString("url"), "", d);
-            }
+            // the sheets first: if that fails nothing is kept, so SAVE again doesn't log records or essays twice
             JSONObject save = new JSONObject().put("d", d);
             boolean any = false;
             JSONObject w = in.optJSONObject("workout");
@@ -265,6 +234,43 @@ final class Checkin {
             }
             JSONObject r = any ? Log.save(c, save) : Desk.ok();                   // marks the streaks too
             if (r.has("error")) return r;
+            JSONObject read = in.optJSONObject("read");
+            if (read != null) Habits.said(c, d, "read", read.optBoolean("none") ? "n" : "y");
+            if (read != null && !read.optBoolean("none")) {
+                String t = read.optString("t").trim();
+                if (!t.isEmpty()) {
+                    if (Books.find(c, t) == null) Books.add(c, t, read.optString("a").trim(), 0, null);
+                    Books.readOnDay(c, t, d, read.optInt("page", 0));
+                    Streaks.markOn(c, "book", d);
+                    if (read.optBoolean("finished")) {
+                        JSONObject ch = new JSONObject().put("s", Books.DONE).put("fin", cal(d).getTimeInMillis() + 20 * 3600_000L);
+                        if (read.optDouble("stars", 0) > 0) ch.put("r", read.optDouble("stars"));
+                        Books.update(c, t, ch);
+                    }
+                    JSONObject bk = Books.find(c, t);
+                    if (bk != null && Books.DONE.equals(bk.optString("s")) && bk.optLong("sheet") == 0 && BookTracker.setUp(c)) {
+                        String why = BookTracker.send(c, t);                     // into your book tracker
+                        out.put("book", why == null ? "in your book tracker" : why);
+                    }
+                }
+            }
+            JSONArray recs = in.optJSONArray("records");                     // vinyl, CDs, tapes put on that day
+            for (int i = 0; recs != null && i < recs.length(); i++) {
+                JSONObject x = recs.optJSONObject(i);
+                if (x != null) Records.add(c, d, x.optString("t"), x.optString("a"), x.optString("f"));
+            }
+            JSONObject dr = in.optJSONObject("draw");                          // drew? in the notebook
+            if (dr != null) {
+                Habits.said(c, d, "draw", dr.optBoolean("yes") ? "y" : "n");
+                if (dr.optBoolean("yes")) Streaks.markOn(c, "draw", d);
+            }
+            JSONArray es = in.optJSONArray("essays");                          // essays read that day: off the list, into the diary
+            for (int i = 0; es != null && i < es.length(); i++) {
+                JSONObject x = es.optJSONObject(i);
+                if (x == null) continue;
+                if (!x.optString("id").isEmpty()) Essays.read(c, x.optString("id"), d);
+                else Essays.readNew(c, x.optString("t"), x.optString("url"), "", d);
+            }
             done(c, d, "yes");
             out.put("queued", r.optBoolean("queued")).put("pending", new JSONArray(pending(c)));
             if (out.optJSONArray("pending").length() == 0) out.put("habits", Habits.board(c, 28)).put("essays", Essays.stats(c));   // the payoff
