@@ -95,6 +95,8 @@ public class NotifService extends NotificationListenerService {
     static Convo convo(String key) { return key == null ? null : CONVOS.get(key); }
 
     @Override public void onListenerConnected() {
+        live = this;
+        hushAll(this);
         PodWatch.sync(this);
         try {
             StatusBarNotification[] active = getActiveNotifications();
@@ -103,7 +105,30 @@ public class NotifService extends NotificationListenerService {
         rebuild();
     }
 
+    private static NotifService live;
+
+    /** Sabbath: snooze what's showing (apps that may not reach you now) till it ends. */
+    static void hushAll(Context c) {
+        NotifService s = live;
+        if (s == null || !Sabbath.now(c)) return;
+        try {
+            StatusBarNotification[] all = s.getActiveNotifications();
+            if (all != null) for (StatusBarNotification n : all) s.hush(n);
+        } catch (Exception ignored) {}
+    }
+
+    /** True if it was snoozed for the sabbath. Ongoing ones (music, calls, services) are left alone. */
+    private boolean hush(StatusBarNotification sbn) {
+        if (sbn.isOngoing() || Sabbath.lets(this, sbn.getPackageName()) || !Sabbath.now(this)) return false;
+        long left = Sabbath.ends(this) - System.currentTimeMillis();
+        if (left <= 0) return false;
+        try { snoozeNotification(sbn.getKey(), left); return true; } catch (Exception e) { return false; }
+    }
+
+    @Override public void onListenerDisconnected() { live = null; }
+
     @Override public void onNotificationPosted(StatusBarNotification sbn) {
+        if (hush(sbn)) return;                                              // the sabbath: it'll be back after
         if ("de.danoeh.antennapod".equals(sbn.getPackageName())) PodWatch.sync(this);   // podcasts count at 70%, screen off too
         if (Media.label(sbn.getPackageName()) != null && Sections.on(this, "mixtape")) {   // a song: note it for the mixtape
             final Context app = getApplicationContext();

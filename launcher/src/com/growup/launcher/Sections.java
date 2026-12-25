@@ -36,6 +36,8 @@ final class Sections {
             {"nearmap", "Directory: printed mini map of the place"},
             {"daylight", "Home: daylight ticker (minutes gained or lost today)"},
             {"churchyear", "Home: the church year (Advent, Christmas, Lent, Easter…) with its colour"},
+            {"sabbath", "Sabbath: Saturday sunset to Sunday sunset only messages come through; the rest waits till after"},
+            {"sabbathsunday", "Sabbath: all of Sunday instead (midnight to midnight)"},
             {"birthdays", "Home: birthdays from your contacts, this week"},
             {"onthisday", "Today: a line from the diary a year ago (films, books, your notes)"},
             {"morningslip", "Stopping a morning alarm prints the day's slip: weather, light, what's on, the list"},
@@ -60,7 +62,7 @@ final class Sections {
     };
 
     /** Off until you tick them. */
-    private static final java.util.Set<String> OFF = new java.util.HashSet<String>(java.util.Arrays.asList("overworld"));
+    private static final java.util.Set<String> OFF = new java.util.HashSet<String>(java.util.Arrays.asList("overworld", "sabbathsunday"));
 
     static boolean on(Context c, String key) {
         try {

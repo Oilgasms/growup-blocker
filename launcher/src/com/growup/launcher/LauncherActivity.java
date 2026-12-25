@@ -244,6 +244,8 @@ public class LauncherActivity extends Activity {
         if (Sections.on(this, "overworld") != (world != null)) { recreate(); return; }   // the map ticked on or off in setup
         Log.flushSoon(this);                 // (a log save that couldn't get through earlier)
         SkyWatch.arm(this);                  // (the aurora knock: on or off with its setup tick)
+        Sabbath.arm(this);                   // (the sabbath bell, and a note if it began while away)
+        Sabbath.greet(this);
         if (Checkin.popUp(this) && !checkinAsked.equals(Checkin.yesterday())) {   // first open of the day: yesterday?
             checkinAsked = Checkin.yesterday();
             handler.postDelayed(new Runnable() {
@@ -3590,13 +3592,20 @@ public class LauncherActivity extends Activity {
     /** The season of the church year, its colour as a dot; great days in ink. */
     private void renderChurch() {
         if (churchView == null) return;
-        if (!Sections.on(this, "churchyear")) { churchView.setVisibility(View.GONE); return; }
+        String rest = Sabbath.now(this) ? Sabbath.line(this) + "\n" : "";
+        if (!Sections.on(this, "churchyear")) {
+            churchView.setText(rest.trim());
+            churchView.setVisibility(rest.isEmpty() ? View.GONE : View.VISIBLE);
+            return;
+        }
         Liturgy.Day l = Liturgy.today();
         ChurchActivity.Saint st = ChurchActivity.today(this);
         String line = l.line + (st == null || l.feast ? "" : " · " + st.name.toUpperCase(Locale.US));
-        android.text.SpannableString sp = new android.text.SpannableString("● " + line);
-        sp.setSpan(new android.text.style.ForegroundColorSpan(l.colour), 0, 1, 0);
-        if (l.feast) sp.setSpan(new android.text.style.ForegroundColorSpan(INK), 2, sp.length(), 0);
+        android.text.SpannableString sp = new android.text.SpannableString(rest + "● " + line);
+        int at = rest.length();
+        if (at > 0) sp.setSpan(new android.text.style.ForegroundColorSpan(INK), 0, at, 0);
+        sp.setSpan(new android.text.style.ForegroundColorSpan(l.colour), at, at + 1, 0);
+        if (l.feast) sp.setSpan(new android.text.style.ForegroundColorSpan(INK), at + 2, sp.length(), 0);
         churchView.setText(sp);
         churchView.setVisibility(View.VISIBLE);
     }

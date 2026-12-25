@@ -359,6 +359,7 @@ final class Clock {
     public static class Boot extends BroadcastReceiver {
         @Override public void onReceive(Context c, Intent i) {
             schedule(c);                                     // works before unlocking too (device storage)
+            try { Sabbath.arm(c); } catch (Exception ignored) {}   // (needs the phone unlocked once: settings)
             String a = i == null ? "" : String.valueOf(i.getAction());
             if (a.equals(Intent.ACTION_BOOT_COMPLETED) || a.equals(Intent.ACTION_MY_PACKAGE_REPLACED)) TextsServer.restore(c);
         }
