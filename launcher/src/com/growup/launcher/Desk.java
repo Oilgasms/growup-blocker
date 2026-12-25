@@ -52,6 +52,11 @@ final class Desk {
             case "/api/checkin":                                          // yesterday's reading, workouts, Bible
                 if (post) return Checkin.answer(c, in);
                 return Checkin.questions(c, p.containsKey("d") ? p.get("d") : Checkin.yesterday(), !"0".equals(p.get("sheet")));
+            case "/api/habits": {                                           // the habit log: the tracker, up to a year
+                int n = 28;
+                try { n = Math.max(7, Math.min(371, Integer.parseInt(p.get("days")))); } catch (Exception ignored) {}
+                return ok().put("habits", Habits.board(c, n));
+            }
             case "/api/drops": return new JSONObject().put("drops", Drops.all(c));
             case "/api/drop":
                 if (!post) return null;

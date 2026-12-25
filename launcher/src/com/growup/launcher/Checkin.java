@@ -180,8 +180,14 @@ final class Checkin {
         if (!d.matches("\\d{4}-\\d{2}-\\d{2}")) return Desk.err("Which day?");
         try {
             JSONObject out = Desk.ok();
-            if (in.optBoolean("skip")) { done(c, d, "skip"); return out.put("pending", new JSONArray(pending(c))); }
+            if (in.optBoolean("skip")) {
+                done(c, d, "skip");
+                out.put("pending", new JSONArray(pending(c)));
+                if (out.optJSONArray("pending").length() == 0) out.put("habits", Habits.board(c, 28));
+                return out;
+            }
             JSONObject read = in.optJSONObject("read");
+            if (read != null) Habits.said(c, d, "read", read.optBoolean("none") ? "n" : "y");
             if (read != null && !read.optBoolean("none")) {
                 String t = read.optString("t").trim();
                 if (!t.isEmpty()) {
@@ -210,6 +216,10 @@ final class Checkin {
                     if (v.matches("done|rest|missed")) colours.put(s, v);
                 }
                 if (colours.length() > 0) { save.put("colours", colours); any = true; }
+                String all = colours.toString();                                   // any done: y; else a miss: n; all rest: r
+                if (all.contains("\"done\"")) Habits.said(c, d, "workout", "y");
+                else if (all.contains("\"missed\"")) Habits.said(c, d, "workout", "n");
+                else if (all.contains("\"rest\"")) Habits.said(c, d, "workout", "r");
             }
             JSONObject fields = new JSONObject();
             for (String k : new String[]{"drinks", "weight"}) {
@@ -220,14 +230,18 @@ final class Checkin {
             JSONArray b = in.optJSONArray("bible");
             if (b != null && b.length() > 0) {
                 JSONArray done = new JSONArray();
-                for (int i = 0; i < b.length(); i++) done.put(b.optBoolean(i));
+                int yes = 0;
+                for (int i = 0; i < b.length(); i++) { done.put(b.optBoolean(i)); if (b.optBoolean(i)) yes++; }
+                Habits.said(c, d, "bible", yes == b.length() ? "y" : yes > 0 ? "p" : "n");
                 save.put("bible", new JSONObject().put("done", done));
                 any = true;
             }
             JSONObject r = any ? Log.save(c, save) : Desk.ok();                   // marks the streaks too
             if (r.has("error")) return r;
             done(c, d, "yes");
-            return out.put("queued", r.optBoolean("queued")).put("pending", new JSONArray(pending(c)));
+            out.put("queued", r.optBoolean("queued")).put("pending", new JSONArray(pending(c)));
+            if (out.optJSONArray("pending").length() == 0) out.put("habits", Habits.board(c, 28));   // the payoff: the tracker
+            return out;
         } catch (Exception e) {
             return Desk.err("The phone couldn't save that.");
         }

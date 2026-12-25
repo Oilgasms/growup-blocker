@@ -29,7 +29,7 @@ final class Streaks {
         String hist = p.getString(key + ".hist", "");
         hist = hist.isEmpty() ? day(0) : hist + "," + day(0);
         String[] h = hist.split(",");
-        if (h.length > 60) hist = android.text.TextUtils.join(",", java.util.Arrays.copyOfRange(h, h.length - 60, h.length));
+        if (h.length > 400) hist = android.text.TextUtils.join(",", java.util.Arrays.copyOfRange(h, h.length - 400, h.length));
         p.edit().putString(key + ".last", day(0)).putInt(key + ".n", count).putString(key + ".hist", hist).apply();
     }
 
@@ -53,7 +53,7 @@ final class Streaks {
             k.setTime(f.parse(newest));
             while (days.contains(f.format(k.getTime())) && run < 4000) { run++; k.add(Calendar.DAY_OF_YEAR, -1); }
             java.util.List<String> keep = new java.util.ArrayList<>(days);
-            if (keep.size() > 60) keep = keep.subList(keep.size() - 60, keep.size());
+            if (keep.size() > 400) keep = keep.subList(keep.size() - 400, keep.size());
             p.edit().putString(key + ".last", newest).putInt(key + ".n", run)
                     .putString(key + ".hist", android.text.TextUtils.join(",", keep)).apply();
         } catch (Exception ignored) {}

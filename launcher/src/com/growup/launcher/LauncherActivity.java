@@ -3623,9 +3623,15 @@ public class LauncherActivity extends Activity {
     /** "YESTERDAY · CHECK IN ▸" on HOME while it's still to answer. */
     private void renderCheckin() {
         int n = Checkin.pending(this).size();
-        boolean open = n > 0;
-        checkinView.setText(n > 1 ? "CHECK IN · " + n + " DAYS TO CATCH UP ▸" : "YESTERDAY · CHECK IN ▸");
-        checkinView.setVisibility(open ? View.VISIBLE : View.GONE);
+        if (n > 0) {
+            checkinView.setText(n > 1 ? "CHECK IN · " + n + " DAYS TO CATCH UP ▸" : "YESTERDAY · CHECK IN ▸");
+            checkinView.setVisibility(View.VISIBLE);
+            return;
+        }
+        java.util.List<String> nudge = Sections.on(this, "checkin") ? Habits.nudges(this) : new java.util.ArrayList<String>();
+        if (nudge.isEmpty()) { checkinView.setVisibility(View.GONE); return; }     // never miss twice: the easy version, today
+        checkinView.setText("NEVER MISS TWICE · " + android.text.TextUtils.join(" · ", nudge).toUpperCase(Locale.US));
+        checkinView.setVisibility(View.VISIBLE);
     }
 
     /** This week's birthdays from contacts; today's in red. OK opens the person, ready to call or text. */

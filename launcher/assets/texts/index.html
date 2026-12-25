@@ -298,6 +298,28 @@
   #ck .foot .go:hover { background: var(--paper); color: var(--ink); }
   #ck .foot .x { border: 0; background: none; color: var(--fade); text-decoration: underline; padding: 4px; box-shadow: none; }
   #ck .note { color: var(--fade); font-size: 12px; margin: 4px 0; }
+  #ck .dots { font-size: 17px; letter-spacing: .06em; margin: 2px 0; white-space: nowrap; }
+  #ck .nudge { margin: 4px 0; }
+  /* LOG ▸ HABITS: a year of dots per habit */
+  .hb { margin: 6px 0 26px; }
+  .hb .hh { display: flex; align-items: baseline; gap: 14px; border-bottom: 1.5px dashed var(--ink); padding-bottom: 4px; margin-bottom: 8px; }
+  .hb .hh b { letter-spacing: .2em; font-size: 13px; }
+  .hb .hh .run { font-size: 13px; }
+  .hb .hh .who { color: var(--fade); font-size: 12px; margin-left: auto; }
+  .hb .yr { display: flex; gap: 3px; overflow-x: auto; padding-top: 16px; position: relative; }
+  .hb .wk { display: flex; flex-direction: column; gap: 3px; position: relative; }
+  .hb .wk .mo { position: absolute; top: -16px; left: 0; font-size: 10px; color: var(--fade); letter-spacing: .1em; white-space: nowrap; }
+  .hb .c, .hbkey i { width: 11px; height: 11px; box-sizing: border-box; display: inline-block; border: 1px dotted #bbb; }
+  .hb .c.hy, .hbkey i.hy { background: var(--ink); border: 1px solid var(--ink); }
+  .hb .c.hn, .hbkey i.hn { border: 1.5px solid var(--ink); background: var(--paper); }
+  .hb .c.hr, .hbkey i.hr { border: 0; background: linear-gradient(var(--paper) 45%, var(--ink) 45%, var(--ink) 58%, var(--paper) 58%); }
+  .hb .c.pad { visibility: hidden; }
+  .hb .c.today { outline: 1.5px solid var(--ink); outline-offset: 1px; }
+  .hb .stats { display: flex; gap: 22px; font-size: 12px; color: var(--fade); margin-top: 8px; flex-wrap: wrap; }
+  .hb .stats b { color: var(--ink); font-size: 14px; }
+  .hb .nudge { margin-top: 6px; font-size: 13px; }
+  .hbkey i { vertical-align: -1px; margin: 0 3px 0 10px; } .hbkey i:first-child { margin-left: 0; }
+  .hbq { margin-top: 10px; font-style: italic; }
   .rcpt { --zig: 9px; background: #fff; max-width: 820px; margin: 8px auto 0; padding: 26px 26px 30px; position: relative;
     filter: drop-shadow(0 1px 1px #0002) drop-shadow(0 6px 14px #0001);
     -webkit-mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / calc(var(--zig) * 2) 51% repeat-x,
@@ -559,7 +581,7 @@
 <section id="logView" class="view hidden"><div class="page">
   <div class="row lognav"><button id="logPrev" type="button" title="the day before ( [ )">◂</button><h2 id="logDate">…</h2><button id="logNext" type="button" title="the day after ( ] )">▸</button><button id="logToday" type="button">TODAY</button>
     <span class="grow1"></span>
-    <span class="seg" id="logPanes"><button data-p="work" class="on">WORKOUT</button><button data-p="bible">BIBLE</button><button data-p="books">BOOKS</button><button data-p="words">ESSAY · NOTE</button></span></div>
+    <span class="seg" id="logPanes"><button data-p="work" class="on">WORKOUT</button><button data-p="bible">BIBLE</button><button data-p="books">BOOKS</button><button data-p="words">ESSAY · NOTE</button><button data-p="habits">HABITS</button></span></div>
   <div class="msg" id="logMsg"></div>
 
   <div class="lp" data-p="work">
@@ -583,6 +605,13 @@
     <form id="logBookForm" class="row"><input id="lbkTitle" class="grow1" placeholder="add a book: title"><input id="lbkAuthor" placeholder="author"><button>ADD ▸</button></form>
     <div class="msg" id="logBookMsg"></div>
     <div id="books"></div>
+  </div>
+
+  <div class="lp hidden" data-p="habits">
+    <h1 class="sect">HABITS <span class="note">the last year · from your check-ins, your sheets and the phone</span></h1>
+    <p class="note hbkey"><i class="hy"></i> did it <i class="hn"></i> didn't <i class="hr"></i> rest <i></i> not known</p>
+    <div id="habits"></div>
+    <p class="note hbq">"Every action you take is a vote for the type of person you wish to become." · Atomic Habits</p>
   </div>
 
   <div class="lp hidden" data-p="words">
@@ -1127,6 +1156,7 @@ function logShowPane(p) {
   for (const x of document.querySelectorAll("#logView .lp")) x.classList.toggle("hidden", x.dataset.p !== p);
   $("logBar").classList.toggle("hidden", p !== "work" || !$("logView").classList.contains("dirty"));
   if (p === "words" && view === "logView") { wordsDraw(); wordsDay(logD || isoDay(new Date())); }
+  if (p === "habits" && view === "logView") habitsDraw();
 }
 for (const b of document.querySelectorAll("#logPanes button")) b.onclick = () => logShowPane(b.dataset.p);
 logShowPane(logPane);
@@ -2115,6 +2145,53 @@ $("toList").addEventListener("click", () => { saveDraft(true); $("app").classLis
 // ---------------------------------------------------------------- yesterday's check-in
 // Asked the first time the page is opened each day (and on the phone the same morning; answered on one, gone
 // from both): did you read and what, did the planned workouts happen, the Bible readings. Later: closes it.
+// ●○– for a run of days, a gap between weeks (Mondays)
+function habitDots(cells, from) {
+  let out = "", d = new Date(from + "T12:00:00");
+  for (let i = 0; i < cells.length; i++) {
+    if (i > 0 && d.getDay() === 1) out += " ";
+    const x = cells[i]; out += x === "y" ? "●" : x === "n" ? "○" : x === "r" ? "–" : "·";
+    d.setDate(d.getDate() + 1);
+  }
+  return out;
+}
+
+// LOG ▸ HABITS: a year per habit, a column a week, Monday on top
+async function habitsDraw() {
+  const box = $("habits");
+  let r; try { r = await api("/api/habits?days=364"); } catch (e) { box.textContent = e.message; return; }
+  box.textContent = "";
+  if (!r.habits.length) { box.append(el("p", "note", "Nothing yet: your check-ins fill this in, a day at a time.")); return; }
+  const mo = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+  for (const h of r.habits) {
+    const hb = el("div", "hb"), hh = el("div", "hh");
+    hh.append(el("b", "", h.name), el("span", "run", h.run ? h.run + (h.run === 1 ? " day" : " days") + " running" : "start again today"), el("span", "who", "votes for: I'm " + h.who));
+    hb.append(hh);
+    const yr = el("div", "yr"), start = new Date(h.from + "T12:00:00");
+    const cells = [...h.cells, h.today ? "y" : "t"];                       // today on the end: filled once done
+    let wk = el("div", "wk");
+    for (let i = 0, lead = (start.getDay() + 6) % 7; i < lead; i++) wk.append(el("i", "c pad"));
+    const d = new Date(start); let total = 0, misses = 0;
+    cells.forEach((x, i) => {
+      if (d.getDay() === 1 && wk.childNodes.length) { yr.append(wk); wk = el("div", "wk"); }
+      if (d.getDate() <= 7 && d.getDay() === 1 || (i === 0 && d.getDate() <= 7)) { if (!wk.querySelector(".mo")) wk.append(el("span", "mo", mo[d.getMonth()])); }
+      const c = el("i", "c" + (x === "y" ? " hy" : x === "n" ? " hn" : x === "r" ? " hr" : "") + (x === "t" ? " today" : ""));
+      c.title = d.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" }) + " · " + ({ y: "did it", n: "didn't", r: "rest", t: "today" }[x] || "not known");
+      wk.append(c);
+      if (x === "y") total++; if (x === "n") misses++;
+      d.setDate(d.getDate() + 1);
+    });
+    yr.append(wk); hb.append(yr);
+    const st = el("div", "stats"), stat = (n, l) => { const s = el("span"); s.append(el("b", "", String(n)), document.createTextNode(" " + l)); st.append(s); };
+    stat(h.month, "this month"); stat(total, "this year"); stat(h.best, "best run");
+    if (total + misses) stat(Math.round(100 * total / (total + misses)) + "%", "of days you said");
+    hb.append(st);
+    if (h.missed) hb.append(el("p", "nudge", (h.twice ? "Missed twice now. " : "Missed yesterday. ") + "Never miss twice: just " + h.easy + " today."));
+    box.append(hb);
+    yr.scrollLeft = yr.scrollWidth;
+  }
+}
+
 let ckShown = "";
 async function checkin(day) {
   let q; try { q = await api("/api/checkin?sheet=0" + (day ? "&d=" + day : "")); } catch (e) { return; }
@@ -2216,9 +2293,28 @@ async function checkin(day) {
     go.disabled = true; go.textContent = "SAVING…";
     try {
       const r = await api("/api/checkin", body);
-      close();
-      if (r.pending && r.pending.length) checkin(r.pending[0]);              // the next day missed
+      if (r.pending && r.pending.length) { close(); checkin(r.pending[0]); }   // the next day missed
+      else if (r.habits && r.habits.length) tracker(r.habits);                  // caught up: the payoff
+      else close();
     } catch (e) { go.disabled = false; go.textContent = "SAVE"; slip.lastChild.textContent = e.message; }
+  }
+  function tracker(hs) {
+    slip.textContent = "";
+    slip.append(el("h2", "", "CHECKED IN ✓"), el("div", "when", "the last four weeks · ● did it ○ didn't – rest"));
+    const nudge = [];
+    for (const h of hs) {
+      slip.append(el("h3", "", h.name + (h.run > 1 ? " · " + h.run + " DAYS" : "")));
+      slip.append(el("div", "dots", habitDots(h.cells, h.from)));
+      slip.append(el("p", "note", h.month + (h.month === 1 ? " vote" : " votes") + " this month for: I'm " + h.who + (h.best > h.run && h.best > 2 ? " · best run " + h.best : "")));
+      if (h.missed) nudge.push((h.twice ? "twice now · " : "") + h.name.toLowerCase() + ": just " + h.easy + " today");
+    }
+    if (nudge.length) {
+      slip.append(el("h3", "", "NEVER MISS TWICE"));
+      for (const n of nudge) slip.append(el("p", "nudge", "· " + n));
+      slip.append(el("p", "note", "Missing once is an accident. Missing twice is the start of a new habit."));
+    }
+    const foot = el("div", "foot"), go = el("button", "go", "START THE DAY");
+    go.addEventListener("click", close); foot.append(go); slip.append(foot); go.focus();
   }
   q.loading = true;
   draw();

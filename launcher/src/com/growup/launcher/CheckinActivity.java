@@ -52,7 +52,11 @@ public class CheckinActivity extends ToolActivity {
         drinks = field("drinks", InputType.TYPE_CLASS_NUMBER, "drinks");
         weight = field("weight", InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL, "weight");
         List<String> pend = Checkin.pending(this);
-        if (pend.isEmpty()) { finish(); return; }
+        if (pend.isEmpty()) {                                    // all caught up: the tracker instead
+            JSONArray hs = Habits.board(this, 28);
+            if (hs.length() > 0) tracker(hs); else finish();
+            return;
+        }
         load(pend.get(0), pend.size());
     }
 
@@ -303,13 +307,50 @@ public class CheckinActivity extends ToolActivity {
                 toast(said + more);
                 JSONArray pend = r.optJSONArray("pending");
                 if (pend != null && pend.length() > 0) load(pend.optString(0), pend.length());   // the next day missed
+                else if (r.optJSONArray("habits") != null && r.optJSONArray("habits").length() > 0) tracker(r.optJSONArray("habits"));
                 else finish();
             });
         }, "checkin-save").start();
     }
 
+    /**
+     * The payoff, once you're caught up: four weeks of dots per habit (● did it, ○ didn't, – rest), the run,
+     * the month's votes for who you're becoming, and for anything missed yesterday the two-minute version for today.
+     */
+    private boolean done;
+
+    void tracker(JSONArray hs) {
+        done = true;
+        top("Checked in ✓", "the last four weeks · ● did it  ○ didn't  – rest");
+        java.util.List<String> nudge = new java.util.ArrayList<>();
+        for (int i = 0; i < hs.length(); i++) {
+            JSONObject h = hs.optJSONObject(i);
+            int run = h.optInt("run");
+            label(h.optString("name") + (run > 1 ? " · " + run + " DAYS" : ""));
+            TextView dots = text(15, INK, false);
+            dots.setText(Habits.dots(h.optString("cells"), h.optString("from")));
+            dots.setLetterSpacing(0.05f);
+            dots.setPadding(0, (int) (2 * d), 0, (int) (2 * d));
+            body.addView(dots);
+            int m = h.optInt("month");
+            para(m + (m == 1 ? " vote" : " votes") + " this month for: I'm " + h.optString("who")
+                    + (h.optInt("best") > run && h.optInt("best") > 2 ? " · best run " + h.optInt("best") : ""), FADE, 9);
+            if (h.optBoolean("missed")) nudge.add((h.optBoolean("twice") ? "twice now · " : "") + h.optString("name").toLowerCase(java.util.Locale.US)
+                    + ": just " + h.optString("easy") + " today");
+        }
+        if (!nudge.isEmpty()) {
+            label("NEVER MISS TWICE");
+            for (String n : nudge) para("· " + n, INK, 11);
+            para("Missing once is an accident. Missing twice is the start of a new habit.", FADE, 9);
+        }
+        button("START THE DAY", v -> finish(), "go");
+        View g = body.findViewWithTag("go");
+        if (g != null) g.requestFocus();
+    }
+
     @Override
     public void onBackPressed() {
+        if (done) { finish(); return; }
         Checkin.later(this);                                    // asks again next time (three times a day at most)
         super.onBackPressed();
     }
