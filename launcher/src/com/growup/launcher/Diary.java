@@ -181,6 +181,19 @@ final class Diary {
             }
         }
 
+        // sketches (photos of your notebook)
+        JSONObject sk = Sketches.all(c);
+        for (java.util.Iterator<String> it = sk.keys(); it.hasNext(); ) {
+            String d = it.next();
+            if (!d.startsWith(month)) continue;
+            JSONArray a = sk.getJSONArray(d);
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject x = a.getJSONObject(i);
+                put(days, d, new JSONObject().put("k", "sketch").put("id", x.optString("id")).put("t", x.optString("prompt"))
+                        .put("img", "/api/diary/img?k=" + x.optString("id")));
+            }
+        }
+
         // records you put on (vinyl, CDs, tapes)
         JSONObject spins = Records.all(c);
         for (java.util.Iterator<String> it = spins.keys(); it.hasNext(); ) {
@@ -432,6 +445,9 @@ final class Diary {
                     lookUp(() -> { songArt(c, ss, aa, to); return null; });
                 }
                 id = "s" + k;
+            } else if (p.get("k") != null) {                                     // a sketch you kept
+                local = Sketches.file(c, p.get("k"));
+                id = "k" + p.get("k");
             } else if (p.get("b") != null) {
                 final String bt = p.get("b");
                 u = lookUp(() -> bookCover(c, bt));

@@ -25,6 +25,7 @@ final class Habits {
             {"workout", "TRAINING", "someone who trains", "ten push-ups, or a walk", "read:workout"},
             {"bible", "BIBLE", "someone in the Word daily", "one chapter", "read:bible"},
             {"french", "FRENCH", "a French speaker", "one lesson", "french"},
+            {"draw", "DRAWING", "someone who draws", "a two-minute sketch", "draw"},
     };
 
     private static SharedPreferences p(Context c) { return c.getSharedPreferences("habits", Context.MODE_PRIVATE); }

@@ -52,6 +52,18 @@ final class Desk {
             case "/api/checkin":                                          // yesterday's reading, workouts, Bible
                 if (post) return Checkin.answer(c, in);
                 return Checkin.questions(c, p.containsKey("d") ? p.get("d") : Checkin.yesterday(), !"0".equals(p.get("sheet")));
+            case "/api/sketches": {                                         // drawing: the prompt, the day's photos, the sketchbook
+                String d = p.containsKey("d") ? p.get("d") : Records.today();
+                if (post) {
+                    String op = in.optString("op"), dd = in.optString("d", d);
+                    if (op.equals("keep")) return Sketches.keep(c, dd, in.optLong("m"));
+                    if (op.equals("remove")) return Sketches.remove(c, dd, in.optString("id"));
+                    Sketches.drew(c, dd, in.optBoolean("yes", true));
+                    return ok();
+                }
+                return ok().put("prompt", Sketches.prompt()).put("photos", new JSONArray(Sketches.photosOn(c, d)))
+                        .put("kept", Sketches.on(c, d)).put("book", Sketches.book(c));
+            }
             case "/api/essays":                                             // essays to read; read one; save one
                 if (post) {
                     String op = in.optString("op");

@@ -15,6 +15,7 @@ import android.widget.TextView;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.util.Calendar;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -40,6 +41,9 @@ public class CheckinActivity extends ToolActivity {
     private EditText page, title, drinks, weight, recAlbum, recArtist;
     private final java.util.Set<Integer> recs = new java.util.TreeSet<>();   // shelf records put on that day
     private boolean newRec, newEssay;
+    private Boolean drew;                                                   // null: not answered
+    private final java.util.Set<Long> sketchPick = new java.util.HashSet<>();
+    private final java.util.Map<Long, android.graphics.Bitmap> thumbs = new java.util.HashMap<>();
     private final java.util.Set<Integer> essays = new java.util.TreeSet<>();   // saved essays read that day
     private EditText essayT;
     private String recFmt = "vinyl";
@@ -73,7 +77,7 @@ public class CheckinActivity extends ToolActivity {
         day = d;
         left = n;
         read = null; finished = false; stars = 0; slots.clear(); bible = null; sheetLoading = true;
-        recs.clear(); newRec = false; essays.clear(); newEssay = false;
+        recs.clear(); newRec = false; essays.clear(); newEssay = false; drew = null; sketchPick.clear();
         for (EditText e : new EditText[]{page, title, drinks, weight, recAlbum, recArtist, essayT}) e.setText("");
         q = Checkin.questions(this, day, false);
         render("read:");
@@ -215,6 +219,30 @@ public class CheckinActivity extends ToolActivity {
             body.addView(three);
         }
 
+        // DREW? a sketch in the notebook; the photo of it, if there is one, into the diary
+        JSONObject dr = q.optJSONObject("draw");
+        if (dr != null) {
+            label("DREW?");
+            JSONArray kept = dr.optJSONArray("kept");
+            for (int i = 0; kept != null && i < kept.length(); i++) para("✓ sketch kept · " + kept.optJSONObject(i).optString("prompt"), FADE, 10);
+            if (drew == null && dr.optBoolean("did")) drew = true;
+            choice("no", "", Boolean.FALSE.equals(drew), () -> { drew = false; render("dr:no"); }, "dr:no");
+            choice("yes", "the prompt was: " + dr.optString("prompt"), Boolean.TRUE.equals(drew), () -> { drew = true; render("dr:yes"); }, "dr:yes");
+            JSONArray ph = dr.optJSONArray("photos");
+            if (Boolean.TRUE.equals(drew) && ph != null && ph.length() > 0) {
+                para("a photo of it? press it to keep it in the diary", FADE, 9);
+                java.util.List<Long> ids = new java.util.ArrayList<>();
+                for (int i = 0; i < ph.length(); i++) ids.add(ph.optLong(i));
+                body.addView(SketchActivity.strip(this, ids, sketchPick, thumbs,
+                        id -> { if (!sketchPick.remove(id)) sketchPick.add(id); render("sk:" + id); },
+                        () -> h.post(() -> { Object at = focusedTag(); render(at == null ? "dr:yes" : at); })));
+            }
+            if (Boolean.FALSE.equals(drew)) {
+                Calendar nx = Calendar.getInstance();
+                para("no matter · today's, if you've two minutes: " + Sketches.prompt(nx), FADE, 9);
+            }
+        }
+
         // AN ESSAY? gently: what's waiting, or one that wasn't on the list
         JSONArray ew = q.optJSONArray("essays");
         label("AN ESSAY?");
@@ -297,6 +325,11 @@ public class CheckinActivity extends ToolActivity {
             for (int k : essays) es.put(new JSONObject().put("id", ew.optJSONObject(k).optString("id")));
             if (newEssay && essayT.getText().toString().trim().length() > 0) es.put(new JSONObject().put("t", essayT.getText().toString().trim()));
             if (es.length() > 0) a.put("essays", es);
+            if (drew != null) {
+                JSONArray pk = new JSONArray();
+                for (long id : sketchPick) pk.put(id);
+                a.put("draw", new JSONObject().put("yes", drew).put("photos", pk));
+            }
             JSONObject ex = q.optJSONObject("extra");
             if (ex != null) {
                 String dr = drinks.getText().toString().trim(), we = weight.getText().toString().trim();

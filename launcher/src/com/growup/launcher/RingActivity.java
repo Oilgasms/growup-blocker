@@ -317,6 +317,7 @@ public class RingActivity extends Activity {
                     pop >= 30 ? pop + "% " + (w.getInt("hi", 0) <= 0 ? "snow" : "rain") : "", FADE);
         }
         slipLine(Daylight.line(now, Config.LATITUDE).toLowerCase(Locale.US), "", FADE);
+        if (Sections.on(this, "drawing")) slipLine("sketch: " + Sketches.prompt(now), "", FADE);
         if (Sections.on(this, "churchyear")) slipLine(Liturgy.on(now).line.toLowerCase(Locale.US), "", FADE);
 
         java.util.List<CalendarActivity.Ev> evs = CalendarActivity.upcoming(this, 1);

@@ -2370,6 +2370,7 @@ public class LauncherActivity extends Activity {
         if (Sections.on(this, "todo")) { refreshTodos(); tool("to do", summaryOf(todoBox), sheetOpener("To do", todoBox, "todo")); }
         if (Sections.on(this, "films") && Films.setUp(this)) { renderFilms(); tool("films", summaryOf(filmsBox), sheetOpener("Films", filmsBox, "films")); }
         tool("records", RecordsActivity.status(this), activity(RecordsActivity.class));
+        if (Sections.on(this, "drawing")) tool("sketchbook", SketchActivity.status(this), activity(SketchActivity.class));
         tool("tuner", "e a d g b e", activity(TunerActivity.class));
         tool("memo", MemoActivity.status(this), activity(MemoActivity.class));
         int people = ContactsActivity.count(this);

@@ -93,6 +93,10 @@ final class Checkin {
             JSONArray q = Essays.queue(c), wait = new JSONArray();
             for (int i = 0; i < q.length() && wait.length() < 3; i++) wait.put(q.getJSONObject(i));
             out.put("essays", wait).put("essayWeek", Essays.readSince(c, 7));
+            if (Sections.on(c, "drawing")) {
+                out.put("draw", new JSONObject().put("prompt", Sketches.prompt(cal(d))).put("photos", new JSONArray(Sketches.photosOn(c, d)))
+                        .put("kept", Sketches.on(c, d)).put("did", Habits.state(c, "draw", d) == 'y'));
+            }
             out.put("tracker", BookTracker.setUp(c));
             int local = BibleActivity.ticks(c, cal(d));          // readings ticked in the phone's Bible that day
             if (sheet && Relay.url(c) != null) {
@@ -217,6 +221,12 @@ final class Checkin {
             for (int i = 0; recs != null && i < recs.length(); i++) {
                 JSONObject x = recs.optJSONObject(i);
                 if (x != null) Records.add(c, d, x.optString("t"), x.optString("a"), x.optString("f"));
+            }
+            JSONObject dr = in.optJSONObject("draw");                          // drew? and the photo of it, if you picked one
+            if (dr != null) {
+                Sketches.drew(c, d, dr.optBoolean("yes"));
+                JSONArray ph = dr.optJSONArray("photos");
+                for (int i = 0; ph != null && i < ph.length(); i++) Sketches.keep(c, d, ph.optLong(i));
             }
             JSONArray es = in.optJSONArray("essays");                          // essays read that day: off the list, into the diary
             for (int i = 0; es != null && i < es.length(); i++) {
