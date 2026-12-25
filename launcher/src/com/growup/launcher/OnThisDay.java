@@ -59,7 +59,7 @@ final class OnThisDay {
     static String best(JSONArray a) {
         if (a == null) return "";
         String[][] order = {{"film", "WATCHED "}, {"book", "FINISHED "}, {"note", "YOU WROTE: "}, {"essay", "READ "},
-                {"read", "STARTED "}, {"song", "ON REPEAT: "}, {"pod", "HEARD "}};
+                {"read", "STARTED "}, {"song", "ON REPEAT: "}, {"spin", "PUT ON: "}, {"pod", "HEARD "}};
         for (String[] o : order)
             for (int i = 0; i < a.length(); i++) {
                 JSONObject x = a.optJSONObject(i);

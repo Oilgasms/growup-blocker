@@ -320,6 +320,8 @@
   .hb .nudge { margin-top: 6px; font-size: 13px; }
   .hbkey i { vertical-align: -1px; margin: 0 3px 0 10px; } .hbkey i:first-child { margin-left: 0; }
   .hbq { margin-top: 10px; font-style: italic; }
+  .recadd { gap: 6px; margin: 10px auto 0; max-width: 560px; flex-wrap: wrap; align-items: center; }
+  .recadd input { min-width: 0; flex: 1 1 140px; } .recadd input[list] { flex: 2 1 240px; } .recadd .seg button { padding: 4px 8px; }
   .rcpt { --zig: 9px; background: #fff; max-width: 820px; margin: 8px auto 0; padding: 26px 26px 30px; position: relative;
     filter: drop-shadow(0 1px 1px #0002) drop-shadow(0 6px 14px #0001);
     -webkit-mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / calc(var(--zig) * 2) 51% repeat-x,
@@ -1302,9 +1304,10 @@ $("shNext").onclick = () => loadSheet(shAdd(shW, 7));
 
 // ---- the diary: a month of covers (films, books, songs, podcasts, essays, notes), printed like a receipt
 let dyM = null, dyData = null, dyKind = "all", dyMode = "month", dySel = null, dyInk = "colour", dyAdd = "essay";
-const DY_ORDER = { film: 0, book: 1, start: 2, read: 3, essay: 4, song: 5, pod: 6, note: 7 };
-const DY_WORD = { film: "FILM", book: "BOOK", start: "BEGUN", read: "READING", song: "SONGS", pod: "POD", essay: "ESSAY", note: "NOTE" };
-const DY_GROUP = { all: null, film: ["film"], book: ["book", "start", "read"], song: ["song"], pod: ["pod"], words: ["essay", "note"] };
+const DY_ORDER = { film: 0, book: 1, start: 2, read: 3, essay: 4, spin: 5, song: 6, pod: 7, note: 8 };
+const DY_WORD = { film: "FILM", book: "BOOK", start: "BEGUN", read: "READING", song: "SONGS", spin: "RECORD", pod: "POD", essay: "ESSAY", note: "NOTE" };
+const DY_GROUP = { all: null, film: ["film"], book: ["book", "start", "read"], song: ["spin", "song"], pod: ["pod"], words: ["essay", "note"] };
+const FMT = { vinyl: "VINYL", cd: "CD", tape: "TAPE" };
 const DY_WD = ["M", "TU", "W", "TH", "F", "SA", "SU"];
 function dyItems(d) {
   const all = (dyData && dyData.days[d]) || [], g = DY_GROUP[dyKind];
@@ -1329,11 +1332,12 @@ const dyLong = (d) => new Date(d + "T12:00:00").toLocaleDateString([], { weekday
 function dyPick(k) { dySel = k; dyDraw(); setTimeout(() => { const r = document.querySelector("#dyDay .rcpt"); if (r) r.scrollIntoView({ behavior: "smooth", block: "start" }); }, 30); }
 
 // hover a day: it bursts into that day's best things (album, film, book, essay, podcast, note)
-const DY_POPW = { read: "READING", film: "FILM", album: "WHOLE ALBUM", song: "SONG ON REPEAT", book: "BOOK FINISHED", start: "BOOK BEGUN", essay: "ESSAY", pod: "PODCAST", note: "NOTE" };
+const DY_POPW = { spin: "ON THE TURNTABLE", read: "READING", film: "FILM", album: "WHOLE ALBUM", song: "SONG ON REPEAT", book: "BOOK FINISHED", start: "BOOK BEGUN", essay: "ESSAY", pod: "PODCAST", note: "NOTE" };
 let dyPopT = null;
 function dyBest(d) {
   const it = (dyData.days[d] || []), out = [], of = (k) => it.filter(x => x.k === k);
   out.push(...of("film").sort((a, b) => (b.r || 0) - (a.r || 0)));                           // every film
+  out.push(...of("spin"));                                                                      // every record put on
   for (const sg of of("song")) {                                                                // every whole album, else the song on repeat
     if (sg.albums && sg.albums.length) for (const al of sg.albums) out.push({ k: "album", t: al.t, a: al.a, img: al.img, songs: al.songs, plays: al.plays });
     else out.push(sg);
@@ -1355,12 +1359,12 @@ function dyPop(cell, d) {
     const ang = (i / best.length) * Math.PI * 2;
     t.style.setProperty("--i", i); t.style.setProperty("--fx", Math.round(Math.cos(ang) * -120) + "px"); t.style.setProperty("--fy", Math.round(Math.sin(ang) * -90) + "px");
     t.style.setProperty("--fr", (i % 2 ? 25 : -25) + "deg"); t.style.setProperty("--rr", ((i * 37) % 5 - 2) * 0.8 + "deg");
-    const glyph = { read: "▤", film: "▶", album: "◎", song: "♪", book: "▤", start: "▤", essay: "¶", pod: "◉" }[x.k];
+    const glyph = { spin: "◉", read: "▤", film: "▶", album: "◎", song: "♪", book: "▤", start: "▤", essay: "¶", pod: "◉" }[x.k];
     const pic = x.img ? dyPic(x) : x.k === "note" ? el("div", "ph big", (x.text || "").slice(0, 180)) : el("div", "ph big glyph", glyph);
     if (pic.tagName === "IMG") pic.loading = "eager";
     t.append(pic, el("div", "w", DY_POPW[x.k] + (x.fav ? " ♥" : "") + (x.r ? "  " + dyStars(x.r) : "")));
     if (x.k !== "note") t.append(el("div", "t", x.t || ""));
-    const sub = x.k === "read" ? (x.first ? "started" : "day " + x.n + (x.of ? " of " + x.of : "")) + (x.pages ? " · " + x.pages + " pages" : "") : x.k === "album" ? (x.a || "") + " · " + x.songs + " songs" : x.k === "song" ? (x.a || "") + (x.n ? " · " + x.n + "× that day" : "") : x.k === "film" ? (x.y || "") : x.a || "";
+    const sub = x.k === "read" ? (x.first ? "started" : "day " + x.n + (x.of ? " of " + x.of : "")) + (x.pages ? " · " + x.pages + " pages" : "") : x.k === "album" ? (x.a || "") + " · " + x.songs + " songs" : x.k === "song" ? (x.a || "") + (x.n ? " · " + x.n + "× that day" : "") : x.k === "film" ? (x.y || "") : x.k === "spin" ? (x.a ? x.a + " · " : "") + (FMT[x.f] || "VINYL") : x.a || "";
     if (sub) t.append(el("div", "a", String(sub)));
     pop.append(t);
   });
@@ -1444,7 +1448,7 @@ function dyDraw() {
   const plays = all.reduce((s, d) => s + dyData.days[d].filter(x => x.k === "song").reduce((a, x) => a + (x.all || 0), 0), 0);
   const pagesRead = all.reduce((s, d) => s + dyData.days[d].filter(x => x.k === "read").reduce((a, x) => a + (x.pages || 0), 0), 0);
   const onTheGo = new Set(all.flatMap(d => dyData.days[d].filter(x => x.k === "read").map(x => x.t))).size;
-  const bits = [[count("film"), "film", "films"], [count("book"), "book finished", "books finished"], [onTheGo, "book on the go", "books on the go"], [pagesRead, "page", "pages"], [count("essay"), "essay", "essays"], [count("pod"), "episode", "episodes"], [plays, "song", "songs"], [count("note"), "note", "notes"]].filter(b => b[0]);
+  const bits = [[count("film"), "film", "films"], [count("book"), "book finished", "books finished"], [onTheGo, "book on the go", "books on the go"], [pagesRead, "page", "pages"], [count("essay"), "essay", "essays"], [count("pod"), "episode", "episodes"], [count("spin"), "record", "records"], [plays, "song", "songs"], [count("note"), "note", "notes"]].filter(b => b[0]);
   $("dyFoot").textContent = bits.map(b => b[0] + " " + (b[0] === 1 ? b[1] : b[2])).join(" · ").toUpperCase() || "A QUIET MONTH";
   dyReceipt(); dyFavs();
 }
@@ -1459,6 +1463,8 @@ function dyVerdict(it) {
   if (has("book")) return "THE LAST PAGE";
   if (it.filter(x => x.k === "read").reduce((a, x) => a + (x.pages || 0), 0) >= 50) return "NOSE IN A BOOK";
   if (has("essay")) return "SOMETHING TO THINK ABOUT";
+  if (has("spin") > 1) return "A STACK OF RECORDS";
+  if (has("spin")) return "A NEEDLE DROP";
   if (songs > 40) return "THE SPEAKERS GOT HOT";
   if (has("pod") > 1) return "ALL EARS";
   if (songs) return "A SOUNDTRACK";
@@ -1484,12 +1490,18 @@ function dyReceipt() {
     else name.append(x.t + (x.y ? " (" + x.y + ")" : ""));
     row.append(el("span", "q", String(qty)), name, el("span", null, x.r ? dyStars(x.r) : x.fav ? "♥" : x.rw ? "AGAIN" : ""));
     if (x.k === "read") row.append(el("span", "sub", (x.first ? "started today" : "day " + x.n + (x.of ? " of " + x.of : "")) + (x.pages ? " · pages " + x.from + " to " + x.to : "") + (x.a ? " · by " + x.a : "")));
+    else if (x.k === "spin") row.append(el("span", "sub", (x.a ? "by " + x.a + " · " : "") + "on " + (FMT[x.f] || "VINYL")));
     else if (x.a && x.k !== "song") row.append(el("span", "sub", (x.k === "pod" ? "" : "by ") + x.a));
 
     if (x.k === "song") for (const al of (x.albums || [])) { const tr = el("span", "tr"); tr.append(el("span", null, "◎"), el("b", null, "WHOLE ALBUM: " + al.t + (al.a ? " — " + al.a : "") + " (" + al.songs + " songs)")); row.append(tr); }
     if (x.k === "song") for (const t of (x.tracks || [{ t: x.t, a: x.a, n: x.n }])) { const tr = el("span", "tr"); tr.append(el("span", null, t.n + "×"), el("span", null, t.t + (t.a ? " — " + t.a : ""))); row.append(tr); }
     if (x.rv) row.append(el("span", "sub rv", "“" + x.rv + "”"));
     if (x.text) row.append(el("span", "sub txt", x.text));
+    if (x.k === "spin") {
+      const mine = el("span", "mine"), rm = el("button", null, "remove"); rm.type = "button";
+      rm.onclick = async () => { if (!confirm("Take this record off the day?")) return; await api("/api/records", { op: "remove", d: dySel, id: x.id }); loadDiary(dyM); };
+      mine.append(rm); row.append(mine);
+    }
     if (x.k === "note" || x.k === "essay") {
       const mine = el("span", "mine");
       if (x.k === "essay") { const h = el("button", null, x.fav ? "unheart" : "♥ favourite"); h.type = "button"; h.onclick = () => dyEntry(dySel, { op: "edit", id: x.id, fav: !x.fav }); mine.append(h); }
@@ -1511,6 +1523,7 @@ function dyReceipt() {
   const v = el("div", "rc-total big"); v.append(el("span", null, "TODAY WAS"), el("span", "lead"), el("span", null, dyVerdict(it))); r.append(v);
   r.append(el("div", "rc-c", "THANK YOU FOR PAYING ATTENTION"));
   box.append(r);
+  box.append(recordForm(dySel, () => loadDiary(dyM)));
 
 }
 // LOG ▸ ESSAY · NOTE: add one on any day (the LOG's day unless you pick another); it goes in the diary
@@ -2192,12 +2205,34 @@ async function habitsDraw() {
   }
 }
 
+// + a record on a day: album, artist, format; the shelf fills the boxes as you type
+let shelfCache = null;
+async function shelf() { try { shelfCache = (await api("/api/records")).shelf || []; } catch (e) { shelfCache = shelfCache || []; } return shelfCache; }
+function recordForm(d, done) {
+  const f = el("form", "row recadd"), t = el("input"), a = el("input"), seg = el("span", "seg"), go = el("button", null, "PUT ON ▸"), msg = el("span", "note");
+  t.placeholder = "+ a record you put on: album"; t.className = "grow1"; t.setAttribute("list", "shelfList"); a.placeholder = "artist";
+  let fmt = "vinyl";
+  for (const k of Object.keys(FMT)) { const b = el("button", k === fmt ? "on" : null, FMT[k]); b.type = "button"; b.onclick = () => { fmt = k; for (const x of seg.children) x.classList.toggle("on", x === b); }; seg.append(b); }
+  let dl = $("shelfList"); if (!dl) { dl = el("datalist"); dl.id = "shelfList"; document.body.append(dl); }
+  shelf().then(sh => { dl.textContent = ""; for (const x of sh) { const o = el("option"); o.value = x.t; o.label = x.a; dl.append(o); } });
+  t.addEventListener("change", () => { const x = (shelfCache || []).find(s => s.t.toLowerCase() === t.value.trim().toLowerCase()); if (x) { if (!a.value) a.value = x.a; seg.children[Object.keys(FMT).indexOf(x.f)]?.click(); } });
+  f.append(t, a, seg, go, msg);
+  f.addEventListener("submit", async (e) => {
+    e.preventDefault(); if (!t.value.trim()) { t.focus(); return; }
+    go.disabled = true; msg.textContent = "finding the cover…";
+    try { await api("/api/records", { d, t: t.value.trim(), a: a.value.trim(), f: fmt }); t.value = a.value = ""; msg.textContent = ""; shelfCache = null; done && done(); }
+    catch (er) { msg.textContent = er.message; }
+    go.disabled = false;
+  });
+  return f;
+}
+
 let ckShown = "";
 async function checkin(day) {
   let q; try { q = await api("/api/checkin?sheet=0" + (day ? "&d=" + day : "")); } catch (e) { return; }
   if (!day) { if (!q.pending || !q.pending.length || ckShown === q.pending[0]) return; day = q.pending[0]; ckShown = day;
     try { q = await api("/api/checkin?sheet=0&d=" + day); } catch (e) { return; } }
-  const a = { read: q.read ? q.read.t : null, workout: {}, bible: null, finished: false, stars: 0 };
+  const a = { read: q.read ? q.read.t : null, workout: {}, bible: null, finished: false, stars: 0, recs: new Set(), newRec: false, fmt: "vinyl" };
   const box = el("div"); box.id = "ck";
   const slip = el("div", "slip"); box.append(slip);
   document.querySelectorAll("#ck").forEach(x => x.remove());
@@ -2209,6 +2244,7 @@ async function checkin(day) {
   function input(ph, type, w) { const i = el("input"); i.type = type; i.placeholder = ph; if (w) i.style.width = w; return i; }
   const page = input("page now (optional)", "number", "170px"), title = input("the book's title", "text"); title.style.flex = "1";
   const drinks = input("drinks", "number", "110px"), weight = input("weight", "number", "110px"); weight.step = "0.1";
+  const recAlbum = input("album", "text"), recArtist = input("artist", "text"); recAlbum.style.flex = "1";
   const left = (q.pending || []).length;
   function draw() {
     slip.textContent = "";
@@ -2259,6 +2295,18 @@ async function checkin(day) {
         slip.append(o);
       }
     }
+    slip.append(el("h3", "", "RECORDS?"));
+    for (const x of q.spun || []) slip.append(el("p", "note", "✓ " + x.t + (x.a ? " · " + x.a : "") + " · " + (FMT[x.f] || "VINYL").toLowerCase()));
+    const ro2 = el("div", "opts");
+    (q.shelf || []).forEach((x, i) => ro2.append(opt(x.t + (x.a ? " · " + x.a : ""), a.recs.has(i), () => { a.recs.has(i) ? a.recs.delete(i) : a.recs.add(i); })));
+    ro2.append(opt((q.shelf || []).length ? "+ another" : "+ put a record on", a.newRec, () => { a.newRec = !a.newRec; }));
+    slip.append(ro2);
+    if (a.newRec) {
+      const m = el("div", "more"); m.append(recAlbum, recArtist); slip.append(m);
+      const fo = el("div", "opts"); fo.style.marginTop = "6px";
+      for (const k of Object.keys(FMT)) fo.append(opt(FMT[k], a.fmt === k, () => { a.fmt = k; }));
+      slip.append(fo);
+    }
     if ((q.also || []).length) {
       slip.append(el("h3", "", "ALSO " + (q.yesterday ? "YESTERDAY" : q.label.slice(0, 3))));
       for (const x of q.also) slip.append(el("p", "note", "· " + x));
@@ -2284,6 +2332,9 @@ async function checkin(day) {
         body.read = { t, page: parseInt(page.value, 10) || 0, finished: a.finished, stars: a.stars };
       }
       if (Object.keys(a.workout).length) body.workout = a.workout;
+      const recs = [...a.recs].map(i => q.shelf[i]).map(x => ({ t: x.t, a: x.a, f: x.f }));
+      if (a.newRec && recAlbum.value.trim()) recs.push({ t: recAlbum.value.trim(), a: recArtist.value.trim(), f: a.fmt });
+      if (recs.length) body.records = recs;
       if (q.extra) {
         if (drinks.value.trim() && drinks.value.trim() !== (q.extra.drinks || "")) body.drinks = drinks.value.trim();
         if (weight.value.trim() && weight.value.trim() !== (q.extra.weight || "")) body.weight = weight.value.trim();

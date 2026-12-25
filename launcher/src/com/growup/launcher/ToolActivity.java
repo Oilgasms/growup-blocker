@@ -152,6 +152,34 @@ abstract class ToolActivity extends Activity {
         return go;
     }
 
+    /** A small box button, in a row of equals; filled when it's the answer. */
+    protected TextView pill(String s, boolean on, final Runnable pick, String tag) {
+        TextView t = text(11, on ? PAPER : INK, on);
+        t.setText(s);
+        t.setGravity(android.view.Gravity.CENTER);
+        t.setPadding(0, (int) (9 * d), 0, (int) (9 * d));
+        android.graphics.drawable.StateListDrawable bg = new android.graphics.drawable.StateListDrawable();
+        android.graphics.drawable.GradientDrawable ring = new android.graphics.drawable.GradientDrawable();
+        ring.setColor(on ? INK : PAPER);
+        ring.setStroke(Math.max(1, (int) (1.5f * d)), INK);
+        android.graphics.drawable.GradientDrawable sel = new android.graphics.drawable.GradientDrawable();
+        sel.setColor(on ? PAPER : INK);
+        sel.setStroke(Math.max(2, (int) (3 * d)), INK);
+        bg.addState(new int[]{android.R.attr.state_focused}, sel);
+        bg.addState(new int[]{android.R.attr.state_pressed}, sel);
+        bg.addState(new int[]{}, ring);
+        t.setBackground(bg);
+        t.setTextColor(new android.content.res.ColorStateList(new int[][]{{android.R.attr.state_focused}, {android.R.attr.state_pressed}, {}},
+                new int[]{on ? INK : PAPER, on ? INK : PAPER, on ? PAPER : INK}));
+        t.setFocusable(true);
+        t.setTag(tag);
+        t.setOnClickListener(v -> pick.run());
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lp.setMargins((int) (3 * d), (int) (2 * d), (int) (3 * d), (int) (6 * d));
+        t.setLayoutParams(lp);
+        return t;
+    }
+
     protected TextView text(float sp, int colour, boolean bold) {
         TextView t = new TextView(this);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);

@@ -87,6 +87,9 @@ final class Checkin {
             JSONObject read = Books.readOn(c, d);
             if (read != null) out.put("read", read);
             out.put("also", also(c, d));
+            JSONArray shelf = Records.shelf(c), few = new JSONArray(), spun = Records.on(c, d);
+            for (int i = 0; i < shelf.length() && few.length() < 4; i++) few.put(shelf.getJSONObject(i));
+            out.put("shelf", few).put("spun", spun);
             out.put("tracker", BookTracker.setUp(c));
             int local = BibleActivity.ticks(c, cal(d));          // readings ticked in the phone's Bible that day
             if (sheet && Relay.url(c) != null) {
@@ -205,6 +208,11 @@ final class Checkin {
                         out.put("book", why == null ? "in your book tracker" : why);
                     }
                 }
+            }
+            JSONArray recs = in.optJSONArray("records");                     // vinyl, CDs, tapes put on that day
+            for (int i = 0; recs != null && i < recs.length(); i++) {
+                JSONObject x = recs.optJSONObject(i);
+                if (x != null) Records.add(c, d, x.optString("t"), x.optString("a"), x.optString("f"));
             }
             JSONObject save = new JSONObject().put("d", d);
             boolean any = false;

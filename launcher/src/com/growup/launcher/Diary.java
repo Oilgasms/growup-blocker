@@ -168,6 +168,19 @@ final class Diary {
                     .put("img", whole.length() > 0 ? whole.getJSONObject(0).optString("img") : top.optString("img")));
         }
 
+        // records you put on (vinyl, CDs, tapes)
+        JSONObject spins = Records.all(c);
+        for (java.util.Iterator<String> it = spins.keys(); it.hasNext(); ) {
+            String d = it.next();
+            if (!d.startsWith(month)) continue;
+            JSONArray a = spins.getJSONArray(d);
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject x = a.getJSONObject(i);
+                put(days, d, new JSONObject().put("k", "spin").put("id", x.optString("id")).put("t", x.optString("t")).put("a", x.optString("a"))
+                        .put("f", x.optString("f")).put("img", x.optString("img")));
+            }
+        }
+
         // podcasts, and your own notes and essays
         try {
             JSONObject pods = new JSONObject(prefs(c).getString("pods", "{}"));

@@ -37,7 +37,10 @@ public class CheckinActivity extends ToolActivity {
     private int stars;
     private final Map<String, String> slots = new LinkedHashMap<>();   // slot → done|rest|missed
     private boolean[] bible;
-    private EditText page, title, drinks, weight;
+    private EditText page, title, drinks, weight, recAlbum, recArtist;
+    private final java.util.Set<Integer> recs = new java.util.TreeSet<>();   // shelf records put on that day
+    private boolean newRec;
+    private String recFmt = "vinyl";
     private boolean saving;
 
     static void open(Context c) {
@@ -51,6 +54,8 @@ public class CheckinActivity extends ToolActivity {
         title = field("the book's title", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS, "title");
         drinks = field("drinks", InputType.TYPE_CLASS_NUMBER, "drinks");
         weight = field("weight", InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL, "weight");
+        recAlbum = field("album", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS, "recAlbum");
+        recArtist = field("artist", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS, "recArtist");
         List<String> pend = Checkin.pending(this);
         if (pend.isEmpty()) {                                    // all caught up: the tracker instead
             JSONArray hs = Habits.board(this, 28);
@@ -65,7 +70,8 @@ public class CheckinActivity extends ToolActivity {
         day = d;
         left = n;
         read = null; finished = false; stars = 0; slots.clear(); bible = null; sheetLoading = true;
-        for (EditText e : new EditText[]{page, title, drinks, weight}) e.setText("");
+        recs.clear(); newRec = false;
+        for (EditText e : new EditText[]{page, title, drinks, weight, recAlbum, recArtist}) e.setText("");
         q = Checkin.questions(this, day, false);
         render("read:");
         final String asked = d;
@@ -183,6 +189,29 @@ public class CheckinActivity extends ToolActivity {
             }
         }
 
+        // RECORDS? vinyl, CDs, tapes: the music the phone can't hear
+        JSONArray shelf = q.optJSONArray("shelf"), spun = q.optJSONArray("spun");
+        label("RECORDS?");
+        for (int i = 0; spun != null && i < spun.length(); i++) {
+            JSONObject x = spun.optJSONObject(i);
+            para("✓ " + x.optString("t") + (x.optString("a").isEmpty() ? "" : " · " + x.optString("a")) + " · " + Records.word(x.optString("f")).toLowerCase(java.util.Locale.US), FADE, 10);
+        }
+        for (int i = 0; shelf != null && i < shelf.length(); i++) {
+            final int k = i;
+            JSONObject s = shelf.optJSONObject(i);
+            choice(s.optString("t") + (s.optString("a").isEmpty() ? "" : " · " + s.optString("a")), Records.word(s.optString("f")).toLowerCase(java.util.Locale.US),
+                    recs.contains(k), () -> { if (!recs.remove(k)) recs.add(k); render("rec:" + k); }, "rec:" + k);
+        }
+        choice(shelf != null && shelf.length() > 0 ? "+ another record" : "+ put a record on", "", newRec, () -> { newRec = !newRec; render("rec:+"); }, "rec:+");
+        if (newRec) {
+            add(recAlbum);
+            add(recArtist);
+            LinearLayout three = new LinearLayout(this);
+            for (final String f : Records.FORMATS)
+                three.addView(pill(Records.word(f), f.equals(recFmt), () -> { recFmt = f; render("rf:" + f); }, "rf:" + f));
+            body.addView(three);
+        }
+
         // ALSO: what the phone kept by itself
         JSONArray also = q.optJSONArray("also");
         if (also != null && also.length() > 0) {
@@ -229,34 +258,6 @@ public class CheckinActivity extends ToolActivity {
         row((on ? "● " : "○ ") + left, right, on, v -> pick.run(), tag);
     }
 
-    /** A small box button, in a row of equals; filled when it's the answer. */
-    private TextView pill(String s, boolean on, final Runnable pick, String tag) {
-        TextView t = text(11, on ? PAPER : INK, on);
-        t.setText(s);
-        t.setGravity(Gravity.CENTER);
-        t.setPadding(0, (int) (9 * d), 0, (int) (9 * d));
-        android.graphics.drawable.StateListDrawable bg = new android.graphics.drawable.StateListDrawable();
-        android.graphics.drawable.GradientDrawable ring = new android.graphics.drawable.GradientDrawable();
-        ring.setColor(on ? INK : PAPER);
-        ring.setStroke(Math.max(1, (int) (1.5f * d)), INK);
-        android.graphics.drawable.GradientDrawable sel = new android.graphics.drawable.GradientDrawable();
-        sel.setColor(on ? PAPER : INK);
-        sel.setStroke(Math.max(2, (int) (3 * d)), INK);
-        bg.addState(new int[]{android.R.attr.state_focused}, sel);
-        bg.addState(new int[]{android.R.attr.state_pressed}, sel);
-        bg.addState(new int[]{}, ring);
-        t.setBackground(bg);
-        t.setTextColor(new android.content.res.ColorStateList(new int[][]{{android.R.attr.state_focused}, {android.R.attr.state_pressed}, {}},
-                new int[]{on ? INK : PAPER, on ? INK : PAPER, on ? PAPER : INK}));
-        t.setFocusable(true);
-        t.setTag(tag);
-        t.setOnClickListener(v -> pick.run());
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        lp.setMargins((int) (3 * d), (int) (2 * d), (int) (3 * d), (int) (6 * d));
-        t.setLayoutParams(lp);
-        return t;
-    }
-
     private void save() {
         if (saving) return;
         try {
@@ -272,6 +273,11 @@ public class CheckinActivity extends ToolActivity {
                 }
             }
             if (!slots.isEmpty()) a.put("workout", new JSONObject(slots));
+            JSONArray rs = new JSONArray(), shelf = q.optJSONArray("shelf");
+            for (int k : recs) { JSONObject s = shelf.optJSONObject(k); rs.put(new JSONObject().put("t", s.optString("t")).put("a", s.optString("a")).put("f", s.optString("f"))); }
+            if (newRec && recAlbum.getText().toString().trim().length() > 0)
+                rs.put(new JSONObject().put("t", recAlbum.getText().toString().trim()).put("a", recArtist.getText().toString().trim()).put("f", recFmt));
+            if (rs.length() > 0) a.put("records", rs);
             JSONObject ex = q.optJSONObject("extra");
             if (ex != null) {
                 String dr = drinks.getText().toString().trim(), we = weight.getText().toString().trim();

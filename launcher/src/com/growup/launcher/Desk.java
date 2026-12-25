@@ -52,6 +52,10 @@ final class Desk {
             case "/api/checkin":                                          // yesterday's reading, workouts, Bible
                 if (post) return Checkin.answer(c, in);
                 return Checkin.questions(c, p.containsKey("d") ? p.get("d") : Checkin.yesterday(), !"0".equals(p.get("sheet")));
+            case "/api/records":                                             // vinyl, CDs, tapes: the shelf; a play
+                if (!post) return ok().put("shelf", Records.shelf(c)).put("today", Records.today());
+                if ("remove".equals(in.optString("op"))) return Records.remove(c, in.optString("d"), in.optString("id"));
+                return Records.add(c, in.optString("d"), in.optString("t"), in.optString("a"), in.optString("f"));
             case "/api/habits": {                                           // the habit log: the tracker, up to a year
                 int n = 28;
                 try { n = Math.max(7, Math.min(371, Integer.parseInt(p.get("days")))); } catch (Exception ignored) {}
