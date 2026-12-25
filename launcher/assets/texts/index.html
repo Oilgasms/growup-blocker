@@ -323,11 +323,6 @@
   #yir { position: fixed; inset: 0; background: rgba(233,232,227,.9); z-index: 20; display: flex; justify-content: center; align-items: flex-start; padding: 5vh 16px; overflow: auto; }
   #yir .slip { width: 100%; max-width: 560px; background: var(--paper); padding: 26px 30px 30px; box-shadow: 0 2px 0 rgba(0,0,0,.06); }
   #yir .big { font-size: 22px; letter-spacing: .2em; }
-  #yir .sb { max-width: 900px; } .sbgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; }
-  .sbgrid figure { margin: 0; } .sbgrid img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; display: block; cursor: zoom-in; box-shadow: 0 1px 4px rgba(0,0,0,.18); }
-  .sbgrid figcaption { font-size: 11px; color: var(--fade); margin-top: 5px; }
-  #ck .thumbs { display: flex; gap: 6px; overflow-x: auto; margin: 6px 0; } #ck .thumbs img { width: 84px; height: 84px; object-fit: cover; cursor: pointer; border: 1px solid #ccc; }
-  #ck .thumbs img.on { outline: 4px solid var(--ink); outline-offset: -4px; }
   #yir .yrnav { display: flex; justify-content: space-between; } #yir .yrnav button { border: 0; box-shadow: none; background: none; color: var(--fade); padding: 2px; }
   #yir .yrbig { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; text-align: center; }
   #yir .yrbig b { display: block; font-size: 30px; } #yir .yrbig span { font-size: 11px; color: var(--fade); letter-spacing: .06em; }
@@ -631,7 +626,6 @@
     <h1 class="sect">HABITS <span class="note">the last year · from your check-ins, your sheets and the phone</span></h1>
     <p class="note hbkey"><i class="hy"></i> did it <i class="hn"></i> didn't <i class="hr"></i> rest <i></i> not known</p>
     <div id="habits"></div>
-    <p class="note hbq">"Every action you take is a vote for the type of person you wish to become." · Atomic Habits</p>
   </div>
 
   <div class="lp hidden" data-p="words">
@@ -651,9 +645,8 @@
       <div class="rc-title">THE DIARY</div>
       <div class="rc-nav"><button id="dyPrev" type="button" title="the month before">◂</button><span id="dyMonth">…</span><button id="dyNext" type="button" title="the month after">▸</button></div>
       <div class="rc-opts">
-        <span class="seg" id="dyKinds"><button data-k="all" class="on">ALL</button><button data-k="film">FILMS</button><button data-k="book">BOOKS</button><button data-k="song">MUSIC</button><button data-k="pod">PODS</button><button data-k="words">WORDS</button><button data-k="sketch">SKETCHES</button></span>
+        <span class="seg" id="dyKinds"><button data-k="all" class="on">ALL</button><button data-k="film">FILMS</button><button data-k="book">BOOKS</button><button data-k="song">MUSIC</button><button data-k="pod">PODS</button><button data-k="words">WORDS</button></span>
         <button type="button" id="dyYear" title="your year in records and albums">THE YEAR IN RECORDS ▸</button>
-        <button type="button" id="dyBook" title="every sketch you've kept">SKETCHBOOK ▸</button>
       </div>
     </div>
     <div class="msg" id="dyMsg"></div>
@@ -1325,9 +1318,9 @@ $("shNext").onclick = () => loadSheet(shAdd(shW, 7));
 
 // ---- the diary: a month of covers (films, books, songs, podcasts, essays, notes), printed like a receipt
 let dyM = null, dyData = null, dyKind = "all", dyMode = "month", dySel = null, dyInk = "colour", dyAdd = "essay";
-const DY_ORDER = { sketch: -1, film: 0, book: 1, start: 2, read: 3, essay: 4, spin: 5, album: 6, song: 7, pod: 8, note: 9 };
-const DY_WORD = { film: "FILM", book: "BOOK", start: "BEGUN", read: "READING", song: "SONGS", spin: "RECORD", album: "ALBUM", sketch: "SKETCH", pod: "POD", essay: "ESSAY", note: "NOTE" };
-const DY_GROUP = { all: null, film: ["film"], book: ["book", "start", "read"], song: ["spin", "album", "song"], pod: ["pod"], words: ["essay", "note"], sketch: ["sketch"] };
+const DY_ORDER = { film: 0, book: 1, start: 2, read: 3, essay: 4, spin: 5, album: 6, song: 7, pod: 8, note: 9 };
+const DY_WORD = { film: "FILM", book: "BOOK", start: "BEGUN", read: "READING", song: "SONGS", spin: "RECORD", album: "ALBUM", pod: "POD", essay: "ESSAY", note: "NOTE" };
+const DY_GROUP = { all: null, film: ["film"], book: ["book", "start", "read"], song: ["spin", "album", "song"], pod: ["pod"], words: ["essay", "note"] };
 const FMT = { vinyl: "VINYL", cd: "CD", tape: "TAPE" };
 const DY_WD = ["M", "TU", "W", "TH", "F", "SA", "SU"];
 function dyItems(d) {
@@ -1353,11 +1346,10 @@ const dyLong = (d) => new Date(d + "T12:00:00").toLocaleDateString([], { weekday
 function dyPick(k) { dySel = k; dyDraw(); setTimeout(() => { const r = document.querySelector("#dyDay .rcpt"); if (r) r.scrollIntoView({ behavior: "smooth", block: "start" }); }, 30); }
 
 // hover a day: it bursts into that day's best things (album, film, book, essay, podcast, note)
-const DY_POPW = { sketch: "SKETCH", spin: "ON THE TURNTABLE", read: "READING", film: "FILM", album: "WHOLE ALBUM", song: "SONG ON REPEAT", book: "BOOK FINISHED", start: "BOOK BEGUN", essay: "ESSAY", pod: "PODCAST", note: "NOTE" };
+const DY_POPW = { spin: "ON THE TURNTABLE", read: "READING", film: "FILM", album: "WHOLE ALBUM", song: "SONG ON REPEAT", book: "BOOK FINISHED", start: "BOOK BEGUN", essay: "ESSAY", pod: "PODCAST", note: "NOTE" };
 let dyPopT = null;
 function dyBest(d) {
   const it = (dyData.days[d] || []), out = [], of = (k) => it.filter(x => x.k === k);
-  out.push(...of("sketch"));                                                                    // your drawings first
   out.push(...of("film").sort((a, b) => (b.r || 0) - (a.r || 0)));                           // every film
   out.push(...of("spin"));                                                                      // every record put on
   out.push(...of("album"));                                                                     // every whole album heard
@@ -1471,7 +1463,7 @@ function dyDraw() {
   const plays = all.reduce((s, d) => s + dyData.days[d].filter(x => x.k === "song").reduce((a, x) => a + (x.all || 0), 0), 0);
   const pagesRead = all.reduce((s, d) => s + dyData.days[d].filter(x => x.k === "read").reduce((a, x) => a + (x.pages || 0), 0), 0);
   const onTheGo = new Set(all.flatMap(d => dyData.days[d].filter(x => x.k === "read").map(x => x.t))).size;
-  const bits = [[count("film"), "film", "films"], [count("book"), "book finished", "books finished"], [onTheGo, "book on the go", "books on the go"], [pagesRead, "page", "pages"], [count("essay"), "essay", "essays"], [count("pod"), "episode", "episodes"], [count("spin"), "record", "records"], [count("album"), "whole album", "whole albums"], [plays, "song", "songs"], [count("note"), "note", "notes"], [count("sketch"), "sketch", "sketches"]].filter(b => b[0]);
+  const bits = [[count("film"), "film", "films"], [count("book"), "book finished", "books finished"], [onTheGo, "book on the go", "books on the go"], [pagesRead, "page", "pages"], [count("essay"), "essay", "essays"], [count("pod"), "episode", "episodes"], [count("spin"), "record", "records"], [count("album"), "whole album", "whole albums"], [plays, "song", "songs"], [count("note"), "note", "notes"]].filter(b => b[0]);
   $("dyFoot").textContent = bits.map(b => b[0] + " " + (b[0] === 1 ? b[1] : b[2])).join(" · ").toUpperCase() || "A QUIET MONTH";
   dyReceipt(); dyFavs();
 }
@@ -1480,7 +1472,6 @@ function dyDraw() {
 function dyVerdict(it) {
   const has = (k) => it.filter(x => x.k === k).length, songs = it.filter(x => x.k === "song").reduce((a, x) => a + (x.all || 0), 0);
   if (!it.length) return "A BLANK PAGE";
-  if (has("sketch")) return "PENCIL IN HAND";
   if (has("film") && has("book")) return "A FULL PLATE";
   if (has("film") > 1) return "A DOUBLE FEATURE";
   if (has("film")) return "A FILM NIGHT";
@@ -1516,7 +1507,6 @@ function dyReceipt() {
     row.append(el("span", "q", String(qty)), name, el("span", null, x.r ? dyStars(x.r) : x.fav ? "♥" : x.rw ? "AGAIN" : ""));
     if (x.k === "read") row.append(el("span", "sub", (x.first ? "started today" : "day " + x.n + (x.of ? " of " + x.of : "")) + (x.pages ? " · pages " + x.from + " to " + x.to : "") + (x.a ? " · by " + x.a : "")));
     else if (x.k === "spin") row.append(el("span", "sub", (x.a ? "by " + x.a + " · " : "") + "on " + (FMT[x.f] || "VINYL")));
-    else if (x.k === "sketch") row.append(el("span", "sub", "the prompt: " + x.t));
     else if (x.k === "album") row.append(el("span", "sub", (x.a ? "by " + x.a + " · " : "") + "the whole thing · " + x.heard + (x.of ? " of " + x.of : "") + " songs"));
     else if (x.a && x.k !== "song") row.append(el("span", "sub", (x.k === "pod" ? "" : "by ") + x.a));
 
@@ -1524,11 +1514,6 @@ function dyReceipt() {
     if (x.k === "song") for (const t of (x.tracks || [{ t: x.t, a: x.a, n: x.n }])) { const tr = el("span", "tr"); tr.append(el("span", null, t.n + "×"), el("span", null, t.t + (t.a ? " — " + t.a : ""))); row.append(tr); }
     if (x.rv) row.append(el("span", "sub rv", "“" + x.rv + "”"));
     if (x.text) row.append(el("span", "sub txt", x.text));
-    if (x.k === "sketch") {
-      const mine = el("span", "mine"), rm = el("button", null, "take it out"); rm.type = "button";
-      rm.onclick = async () => { if (!confirm("Take this sketch out of the diary?")) return; await api("/api/sketches", { op: "remove", d: dySel, id: x.id }); loadDiary(dyM); };
-      mine.append(rm); row.append(mine);
-    }
     if (x.k === "spin") {
       const mine = el("span", "mine"), rm = el("button", null, "remove"); rm.type = "button";
       rm.onclick = async () => { if (!confirm("Take this record off the day?")) return; await api("/api/records", { op: "remove", d: dySel, id: x.id }); loadDiary(dyM); };
@@ -1641,7 +1626,6 @@ async function loadDiary(month) {
   catch (e) { $("dyMsg").className = "msg bad"; $("dyMsg").textContent = e.message; }
 }
 const dyShift = (n) => { const [y, m] = dyM.split("-").map(Number), d = new Date(y, m - 1 + n, 1); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); };
-$("dyBook").onclick = () => sketchbook();
 $("dyYear").onclick = () => yearInRecords(Number((dyM || "").slice(0, 4)) || new Date().getFullYear());
 $("dyPrev").onclick = () => { dySel = null; loadDiary(dyShift(-1)); };
 $("dyNext").onclick = () => { dySel = null; loadDiary(dyShift(1)); };
@@ -2212,7 +2196,7 @@ async function habitsDraw() {
   const mo = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
   for (const h of r.habits) {
     const hb = el("div", "hb"), hh = el("div", "hh");
-    hh.append(el("b", "", h.name), el("span", "run", h.run ? h.run + (h.run === 1 ? " day" : " days") + " running" : "start again today"), el("span", "who", "votes for: I'm " + h.who));
+    hh.append(el("b", "", h.name), el("span", "run", h.run ? h.run + (h.run === 1 ? " day" : " days") + " running" : "start again today"));
     hb.append(hh);
     const yr = el("div", "yr"), start = new Date(h.from + "T12:00:00");
     const cells = [...h.cells, h.today ? "y" : "t"];                       // today on the end: filled once done
@@ -2259,27 +2243,6 @@ function recordForm(d, done) {
     go.disabled = false;
   });
   return f;
-}
-
-// SKETCHBOOK: every sketch kept, newest first, a page of them
-async function sketchbook() {
-  document.querySelectorAll("#yir").forEach(x => x.remove());
-  const box = el("div"); box.id = "yir"; const slip = el("div", "slip rcpt sb"); box.append(slip); document.body.append(box);
-  const close = () => box.remove();
-  box.addEventListener("click", e => { if (e.target === box) close(); });
-  document.addEventListener("keydown", function esc(e) { if (e.key === "Escape") { close(); document.removeEventListener("keydown", esc); } });
-  let r; try { r = await api("/api/sketches"); } catch (e) { slip.textContent = e.message; return; }
-  const head = el("div", "rc-c"); head.append(el("b", "big", "SKETCHBOOK"), el("br"), (r.book || []).length + " KEPT · TODAY: " + (r.prompt || "").toUpperCase());
-  slip.append(head, el("div", "rc-rule"));
-  if (!(r.book || []).length) slip.append(el("p", "rc-c", "NOTHING KEPT YET. DRAW SOMETHING SMALL, PHOTOGRAPH IT, AND SAY YES IN THE CHECK-IN."));
-  const grid = el("div", "sbgrid");
-  for (const s of r.book || []) {
-    const f = el("figure"), i = el("img"); i.src = "/api/diary/img?k=" + s.id; i.alt = s.prompt; i.loading = "lazy";
-    i.onclick = () => window.open(i.src, "_blank");
-    f.append(i, el("figcaption", null, new Date(s.d + "T12:00:00").toLocaleDateString([], { month: "short", day: "numeric" }) + " · " + s.prompt));
-    grid.append(f);
-  }
-  slip.append(grid);
 }
 
 // THE YEAR IN RECORDS: vinyl, CDs, tapes and whole albums heard, printed as one long receipt
@@ -2358,7 +2321,7 @@ async function checkin(day) {
   let q; try { q = await api("/api/checkin?sheet=0" + (day ? "&d=" + day : "")); } catch (e) { return; }
   if (!day) { if (!q.pending || !q.pending.length || ckShown === q.pending[0]) return; day = q.pending[0]; ckShown = day;
     try { q = await api("/api/checkin?sheet=0&d=" + day); } catch (e) { return; } }
-  const a = { read: q.read ? q.read.t : null, workout: {}, bible: null, finished: false, stars: 0, recs: new Set(), newRec: false, fmt: "vinyl", ess: new Set(), newEss: false, drew: q.draw && q.draw.did ? true : null, pics: new Set() };
+  const a = { read: q.read ? q.read.t : null, workout: {}, bible: null, finished: false, stars: 0, recs: new Set(), newRec: false, fmt: "vinyl", ess: new Set(), newEss: false, drew: q.draw && q.draw.did ? true : null };
   const box = el("div"); box.id = "ck";
   const slip = el("div", "slip"); box.append(slip);
   document.querySelectorAll("#ck").forEach(x => x.remove());
@@ -2436,16 +2399,9 @@ async function checkin(day) {
     }
     if (q.draw) {
       slip.append(el("h3", "", "DREW?"));
-      for (const k of q.draw.kept || []) slip.append(el("p", "note", "✓ sketch kept · " + k.prompt));
       const dro = el("div", "opts");
       dro.append(opt("no", a.drew === false, () => { a.drew = false; }), opt("yes", a.drew === true, () => { a.drew = true; }));
-      slip.append(dro, el("p", "note", a.drew === false ? "no matter · today's, if you've two minutes: " + q.draw.prompt : "the prompt was: " + q.draw.prompt));
-      if (a.drew && (q.draw.photos || []).length) {
-        slip.append(el("p", "note", "a photo of it? click it to keep it in the diary"));
-        const th = el("div", "thumbs");
-        for (const id of q.draw.photos) { const im = el("img", a.pics.has(id) ? "on" : ""); im.src = "/api/photo?id=" + id; im.alt = ""; im.onclick = () => { a.pics.has(id) ? a.pics.delete(id) : a.pics.add(id); draw(); }; th.append(im); }
-        slip.append(th);
-      }
+      slip.append(dro);
     }
     slip.append(el("h3", "", "AN ESSAY?"));
     const eo = el("div", "opts");
@@ -2485,7 +2441,7 @@ async function checkin(day) {
       const ess = [...a.ess].map(i => ({ id: q.essays[i].id }));
       if (a.newEss && essayT.value.trim()) ess.push({ t: essayT.value.trim() });
       if (ess.length) body.essays = ess;
-      if (a.drew !== null && q.draw) body.draw = { yes: a.drew, photos: [...a.pics] };
+      if (a.drew !== null && q.draw) body.draw = { yes: a.drew };
       if (q.extra) {
         if (drinks.value.trim() && drinks.value.trim() !== (q.extra.drinks || "")) body.drinks = drinks.value.trim();
         if (weight.value.trim() && weight.value.trim() !== (q.extra.weight || "")) body.weight = weight.value.trim();
@@ -2507,7 +2463,7 @@ async function checkin(day) {
     for (const h of hs) {
       slip.append(el("h3", "", h.name + (h.run > 1 ? " · " + h.run + " DAYS" : "")));
       slip.append(el("div", "dots", habitDots(h.cells, h.from)));
-      slip.append(el("p", "note", h.month + (h.month === 1 ? " vote" : " votes") + " this month for: I'm " + h.who + (h.best > h.run && h.best > 2 ? " · best run " + h.best : "")));
+      if (h.best > h.run && h.best > 2) slip.append(el("p", "note", "best run " + h.best));
       if (h.missed) nudge.push((h.twice ? "twice now · " : "") + h.name.toLowerCase() + ": just " + h.easy + " today");
     }
     if (es && (es.month || es.waiting)) {

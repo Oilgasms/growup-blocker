@@ -116,12 +116,6 @@
             android:configChanges="orientation|screenSize|keyboardHidden|uiMode"
             android:theme="@android:style/Theme.NoTitleBar" />
 
-        <!-- Sketchbook: a drawing a day. -->
-        <activity
-            android:name=".SketchActivity"
-            android:exported="false"
-            android:configChanges="orientation|screenSize|keyboardHidden"
-            android:theme="@android:style/Theme.NoTitleBar" />
         <!-- Records: vinyl, CDs and tapes into the diary. -->
         <activity
             android:name=".RecordsActivity"

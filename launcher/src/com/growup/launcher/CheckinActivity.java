@@ -42,8 +42,6 @@ public class CheckinActivity extends ToolActivity {
     private final java.util.Set<Integer> recs = new java.util.TreeSet<>();   // shelf records put on that day
     private boolean newRec, newEssay;
     private Boolean drew;                                                   // null: not answered
-    private final java.util.Set<Long> sketchPick = new java.util.HashSet<>();
-    private final java.util.Map<Long, android.graphics.Bitmap> thumbs = new java.util.HashMap<>();
     private final java.util.Set<Integer> essays = new java.util.TreeSet<>();   // saved essays read that day
     private EditText essayT;
     private String recFmt = "vinyl";
@@ -77,7 +75,7 @@ public class CheckinActivity extends ToolActivity {
         day = d;
         left = n;
         read = null; finished = false; stars = 0; slots.clear(); bible = null; sheetLoading = true;
-        recs.clear(); newRec = false; essays.clear(); newEssay = false; drew = null; sketchPick.clear();
+        recs.clear(); newRec = false; essays.clear(); newEssay = false; drew = null;
         for (EditText e : new EditText[]{page, title, drinks, weight, recAlbum, recArtist, essayT}) e.setText("");
         q = Checkin.questions(this, day, false);
         render("read:");
@@ -219,28 +217,13 @@ public class CheckinActivity extends ToolActivity {
             body.addView(three);
         }
 
-        // DREW? a sketch in the notebook; the photo of it, if there is one, into the diary
+        // DREW? in the notebook
         JSONObject dr = q.optJSONObject("draw");
         if (dr != null) {
             label("DREW?");
-            JSONArray kept = dr.optJSONArray("kept");
-            for (int i = 0; kept != null && i < kept.length(); i++) para("✓ sketch kept · " + kept.optJSONObject(i).optString("prompt"), FADE, 10);
             if (drew == null && dr.optBoolean("did")) drew = true;
             choice("no", "", Boolean.FALSE.equals(drew), () -> { drew = false; render("dr:no"); }, "dr:no");
-            choice("yes", "the prompt was: " + dr.optString("prompt"), Boolean.TRUE.equals(drew), () -> { drew = true; render("dr:yes"); }, "dr:yes");
-            JSONArray ph = dr.optJSONArray("photos");
-            if (Boolean.TRUE.equals(drew) && ph != null && ph.length() > 0) {
-                para("a photo of it? press it to keep it in the diary", FADE, 9);
-                java.util.List<Long> ids = new java.util.ArrayList<>();
-                for (int i = 0; i < ph.length(); i++) ids.add(ph.optLong(i));
-                body.addView(SketchActivity.strip(this, ids, sketchPick, thumbs,
-                        id -> { if (!sketchPick.remove(id)) sketchPick.add(id); render("sk:" + id); },
-                        () -> h.post(() -> { Object at = focusedTag(); render(at == null ? "dr:yes" : at); })));
-            }
-            if (Boolean.FALSE.equals(drew)) {
-                Calendar nx = Calendar.getInstance();
-                para("no matter · today's, if you've two minutes: " + Sketches.prompt(nx), FADE, 9);
-            }
+            choice("yes", "", Boolean.TRUE.equals(drew), () -> { drew = true; render("dr:yes"); }, "dr:yes");
         }
 
         // AN ESSAY? gently: what's waiting, or one that wasn't on the list
@@ -326,9 +309,7 @@ public class CheckinActivity extends ToolActivity {
             if (newEssay && essayT.getText().toString().trim().length() > 0) es.put(new JSONObject().put("t", essayT.getText().toString().trim()));
             if (es.length() > 0) a.put("essays", es);
             if (drew != null) {
-                JSONArray pk = new JSONArray();
-                for (long id : sketchPick) pk.put(id);
-                a.put("draw", new JSONObject().put("yes", drew).put("photos", pk));
+                a.put("draw", new JSONObject().put("yes", drew));
             }
             JSONObject ex = q.optJSONObject("extra");
             if (ex != null) {
@@ -374,7 +355,7 @@ public class CheckinActivity extends ToolActivity {
 
     /**
      * The payoff, once you're caught up: four weeks of dots per habit (● did it, ○ didn't, – rest), the run,
-     * the month's votes for who you're becoming, and for anything missed yesterday the two-minute version for today.
+     * the best run, and for anything missed yesterday the two-minute version for today.
      */
     private boolean done;
     private JSONObject essayStats;
@@ -392,9 +373,7 @@ public class CheckinActivity extends ToolActivity {
             dots.setLetterSpacing(0.05f);
             dots.setPadding(0, (int) (2 * d), 0, (int) (2 * d));
             body.addView(dots);
-            int m = h.optInt("month");
-            para(m + (m == 1 ? " vote" : " votes") + " this month for: I'm " + h.optString("who")
-                    + (h.optInt("best") > run && h.optInt("best") > 2 ? " · best run " + h.optInt("best") : ""), FADE, 9);
+            if (h.optInt("best") > run && h.optInt("best") > 2) para("best run " + h.optInt("best"), FADE, 9);
             if (h.optBoolean("missed")) nudge.add((h.optBoolean("twice") ? "twice now · " : "") + h.optString("name").toLowerCase(java.util.Locale.US)
                     + ": just " + h.optString("easy") + " today");
         }

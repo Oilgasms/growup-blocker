@@ -195,8 +195,6 @@ abstract class ToolActivity extends Activity {
     protected void toast(String s) { android.widget.Toast.makeText(this, s, android.widget.Toast.LENGTH_LONG).show(); }
 
     /** Selected = filled black, text turns white. */
-    <T extends View> T dpadPublic(T v, Object tag) { return dpad(v, tag); }
-
     protected <T extends View> T dpad(T v, Object tag) {
         v.setFocusable(true);
         if (tag != null) v.setTag(tag);

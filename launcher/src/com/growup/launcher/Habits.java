@@ -13,13 +13,13 @@ import java.util.Locale;
 /**
  * The habit log, Atomic Habits style: what you said in the check-in and what the phone saw, day by day, for a year.
  * Each day of each habit is y (did it), n (didn't), r (a planned rest: doesn't break the chain), or blank (not known).
- * From it: the tracker (dots you get to fill in, the satisfying part), the run, the month's "votes" for who you're
- * becoming, and "never miss twice": the day after a miss, a nudge with the two-minute version of the habit.
+ * From it: the tracker (dots you get to fill in, the satisfying part), the run, the best run,
+ * and "never miss twice": the day after a miss, a nudge with the two-minute version of the habit.
  */
 final class Habits {
     private Habits() {}
 
-    /** key, name, the person each one is a vote for, the two-minute version, its streak key. */
+    /** key, name, who it makes you, the two-minute version, its streak key. */
     static final String[][] ALL = {
             {"read", "READING", "a reader", "one page", "book"},
             {"workout", "TRAINING", "someone who trains", "ten push-ups, or a walk", "read:workout"},
