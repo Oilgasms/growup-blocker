@@ -94,7 +94,7 @@ public class LauncherActivity extends Activity {
     private TextView clockView, dateView, alarmView, screenView, torchView;
     private static boolean webWarm;
     private LinearLayout screenBox, todoBox, usedBox, askBox, alarmBox, spotifyBox;
-    private TextView glanceView, daylightView, focusView, skyView, agoView;
+    private TextView glanceView, daylightView, focusView, skyView, agoView, checkinView;
     private LinearLayout birthdayBox;
     private View timerView, focusRowView, quickView;
     private LinearLayout hockeyBox, f1Box, filmsBox, rollBox;
@@ -244,6 +244,12 @@ public class LauncherActivity extends Activity {
         if (Sections.on(this, "overworld") != (world != null)) { recreate(); return; }   // the map ticked on or off in setup
         Log.flushSoon(this);                 // (a log save that couldn't get through earlier)
         SkyWatch.arm(this);                  // (the aurora knock: on or off with its setup tick)
+        if (Checkin.popUp(this) && !checkinAsked.equals(Checkin.yesterday())) {   // first open of the day: yesterday?
+            checkinAsked = Checkin.yesterday();
+            handler.postDelayed(new Runnable() {
+                public void run() { if (resumed && Checkin.popUp(LauncherActivity.this)) CheckinActivity.open(LauncherActivity.this); }
+            }, 600);
+        }
         if (Sections.on(this, "onthisday") && OnThisDay.stale(this))
             OnThisDay.refresh(getApplicationContext(), new Runnable() {
                 public void run() { handler.post(new Runnable() { public void run() { renderAgo(); } }); }
@@ -610,6 +616,17 @@ public class LauncherActivity extends Activity {
         });
         dpad(skyView, RED, "sky");
         col.addView(skyView);
+
+        checkinView = make(9.5f * HOME_K, INK);                      // "YESTERDAY · CHECK IN ▸" till it's answered
+        checkinView.setLetterSpacing(0.2f);
+        checkinView.setGravity(Gravity.CENTER);
+        checkinView.setTypeface(Fonts.monoBold(this));
+        checkinView.setVisibility(View.GONE);
+        checkinView.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View x) { CheckinActivity.open(LauncherActivity.this); }
+        });
+        dpad(checkinView, INK, "checkin");
+        col.addView(checkinView);
 
         birthdayBox = new LinearLayout(this);                        // "BIRTHDAY · MOM · TODAY": OK opens them
         birthdayBox.setOrientation(LinearLayout.VERTICAL);
@@ -1086,6 +1103,7 @@ public class LauncherActivity extends Activity {
         alarmView.setVisibility(alarm.isEmpty() ? View.GONE : View.VISIBLE);
         renderSky();
         renderBirthdays();
+        renderCheckin();
 
         homeAppsBox.removeAllViews();
         boolean first = true;
@@ -3566,6 +3584,14 @@ public class LauncherActivity extends Activity {
     }
 
     private String birthdaysShown = "";
+    private String checkinAsked = "";
+
+    /** "YESTERDAY · CHECK IN ▸" on HOME while it's still to answer. */
+    private void renderCheckin() {
+        boolean open = Checkin.open(this);
+        checkinView.setText("YESTERDAY · CHECK IN ▸");
+        checkinView.setVisibility(open ? View.VISIBLE : View.GONE);
+    }
 
     /** This week's birthdays from contacts; today's in red. OK opens the person, ready to call or text. */
     private void renderBirthdays() {

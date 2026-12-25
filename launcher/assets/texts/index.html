@@ -281,6 +281,23 @@
   .seg button { box-shadow: none !important; padding: 3px 8px; font-size: 11px; letter-spacing: .08em; border-radius: 0; }
   .seg button + button { border-left: 0; }
   .seg button.on { background: var(--ink); color: var(--paper); }
+  /* yesterday's check-in: a slip over the page, the first time it's opened each day */
+  #ck { position: fixed; inset: 0; background: rgba(255,255,255,.82); z-index: 20; display: flex; align-items: flex-start; justify-content: center; padding: 7vh 16px; overflow: auto; }
+  #ck .slip { background: var(--paper); border: 1.5px solid var(--ink); box-shadow: 4px 4px 0 var(--ink); width: 100%; max-width: 470px; padding: 18px 22px 20px; }
+  #ck h2 { margin: 0; font-size: 20px; letter-spacing: .18em; text-align: center; }
+  #ck .when { text-align: center; color: var(--fade); letter-spacing: .12em; font-size: 12px; margin: 2px 0 10px; }
+  #ck h3 { font-size: 12px; letter-spacing: .2em; margin: 16px 0 6px; padding-bottom: 4px; border-bottom: 1.5px dashed var(--ink); }
+  #ck .opts { display: flex; flex-wrap: wrap; gap: 6px; }
+  #ck .opts button { box-shadow: none; padding: 4px 10px; font-size: 13px; }
+  #ck .opts button.on { background: var(--ink); color: var(--paper); }
+  #ck .slot { display: flex; align-items: center; gap: 10px; margin: 5px 0; }
+  #ck .slot .what { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #ck .more { display: flex; gap: 6px; margin-top: 8px; } #ck .more input { min-width: 0; }
+  #ck .foot { display: flex; gap: 10px; align-items: center; margin-top: 18px; }
+  #ck .foot .go { flex: 1; background: var(--ink); color: var(--paper); padding: 9px; letter-spacing: .15em; }
+  #ck .foot .go:hover { background: var(--paper); color: var(--ink); }
+  #ck .foot .x { border: 0; background: none; color: var(--fade); text-decoration: underline; padding: 4px; box-shadow: none; }
+  #ck .note { color: var(--fade); font-size: 12px; margin: 4px 0; }
   .rcpt { --zig: 9px; background: #fff; max-width: 820px; margin: 8px auto 0; padding: 26px 26px 30px; position: relative;
     filter: drop-shadow(0 1px 1px #0002) drop-shadow(0 6px 14px #0001);
     -webkit-mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / calc(var(--zig) * 2) 51% repeat-x,
@@ -2092,14 +2109,98 @@ async function loadMemos() {
 // ---------------------------------------------------------------- go
 // Coming back to the tab after a while: catch up at once rather than waiting for the next tick (signed in only).
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && !$("shell").classList.contains("hidden")) { loadThreads(); loadLog(false); }
+  if (!document.hidden && !$("shell").classList.contains("hidden")) { loadThreads(); loadLog(false); checkin(); }
 });
 $("toList").addEventListener("click", () => { saveDraft(true); $("app").classList.remove("reading"); });
+// ---------------------------------------------------------------- yesterday's check-in
+// Asked the first time the page is opened each day (and on the phone the same morning; answered on one, gone
+// from both): did you read and what, did the planned workouts happen, the Bible readings. Later: closes it.
+let ckShown = "";
+async function checkin() {
+  let q; try { q = await api("/api/checkin?sheet=0"); } catch (e) { return; }
+  if (!q.open || ckShown === q.d) return;
+  ckShown = q.d;
+  const a = { read: q.read ? q.read.t : null, workout: {}, bible: null };
+  const box = el("div"); box.id = "ck";
+  const slip = el("div", "slip"); box.append(slip);
+  document.body.append(box);
+  const close = () => box.remove();
+  box.addEventListener("click", e => { if (e.target === box) close(); });
+  document.addEventListener("keydown", function esc(e) { if (e.key === "Escape") { close(); document.removeEventListener("keydown", esc); } });
+  function opt(label, on, pick) { const b = el("button", on ? "on" : "", label); b.addEventListener("click", () => { pick(); draw(); }); return b; }
+  const page = el("input"); page.type = "number"; page.min = "0"; page.placeholder = "page now (optional)"; page.style.width = "170px";
+  const title = el("input"); title.placeholder = "the book's title"; title.style.flex = "1";
+  function draw() {
+    slip.textContent = "";
+    slip.append(el("h2", "", "YESTERDAY"), el("div", "when", q.label));
+    slip.append(el("h3", "", "READ?"));
+    const ro = el("div", "opts");
+    ro.append(opt("no", a.read === "", () => { a.read = ""; }));
+    for (const b of q.books || []) ro.append(opt(b.t + (b.p ? " · p." + b.p : ""), a.read === b.t, () => { a.read = b.t; }));
+    ro.append(opt("+ new book", a.read === "+", () => { a.read = "+"; }));
+    slip.append(ro);
+    if (a.read && a.read !== "") { const m = el("div", "more"); if (a.read === "+") m.append(title); m.append(page); slip.append(m); }
+    if (q.loading) slip.append(el("p", "note", "Looking at your sheets…"));
+    if (q.sheetError) slip.append(el("p", "note", q.sheetError));
+    if ((q.workout || []).length) {
+      slip.append(el("h3", "", "WORKOUT?"));
+      for (const w of q.workout) {
+        const r = el("div", "slot");
+        r.append(el("span", "what", w.slot + (w.plan ? " · " + w.plan : "")));
+        const o = el("div", "opts");
+        const now = a.workout[w.slot] || w.was;
+        for (const v of ["done", "rest", "missed"]) o.append(opt(v, now === v, () => { a.workout[w.slot] = v; }));
+        r.append(o); slip.append(r);
+      }
+    }
+    if ((q.bible || []).length) {
+      if (!a.bible) a.bible = q.bible.map(b => b.done);
+      slip.append(el("h3", "", "BIBLE?"));
+      const o = el("div", "opts");
+      const all = a.bible.every(Boolean);
+      o.append(opt("all " + q.bible.length, all, () => { a.bible = a.bible.map(() => !all); }));
+      q.bible.forEach((b, i) => o.append(opt(b.ref || b.label, a.bible[i], () => { a.bible[i] = !a.bible[i]; })));
+      slip.append(o);
+    }
+    const foot = el("div", "foot");
+    const go = el("button", "go", "SAVE");
+    const later = el("button", "x", "later"), skip = el("button", "x", "skip this day");
+    go.addEventListener("click", () => save(go));
+    later.addEventListener("click", close);
+    skip.addEventListener("click", async () => { try { await api("/api/checkin", { d: q.d, skip: true }); } catch (e) {} close(); });
+    foot.append(go, later, skip);
+    slip.append(foot);
+    slip.append(el("p", "note", ""));
+  }
+  async function save(go) {
+    const body = { d: q.d };
+    if (a.read === "") body.read = { none: true };
+    else if (a.read) {
+      const t = a.read === "+" ? title.value.trim() : a.read;
+      if (!t) { title.focus(); return; }
+      body.read = { t, page: parseInt(page.value, 10) || 0 };
+    }
+    const w = {};
+    for (const s of q.workout || []) if (a.workout[s.slot] && a.workout[s.slot] !== s.was) w[s.slot] = a.workout[s.slot];
+    if (Object.keys(w).length) body.workout = w;
+    if (a.bible && (q.bible || []).some((b, i) => b.done !== a.bible[i])) body.bible = a.bible;
+    go.disabled = true; go.textContent = "SAVING…";
+    try { await api("/api/checkin", body); close(); }
+    catch (e) { go.disabled = false; go.textContent = "SAVE"; slip.lastChild.textContent = e.message; }
+  }
+  q.loading = true;
+  draw();
+  try { const full = await api("/api/checkin"); Object.assign(q, full); } catch (e) {}
+  q.loading = false;
+  if (box.isConnected) draw();
+}
+
 function start() {
   if (window.RELAY) $("logout").style.display = "none";        // the relay link is the key: nothing to sign out of here
   $("login").classList.add("hidden");
   $("shell").classList.remove("hidden");
   loadThreads();
+  checkin();
   clearInterval(threadsTimer); clearInterval(logTimer);
   threadsTimer = setInterval(loadThreads, window.RELAY ? 20000 : 6000);   // the relay is slower: ask less often
   logTimer = setInterval(() => loadLog(false), window.RELAY ? 8000 : 3000);

@@ -95,6 +95,7 @@ public class NotifService extends NotificationListenerService {
     static Convo convo(String key) { return key == null ? null : CONVOS.get(key); }
 
     @Override public void onListenerConnected() {
+        PodWatch.sync(this);
         try {
             StatusBarNotification[] active = getActiveNotifications();
             if (active != null) for (StatusBarNotification s : active) capture(s);
@@ -103,6 +104,7 @@ public class NotifService extends NotificationListenerService {
     }
 
     @Override public void onNotificationPosted(StatusBarNotification sbn) {
+        if ("de.danoeh.antennapod".equals(sbn.getPackageName())) PodWatch.sync(this);   // podcasts count at 70%, screen off too
         if (Media.label(sbn.getPackageName()) != null && Sections.on(this, "mixtape")) {   // a song: note it for the mixtape
             final Context app = getApplicationContext();
             SONGS.execute(() -> { try { Mixtape.seen(app, Media.current(app)); } catch (Exception ignored) {} });   // one at a time

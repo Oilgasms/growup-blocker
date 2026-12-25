@@ -116,6 +116,15 @@
             android:configChanges="orientation|screenSize|keyboardHidden|uiMode"
             android:theme="@android:style/Theme.NoTitleBar" />
 
+        <!-- Yesterday's check-in: reading, workouts, Bible. -->
+        <activity
+            android:name=".CheckinActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:excludeFromRecents="true"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:theme="@android:style/Theme.NoTitleBar" />
         <!-- An alarm or timer going off: over the lock screen. -->
         <activity
             android:name=".RingActivity"

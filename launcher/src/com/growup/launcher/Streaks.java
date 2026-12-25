@@ -33,6 +33,32 @@ final class Streaks {
         p.edit().putString(key + ".last", day(0)).putInt(key + ".n", count).putString(key + ".hist", hist).apply();
     }
 
+    /** Done on a past day (the check-in): added to the history, and the streak worked out again from it. */
+    static void markOn(Context c, String key, String date) {
+        SharedPreferences p = prefs(c);
+        java.util.TreeSet<String> days = new java.util.TreeSet<>();
+        for (String x : p.getString(key + ".hist", "").split(",")) if (x.length() == 10) days.add(x);
+        String last = p.getString(key + ".last", "");
+        int n = p.getInt(key + ".n", 0);
+        try {                                                     // the current run, in case history is short
+            SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+            Calendar k = Calendar.getInstance();
+            if (!last.isEmpty()) {
+                k.setTime(f.parse(last));
+                for (int i = 0; i < n && i < 400; i++) { days.add(f.format(k.getTime())); k.add(Calendar.DAY_OF_YEAR, -1); }
+            }
+            days.add(date);
+            String newest = days.last();
+            int run = 0;
+            k.setTime(f.parse(newest));
+            while (days.contains(f.format(k.getTime())) && run < 4000) { run++; k.add(Calendar.DAY_OF_YEAR, -1); }
+            java.util.List<String> keep = new java.util.ArrayList<>(days);
+            if (keep.size() > 60) keep = keep.subList(keep.size() - 60, keep.size());
+            p.edit().putString(key + ".last", newest).putInt(key + ".n", run)
+                    .putString(key + ".hist", android.text.TextUtils.join(",", keep)).apply();
+        } catch (Exception ignored) {}
+    }
+
     static boolean doneToday(Context c, String key) {
         return day(0).equals(prefs(c).getString(key + ".last", ""));
     }

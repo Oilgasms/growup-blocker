@@ -199,33 +199,46 @@ final class Diary {
         return new JSONObject().put("month", month).put("days", out).put("favs", favs);
     }
 
-    // ---- podcasts: each episode you play, once per day, with the show's art (kept a year)
-    static synchronized void heardPodcast(Context c, android.media.session.MediaController mc, String t, String show) {
+    // ---- podcasts: an episode counts once you're 70% through it, on that day, once (kept a year)
+    static String podArt(String t, String show) {
+        return "p" + Integer.toHexString((show.isEmpty() ? t : show).toLowerCase(Locale.US).hashCode()) + ".png";
+    }
+
+    /** The show's art, saved the first time a play carries it (before the episode counts, so it's there when it does). */
+    static void keepPodArt(Context c, android.media.session.MediaController mc, String t, String show) {
+        try {
+            File f = new File(new File(c.getFilesDir(), "mixtape"), podArt(t, show));
+            if (f.exists() || mc == null) return;
+            android.graphics.Bitmap b = NowPlaying.cover(mc);
+            if (b == null) return;
+            f.getParentFile().mkdirs();
+            android.graphics.Bitmap sm = android.graphics.Bitmap.createScaledBitmap(b, 160, Math.max(1, Math.round(160f * b.getHeight() / b.getWidth())), true);
+            try (java.io.FileOutputStream o = new java.io.FileOutputStream(f)) { sm.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, o); }
+        } catch (Exception ignored) {}
+    }
+
+    /** Heard 70% of it: into the diary today, unless it's in already (any day). */
+    static synchronized void heardPodcast(Context c, String t, String show) {
         try {
             String d = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
             JSONObject all = new JSONObject(prefs(c).getString("pods", "{}"));
+            String art = podArt(t, show);
+            boolean haveArt = new File(new File(c.getFilesDir(), "mixtape"), art).exists();
+            for (java.util.Iterator<String> it = all.keys(); it.hasNext(); ) {
+                JSONArray a = all.optJSONArray(it.next());
+                for (int i = 0; a != null && i < a.length(); i++) {
+                    JSONObject had = a.getJSONObject(i);
+                    if (!t.equals(had.optString("t")) || !show.equals(had.optString("show"))) continue;
+                    if (had.optString("art").isEmpty() && haveArt) {          // counted before the art came: add it now
+                        had.put("art", art);
+                        prefs(c).edit().putString("pods", all.toString()).apply();
+                    }
+                    return;
+                }
+            }
             JSONArray a = all.optJSONArray(d);
             if (a == null) all.put(d, a = new JSONArray());
-            String art = "p" + Integer.toHexString((show.isEmpty() ? t : show).toLowerCase(Locale.US).hashCode()) + ".png";
-            File f = new File(new File(c.getFilesDir(), "mixtape"), art);
-            if (!f.exists()) {                          // the show's art, the first time a play carries it
-                android.graphics.Bitmap b = NowPlaying.cover(mc);
-                if (b != null) {
-                    f.getParentFile().mkdirs();
-                    android.graphics.Bitmap sm = android.graphics.Bitmap.createScaledBitmap(b, 160, Math.max(1, Math.round(160f * b.getHeight() / b.getWidth())), true);
-                    try (java.io.FileOutputStream o = new java.io.FileOutputStream(f)) { sm.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, o); }
-                }
-            }
-            for (int i = 0; i < a.length(); i++) {
-                JSONObject had = a.getJSONObject(i);
-                if (!t.equals(had.optString("t"))) continue;
-                if (had.optString("art").isEmpty() && f.exists()) {     // logged before the art came: add it now
-                    had.put("art", art);
-                    prefs(c).edit().putString("pods", all.toString()).apply();
-                }
-                return;
-            }
-            a.put(new JSONObject().put("t", t).put("show", show).put("at", System.currentTimeMillis()).put("art", f.exists() ? art : ""));
+            a.put(new JSONObject().put("t", t).put("show", show).put("at", System.currentTimeMillis()).put("art", haveArt ? art : ""));
             String cut = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date(System.currentTimeMillis() - 400 * 86400_000L));
             JSONArray names = all.names();
             for (int i = 0; names != null && i < names.length(); i++) if (names.getString(i).compareTo(cut) < 0) all.remove(names.getString(i));

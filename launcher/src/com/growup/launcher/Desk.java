@@ -49,6 +49,9 @@ final class Desk {
             case "/api/log/day": return Log.get(c, p.get("d"));
             case "/api/log/week": return Log.week(c, p.get("d"));
             case "/api/log/save": if (post) return Log.save(c, in); break;
+            case "/api/checkin":                                          // yesterday's reading, workouts, Bible
+                if (post) return Checkin.answer(c, in);
+                return Checkin.questions(c, p.containsKey("d") ? p.get("d") : Checkin.yesterday(), !"0".equals(p.get("sheet")));
             case "/api/drops": return new JSONObject().put("drops", Drops.all(c));
             case "/api/drop":
                 if (!post) return null;

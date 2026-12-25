@@ -67,7 +67,36 @@ final class PodRecent {
                 if (!k.equals(key(x.optString("t"), x.optString("show")))) out.put(x);
             }
             put(c, out);
-            Diary.heardPodcast(c, mc, t, show);           // the diary's record of what you listened to each day
+            Diary.keepPodArt(c, mc, t, show);
+            counted(c, t, show, pos, dur);
+        } catch (Exception ignored) {}
+    }
+
+    /** Heard enough to count (70%)? Then it's in the diary, once. No length known: it doesn't count. */
+    static final double COUNTS = 0.70;
+
+    static void counted(Context c, String t, String show, long pos, long dur) {
+        if (dur > 0 && pos >= COUNTS * dur) Diary.heardPodcast(c, t, show);
+    }
+
+    /**
+     * Where an episode got to, as it gives way to the next one (or stops): when it played to its end with the
+     * screen off, this is the only place that sees it. Updates its place in the list and counts it if it's 70%.
+     */
+    static void lastHeard(Context c, String t, String show, long pos, long dur) {
+        try {
+            if (t == null || t.isEmpty()) return;
+            JSONArray l = all(c);
+            String k = key(t, show);
+            for (int i = 0; i < l.length(); i++) {
+                JSONObject x = l.getJSONObject(i);
+                if (!k.equals(key(x.optString("t"), x.optString("show")))) continue;
+                if (pos > x.optLong("pos")) x.put("pos", pos);
+                if (dur > 0) x.put("dur", dur);
+                put(c, l);
+                break;
+            }
+            counted(c, t, show, pos, dur);
         } catch (Exception ignored) {}
     }
 

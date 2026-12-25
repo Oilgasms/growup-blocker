@@ -10,6 +10,7 @@ final class Sections {
     static final String[][] ALL = {
             {"#HOME", ""},
             {"overworld", "Try the map: 25 rooms round HOME, 0 for the atlas (off: the five pages)"},
+            {"checkin", "Check-in: the first time you open the phone or computer each day, did you read, work out, do the Bible yesterday"},
             {"glance", "Weather line under the clock"},
             {"phone", "Time on the phone today"},
             {"emailbtn", "Email in the home list, under the messages (red * for unread)"},

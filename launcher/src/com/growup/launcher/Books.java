@@ -68,16 +68,22 @@ final class Books {
     private static void logPages(Context c, JSONObject o, int from, int to) throws Exception {
         String d;
         synchronized (DAY) { d = DAY.format(new java.util.Date()); }
+        logPages(c, o, from, to, d, false);
+    }
+
+    /** Pages read on day d; `did` keeps the day even without pages ("yes, I read it"). */
+    private static void logPages(Context c, JSONObject o, int from, int to, String d, boolean did) throws Exception {
         JSONObject all = reads(c), day = all.optJSONObject(d);
         if (day == null) all.put(d, day = new JSONObject());
         String k = key(o.optString("t"));
         JSONObject e = day.optJSONObject(k);
         if (e == null) {
-            if (to <= from) return;                                             // a correction downward on a new day: nothing read
-            e = new JSONObject().put("t", o.optString("t")).put("a", o.optString("a")).put("from", from);
+            if (to <= from && !did) return;                                     // a correction downward on a new day: nothing read
+            e = new JSONObject().put("t", o.optString("t")).put("a", o.optString("a")).put("from", Math.min(from, to));
         }
-        e.put("to", to);
-        if (e.optInt("to") <= e.optInt("from")) day.remove(k); else day.put(k, e);
+        e.put("to", Math.max(to, e.optInt("from")));
+        if (did) e.put("did", true);
+        if (e.optInt("to") <= e.optInt("from") && !e.optBoolean("did")) day.remove(k); else day.put(k, e);
         if (day.length() == 0) all.remove(d);
         prefs(c).edit().putString("reads", all.toString()).apply();
     }
@@ -136,6 +142,50 @@ final class Books {
             bits.add("day " + Math.max(1, on));
         }
         return android.text.TextUtils.join(" · ", bits);
+    }
+
+    /** Did you read on day d? {title, "pages"} of the first book logged that day, else null. */
+    static JSONObject readOn(Context c, String d) {
+        JSONObject day = reads(c).optJSONObject(d);
+        if (day == null || day.length() == 0) return null;
+        JSONObject e = day.optJSONObject(day.keys().next());
+        return e;
+    }
+
+    /**
+     * The check-in's "yes, I read this on day d", with the page you're on now if you know it (0: don't know).
+     * A book you only wanted to read becomes one you're reading, started that day.
+     */
+    static synchronized void readOnDay(Context c, String title, String d, int pageNow) {
+        try {
+            JSONArray l = all(c);
+            String k = key(title);
+            for (int i = 0; i < l.length(); i++) {
+                JSONObject o = l.getJSONObject(i);
+                if (!k.equals(key(o.optString("t")))) continue;
+                int was = o.optInt("p");
+                if (!READING.equals(o.optString("s"))) {
+                    long st;
+                    synchronized (DAY) { st = DAY.parse(d).getTime() + 12 * 3600_000L; }
+                    if (!DONE.equals(o.optString("s"))) o.put("s", READING).put("st", st);
+                }
+                if (pageNow > 0) o.put("p", pageNow);
+                logPages(c, o, was, pageNow > 0 ? pageNow : was, d, true);
+                if (o.optInt("n") > 0 && pageNow >= o.optInt("n") && !DONE.equals(o.optString("s"))) {   // the last page: finished
+                    synchronized (DAY) { o.put("s", DONE).put("fin", DAY.parse(d).getTime() + 20 * 3600_000L); }
+                }
+                put(c, l);
+                return;
+            }
+        } catch (Exception ignored) {}
+    }
+
+    /** The books you're reading now: the check-in's choices. */
+    static java.util.List<JSONObject> reading(Context c) {
+        java.util.List<JSONObject> out = new java.util.ArrayList<>();
+        JSONArray l = all(c);
+        for (int i = 0; i < l.length(); i++) if (READING.equals(l.optJSONObject(i).optString("s"))) out.add(l.optJSONObject(i));
+        return out;
     }
 
     static synchronized void remove(Context c, String title) {
