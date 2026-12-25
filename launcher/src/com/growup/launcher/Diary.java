@@ -206,16 +206,24 @@ final class Diary {
             JSONObject all = new JSONObject(prefs(c).getString("pods", "{}"));
             JSONArray a = all.optJSONArray(d);
             if (a == null) all.put(d, a = new JSONArray());
-            for (int i = 0; i < a.length(); i++) if (t.equals(a.getJSONObject(i).optString("t"))) return;
             String art = "p" + Integer.toHexString((show.isEmpty() ? t : show).toLowerCase(Locale.US).hashCode()) + ".png";
             File f = new File(new File(c.getFilesDir(), "mixtape"), art);
-            if (!f.exists()) {
+            if (!f.exists()) {                          // the show's art, the first time a play carries it
                 android.graphics.Bitmap b = NowPlaying.cover(mc);
                 if (b != null) {
                     f.getParentFile().mkdirs();
                     android.graphics.Bitmap sm = android.graphics.Bitmap.createScaledBitmap(b, 160, Math.max(1, Math.round(160f * b.getHeight() / b.getWidth())), true);
                     try (java.io.FileOutputStream o = new java.io.FileOutputStream(f)) { sm.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, o); }
                 }
+            }
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject had = a.getJSONObject(i);
+                if (!t.equals(had.optString("t"))) continue;
+                if (had.optString("art").isEmpty() && f.exists()) {     // logged before the art came: add it now
+                    had.put("art", art);
+                    prefs(c).edit().putString("pods", all.toString()).apply();
+                }
+                return;
             }
             a.put(new JSONObject().put("t", t).put("show", show).put("at", System.currentTimeMillis()).put("art", f.exists() ? art : ""));
             String cut = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date(System.currentTimeMillis() - 400 * 86400_000L));
@@ -366,10 +374,15 @@ final class Diary {
             } else if (s != null) {
                 String k = Mixtape.key(s, p.containsKey("a") ? p.get("a") : "");
                 local = Mixtape.coverFile(c, k);
-                if (!local.exists()) songArt(c, s, p.containsKey("a") ? p.get("a") : "", local);
+                if (!local.exists()) {
+                    final File to = local;
+                    final String ss = s, aa = p.containsKey("a") ? p.get("a") : "";
+                    lookUp(() -> { songArt(c, ss, aa, to); return null; });
+                }
                 id = "s" + k;
             } else if (p.get("b") != null) {
-                u = bookCover(c, p.get("b"));
+                final String bt = p.get("b");
+                u = lookUp(() -> bookCover(c, bt));
                 if (u == null) return null;
                 id = "u" + u;
             } else if (u != null && u.matches("https?://\\S+")) {
@@ -395,6 +408,36 @@ final class Diary {
         } catch (Throwable e) { return null; }
     }
 
+    // ---- looking pictures up on the web: one at a time, a little apart (a month of days asks for dozens at once,
+    // and iTunes and Open Library turn away a burst). A look-up that fails is tried again in half an hour; only
+    // "there's no picture for this" waits a week.
+    private static final Object LOOKUP = new Object();
+    private static long lastLookup;
+    private static final long RETRY = 30 * 60_000L, NONE = 7 * 86400_000L;
+
+    /** The one worker that looks pictures up, so the page's other requests never queue behind them. */
+    private static final java.util.concurrent.ExecutorService WORKER = java.util.concurrent.Executors.newSingleThreadExecutor();
+
+    /** Run a look-up on the worker; wait a few seconds for it. Slower ones carry on and are there next time. */
+    private static <T> T lookUp(java.util.concurrent.Callable<T> job) {
+        try { return WORKER.submit(job).get(4, java.util.concurrent.TimeUnit.SECONDS); }
+        catch (Exception e) { return null; }
+    }
+
+    /** Is it time to try this one (again)? (Older copies kept when it was last tried: those are all due now.) */
+    private static boolean due(SharedPreferences p, String k) { return System.currentTimeMillis() >= p.getLong(k, 0); }
+
+    private static void notUntil(SharedPreferences p, String k, long wait) {
+        p.edit().putLong(k, System.currentTimeMillis() + wait).apply();
+    }
+
+    /** Hold the lock: wait so look-ups go out at most one a second and a bit. */
+    private static void pace() {
+        long wait = lastLookup + 1300 - System.currentTimeMillis();
+        if (wait > 0) try { Thread.sleep(wait); } catch (InterruptedException ignored) {}
+        lastLookup = System.currentTimeMillis();
+    }
+
     /** A book's cover: the one it has, else Open Library's (looked up once a week at most, then kept on the book). */
     static String bookCover(Context c, String title) {
         JSONObject o = Books.find(c, title);
@@ -403,21 +446,34 @@ final class Diary {
         if (have.matches("https?://\\S+")) return have;
         SharedPreferences p = prefs(c);
         String k = "bc_" + Books.key(title);
-        if (System.currentTimeMillis() - p.getLong(k, 0) < 7 * 86400_000L) return null;
-        p.edit().putLong(k, System.currentTimeMillis()).apply();
-        try {
-            String q = "https://openlibrary.org/search.json?limit=5&fields=cover_i,title,author_name&title=" + java.net.URLEncoder.encode(o.optString("t"), "UTF-8")
-                    + (o.optString("a").isEmpty() ? "" : "&author=" + java.net.URLEncoder.encode(o.optString("a"), "UTF-8"));
-            String js = Lookup.get(q);
-            JSONArray docs = js == null ? null : new JSONObject(js).optJSONArray("docs");
-            for (int i = 0; docs != null && i < docs.length(); i++) {
-                int id = docs.getJSONObject(i).optInt("cover_i");
-                if (id <= 0) continue;
-                String url = "https://covers.openlibrary.org/b/id/" + id + "-L.jpg";
-                Books.update(c, o.optString("t"), new JSONObject().put("cover", url));
-                return url;
+        synchronized (LOOKUP) {
+            o = Books.find(c, title);                                    // another look-up may have just found it
+            if (o == null) return null;
+            if (o.optString("cover").matches("https?://\\S+")) return o.optString("cover");
+            if (!due(p, k)) return null;
+            boolean failed = false;
+            // with the author first, then by the title alone (an author spelt another way finds nothing)
+            for (int pass = 0; pass < 2; pass++) {
+                if (pass == 1 && o.optString("a").isEmpty()) break;
+                try {
+                    pace();
+                    String q = "https://openlibrary.org/search.json?limit=5&fields=cover_i,title,author_name&title=" + java.net.URLEncoder.encode(o.optString("t"), "UTF-8")
+                            + (pass == 0 && !o.optString("a").isEmpty() ? "&author=" + java.net.URLEncoder.encode(o.optString("a"), "UTF-8") : "");
+                    String js = Lookup.get(q);
+                    if (js == null) { failed = true; break; }
+                    JSONArray docs = new JSONObject(js).optJSONArray("docs");
+                    for (int i = 0; docs != null && i < docs.length(); i++) {
+                        int id = docs.getJSONObject(i).optInt("cover_i");
+                        if (id <= 0) continue;
+                        String url = "https://covers.openlibrary.org/b/id/" + id + "-L.jpg";
+                        Books.update(c, o.optString("t"), new JSONObject().put("cover", url));
+                        p.edit().remove(k).apply();
+                        return url;
+                    }
+                } catch (Exception e) { failed = true; break; }
             }
-        } catch (Exception ignored) {}
+            notUntil(p, k, failed ? RETRY : NONE);
+        }
         return null;
     }
 
@@ -426,27 +482,33 @@ final class Diary {
         prefs(c).edit().remove("bc_" + Books.key(title)).apply();
     }
 
-    /** A song's cover from iTunes, saved as its mixtape cover (so the mixtape has it too). Tried once a week at most. */
+    /** A song's cover from iTunes, saved as its mixtape cover (so the mixtape has it too). Not found: asked again in a
+     *  week; turned away or no signal: in half an hour. */
     private static void songArt(Context c, String title, String artist, File to) {
         SharedPreferences p = prefs(c);
         String k = "art_" + Integer.toHexString(Mixtape.key(title, artist).hashCode());
-        if (System.currentTimeMillis() - p.getLong(k, 0) < 7 * 86400_000L) return;
-        p.edit().putLong(k, System.currentTimeMillis()).apply();
-        try {
-            String q = (title.replaceAll("\\s*[(\\[].*?[)\\]]", "") + " " + artist).trim();
-            String js = Lookup.get("https://itunes.apple.com/search?entity=song&limit=5&term=" + java.net.URLEncoder.encode(q, "UTF-8"));
-            JSONArray a = js == null ? null : new JSONObject(js).optJSONArray("results");
-            if (a == null || a.length() == 0) return;
-            JSONObject best = a.getJSONObject(0);
-            for (int i = 0; i < a.length(); i++)
-                if (a.getJSONObject(i).optString("artistName").equalsIgnoreCase(artist)) { best = a.getJSONObject(i); break; }
-            String art = best.optString("artworkUrl100").replace("100x100bb", "300x300bb");
-            android.graphics.Bitmap b = decode(download(art));
-            if (b == null) return;
-            to.getParentFile().mkdirs();
-            android.graphics.Bitmap sm = android.graphics.Bitmap.createScaledBitmap(b, 120, Math.max(1, Math.round(120f * b.getHeight() / b.getWidth())), true);
-            try (java.io.FileOutputStream o = new java.io.FileOutputStream(to)) { sm.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, o); }
-        } catch (Exception ignored) {}
+        synchronized (LOOKUP) {
+            if (to.exists() || !due(p, k)) return;                       // got by another look-up just now, or not yet
+            try {
+                pace();
+                String q = (title.replaceAll("\\s*[(\\[].*?[)\\]]", "") + " " + artist).trim();
+                String js = Lookup.get("https://itunes.apple.com/search?entity=song&limit=5&term=" + java.net.URLEncoder.encode(q, "UTF-8"));
+                if (js == null) { notUntil(p, k, RETRY); return; }          // turned away (too many at once): soon
+                JSONArray a = new JSONObject(js).optJSONArray("results");
+                if (a == null || a.length() == 0) { notUntil(p, k, NONE); return; }
+                JSONObject best = a.getJSONObject(0);
+                for (int i = 0; i < a.length(); i++)
+                    if (a.getJSONObject(i).optString("artistName").equalsIgnoreCase(artist)) { best = a.getJSONObject(i); break; }
+                String art = best.optString("artworkUrl100").replace("100x100bb", "300x300bb");
+                if (art.isEmpty()) { notUntil(p, k, NONE); return; }
+                android.graphics.Bitmap b = decode(download(art));
+                if (b == null) { notUntil(p, k, RETRY); return; }
+                to.getParentFile().mkdirs();
+                android.graphics.Bitmap sm = android.graphics.Bitmap.createScaledBitmap(b, 120, Math.max(1, Math.round(120f * b.getHeight() / b.getWidth())), true);
+                try (java.io.FileOutputStream o = new java.io.FileOutputStream(to)) { sm.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, o); }
+                p.edit().remove(k).apply();
+            } catch (Exception e) { notUntil(p, k, RETRY); }                // no signal, a timeout: soon
+        }
     }
 
     private static byte[] download(String url) throws Exception {
