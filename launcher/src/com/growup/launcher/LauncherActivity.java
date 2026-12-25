@@ -94,7 +94,7 @@ public class LauncherActivity extends Activity {
     private TextView clockView, dateView, alarmView, screenView, torchView;
     private static boolean webWarm;
     private LinearLayout screenBox, todoBox, usedBox, askBox, alarmBox, spotifyBox;
-    private TextView glanceView, daylightView, focusView, skyView;
+    private TextView glanceView, daylightView, focusView, skyView, agoView;
     private LinearLayout birthdayBox;
     private View timerView, focusRowView, quickView;
     private LinearLayout hockeyBox, f1Box, filmsBox, rollBox;
@@ -244,6 +244,10 @@ public class LauncherActivity extends Activity {
         if (Sections.on(this, "overworld") != (world != null)) { recreate(); return; }   // the map ticked on or off in setup
         Log.flushSoon(this);                 // (a log save that couldn't get through earlier)
         SkyWatch.arm(this);                  // (the aurora knock: on or off with its setup tick)
+        if (Sections.on(this, "onthisday") && OnThisDay.stale(this))
+            OnThisDay.refresh(getApplicationContext(), new Runnable() {
+                public void run() { handler.post(new Runnable() { public void run() { renderAgo(); } }); }
+            });
         Birthdays.forget();                  // (contacts may have changed while away)
         Mixtape.share(this);                 // (to the relay, once a day, for the town's record corner)
         resumed = true;
@@ -718,6 +722,12 @@ public class LauncherActivity extends Activity {
         date.setText(todayLine());
         date.setPadding(0, (int) (2 * d), 0, (int) (6 * d));
         today.addView(date, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        agoView = make(8.5f, FADE);                           // "A YEAR AGO TODAY · WATCHED …" from the diary
+        agoView.setLetterSpacing(0.12f);
+        agoView.setGravity(Gravity.CENTER);
+        agoView.setPadding((int) (8 * d), 0, (int) (8 * d), (int) (8 * d));
+        agoView.setVisibility(View.GONE);
+        today.addView(agoView, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         todayDate = date;
         shortcutBox = new LinearLayout(this);                 // workout, STRAVA, bible
         stravaBox = new LinearLayout(this);
@@ -1100,6 +1110,7 @@ public class LauncherActivity extends Activity {
         renderFrench();
         renderChess();
         if (todayDate != null) todayDate.setText(todayLine());
+        renderAgo();
         renderHockey();
         renderF1();
         renderFilms();
@@ -3995,10 +4006,22 @@ public class LauncherActivity extends Activity {
     private String todayLine() {
         Calendar c = Calendar.getInstance();
         String s = new SimpleDateFormat("EEE · d MMM", Locale.US).format(c.getTime()).toUpperCase(Locale.US);
-        int left = 25 - c.get(Calendar.DAY_OF_MONTH);
-        if (c.get(Calendar.MONTH) == Calendar.DECEMBER && left > 0)
+        int day = c.get(Calendar.DAY_OF_MONTH), month = c.get(Calendar.MONTH);
+        int left = 25 - day;
+        if (month == Calendar.DECEMBER && left > 0)
             s += " · " + (left == 1 ? "CHRISTMAS EVE" : left + " DAYS TO CHRISTMAS");
+        else if (month == Calendar.DECEMBER && day == 25) s += " · MERRY CHRISTMAS";
+        else if (month == Calendar.DECEMBER && day == 31) s += " · LAST DAY OF THE YEAR";
+        else if (month == Calendar.JANUARY && day == 1) s += " · HAPPY NEW YEAR";
         return s;
+    }
+
+    /** The diary, a year (or two, or a month) back. */
+    private void renderAgo() {
+        if (agoView == null) return;
+        String s = Sections.on(this, "onthisday") ? OnThisDay.line(this) : "";
+        agoView.setText(s);
+        agoView.setVisibility(s.isEmpty() ? View.GONE : View.VISIBLE);
     }
 
     /** A TODAY line: a seat for the raccoon, NAME ▸, a dashed lead, then a blue summary (with DONE · in red once done). */

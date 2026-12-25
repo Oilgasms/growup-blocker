@@ -35,6 +35,7 @@ final class Sections {
             {"nearmap", "Directory: printed mini map of the place"},
             {"daylight", "Home: daylight ticker (minutes gained or lost today)"},
             {"birthdays", "Home: birthdays from your contacts, this week"},
+            {"onthisday", "Today: a line from the diary a year ago (films, books, your notes)"},
             {"morningslip", "Stopping a morning alarm prints the day's slip: weather, light, what's on, the list"},
             {"dreamphoto", "Charging screen: a photo from the roll each day"},
             {"nightstand", "Charging clock after 20s idle on the charger"},
