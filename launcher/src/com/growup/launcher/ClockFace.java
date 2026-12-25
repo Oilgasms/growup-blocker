@@ -41,6 +41,7 @@ final class ClockFace {
     private int paper, ink, fade, red;
     private LinearLayout block;
     private TextView date, clock, weather, moon, unread, photoNote;
+    private int moonInk;
     private android.widget.ImageView photo;
 
     private final Runnable tick = new Runnable() {
@@ -162,7 +163,15 @@ final class ClockFace {
         } else {
             weather.setVisibility(View.GONE);
         }
-        moon.setText(Moon.symbol() + "  " + Moon.name());
+        String sky = Sections.on(ctx, "aurora") ? SkyWatch.tonight(ctx) : null;   // a night worth stepping out: say so
+        if (sky != null) {
+            if (moonInk == 0) moonInk = moon.getCurrentTextColor();
+            moon.setText(sky);
+            moon.setTextColor(MiniMap.ROUTE_RED);
+        } else {
+            moon.setText(Moon.symbol() + "  " + Moon.name());
+            if (moonInk != 0) moon.setTextColor(moonInk);
+        }
         PixelIcons.apply(moon);
 
         StringBuilder u = new StringBuilder();
