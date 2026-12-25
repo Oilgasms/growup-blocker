@@ -7,27 +7,36 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 
 /**
- * The morning check-in: the things you have to put in yourself, asked once, about yesterday. Did you read (which
- * book, what page now), did the workouts planned in your sheet happen (done, rest or missed), did you do the
- * Bible readings. Asked the first time you open the phone or the computer page each day; answered on one, it's
- * gone from the other. The answers go where they always went: the book's reading log, the workout and Bible
- * sheets (through the relay, waiting offline if need be), and the streaks.
+ * The check-in: one place for everything you track by hand, asked about the day before, and any day you missed
+ * (up to a week back). Did you read (which book, the page, finished it and how many stars), did the workouts
+ * planned in your sheet happen, drinks and weight, the M'Cheyne readings. What's already in your sheets isn't
+ * asked again; what the phone tracked by itself that day (podcasts, films, French, songs) is shown alongside.
+ * Asked the first time you open the phone or the computer page each day; answered on one, gone from both.
+ * Answers go to the sheets you keep: the workout sheet and the M'Cheyne plan through the relay (waiting offline
+ * if need be), a finished book into your book tracker, and the reading log and streaks on the phone.
  */
 final class Checkin {
     private Checkin() {}
 
+    static final int BACK = 7;                               // days it will catch up on
+
     private static SharedPreferences p(Context c) { return c.getSharedPreferences("checkin", Context.MODE_PRIVATE); }
 
-    static String yesterday() {
+    private static String day(int offset) {
         Calendar k = Calendar.getInstance();
-        k.add(Calendar.DAY_OF_YEAR, -1);
+        if (k.get(Calendar.HOUR_OF_DAY) < 4) offset--;       // before 4 am it's still the night before
+        k.add(Calendar.DAY_OF_YEAR, offset);
         return new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(k.getTime());
     }
+
+    static String yesterday() { return day(-1); }
 
     /** "WED 24 DEC" */
     static String label(String d) {
@@ -39,63 +48,122 @@ final class Checkin {
 
     static boolean answered(Context c, String d) { return p(c).contains("a_" + d); }
 
-    /** Still to answer for yesterday (from 4 in the morning: before that, "yesterday" is still today). */
-    static boolean open(Context c) {
-        if (!Sections.on(c, "checkin")) return false;
-        if (Calendar.getInstance().get(Calendar.HOUR_OF_DAY) < 4) return false;
-        String d = yesterday();
-        if (answered(c, d)) return false;
-        long first = p(c).getLong("since", 0);                  // nothing to ask about before it was turned on
-        if (first == 0) { p(c).edit().putLong("since", System.currentTimeMillis()).apply(); first = System.currentTimeMillis(); }
-        return d.compareTo(new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date(first - 86400_000L))) >= 0;
+    /** Days still to answer, newest first: yesterday, then back up to a week, never before it was turned on. */
+    static List<String> pending(Context c) {
+        List<String> out = new ArrayList<>();
+        if (!Sections.on(c, "checkin")) return out;
+        long first = p(c).getLong("since", 0);
+        if (first == 0) { first = System.currentTimeMillis(); p(c).edit().putLong("since", first).apply(); }
+        String from = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date(first - 86400_000L));
+        for (int i = 1; i <= BACK; i++) {
+            String d = day(-i);
+            if (d.compareTo(from) < 0) break;
+            if (!answered(c, d)) out.add(d);
+        }
+        return out;
     }
 
-    /** Pops up by itself: open, and not put off three times already. */
-    static boolean popUp(Context c) { return open(c) && p(c).getInt("later_" + yesterday(), 0) < 3; }
+    static boolean open(Context c) { return !pending(c).isEmpty(); }
+
+    /** Pops up by itself: something to answer, and not put off three times today. */
+    static boolean popUp(Context c) { return open(c) && p(c).getInt("later_" + day(0), 0) < 3; }
 
     static void later(Context c) {
-        String k = "later_" + yesterday();
+        String k = "later_" + day(0);
         p(c).edit().putInt(k, p(c).getInt(k, 0) + 1).apply();
     }
 
-    /** What to ask about day d. With `sheet`, also the day's workout slots and readings (network: not the UI thread). */
+    /** What to ask about day d. With `sheet`, also what your sheets hold for it (network: not the UI thread). */
     static JSONObject questions(Context c, String d, boolean sheet) {
         JSONObject out = new JSONObject();
         try {
-            out.put("d", d).put("label", label(d)).put("open", !answered(c, d) && d.equals(yesterday()) && Sections.on(c, "checkin"));
+            List<String> pend = pending(c);
+            out.put("d", d).put("label", label(d)).put("open", pend.contains(d)).put("yesterday", d.equals(yesterday()))
+                    .put("pending", new JSONArray(pend));
             JSONArray books = new JSONArray();
             for (JSONObject b : Books.reading(c))
                 books.put(new JSONObject().put("t", b.optString("t")).put("a", b.optString("a")).put("p", b.optInt("p")).put("n", b.optInt("n")));
             out.put("books", books);
             JSONObject read = Books.readOn(c, d);
             if (read != null) out.put("read", read);
+            out.put("also", also(c, d));
+            out.put("tracker", BookTracker.setUp(c));
+            int local = BibleActivity.ticks(c, cal(d));          // readings ticked in the phone's Bible that day
             if (sheet && Relay.url(c) != null) {
                 JSONObject day = Log.get(c, d);
-                if (!day.has("error")) {
-                    JSONObject w = day.optJSONObject("workout"), f = w == null ? null : w.optJSONObject("fields"),
-                            col = w == null ? null : w.optJSONObject("colours");
-                    JSONArray slots = new JSONArray();
-                    if (f != null) for (String s : new String[]{"bike", "morning", "lunch", "evening"}) {
-                        String plan = f.optString(s).trim();
-                        if (plan.isEmpty() && (col == null || col.optString(s).isEmpty())) continue;   // nothing planned
-                        slots.put(new JSONObject().put("slot", s).put("plan", firstLine(plan)).put("was", col == null ? "" : col.optString(s)));
-                    }
-                    out.put("workout", slots);
-                    JSONObject b = day.optJSONObject("bible");
-                    JSONArray rs = b == null ? null : b.optJSONArray("readings");
-                    if (rs != null && rs.length() > 0) {
-                        JSONArray bible = new JSONArray();
-                        for (int i = 0; i < rs.length(); i++) {
-                            JSONObject r = rs.getJSONObject(i);
-                            bible.put(new JSONObject().put("ref", r.optString("ref")).put("label", r.optString("label")).put("done", r.optBoolean("done")));
-                        }
-                        out.put("bible", bible);
-                    }
-                    if (day.optBoolean("offline")) out.put("offline", true);
-                } else out.put("sheetError", day.optString("error"));
-            }
+                if (!day.has("error")) sheetPart(c, d, day, local, out);
+                else out.put("sheetError", day.optString("error"));
+            } else if (Relay.url(c) == null) out.put("sheetError", "Put your relay link on the phone (APPS ▸ texts on computer) and the workout and Bible sheets are asked about here too.");
         } catch (Exception ignored) {}
         return out;
+    }
+
+    private static void sheetPart(Context c, String d, JSONObject day, int local, JSONObject out) throws Exception {
+        JSONObject w = day.optJSONObject("workout");
+        JSONObject f = w == null ? null : w.optJSONObject("fields"), col = w == null ? null : w.optJSONObject("colours");
+        JSONArray slots = new JSONArray(), logged = new JSONArray();
+        boolean didWork = false;
+        if (f != null) {
+            for (String s : new String[]{"bike", "morning", "lunch", "evening"}) {
+                String plan = f.optString(s).trim(), was = col == null ? "" : col.optString(s);
+                if (plan.isEmpty() && was.isEmpty()) continue;                     // nothing planned
+                if (!was.isEmpty()) { logged.put(s + " " + was); didWork |= was.equals("done"); continue; }   // in the sheet already
+                slots.put(new JSONObject().put("slot", s).put("plan", firstLine(plan)));
+            }
+            JSONObject extra = new JSONObject();                                    // drinks, weight: if the sheet has the column
+            for (String k : new String[]{"drinks", "weight"}) if (f.has(k)) extra.put(k, f.optString(k).trim());
+            if (extra.length() > 0) out.put("extra", extra);
+        }
+        out.put("workout", slots).put("logged", logged);
+        if (didWork) Streaks.markOn(c, "read:workout", d);                          // the sheet is the record
+        JSONObject b = day.optJSONObject("bible");
+        JSONArray rs = b == null ? null : b.optJSONArray("readings");
+        if (rs != null && rs.length() > 0) {
+            JSONArray bible = new JSONArray();
+            boolean all = true;
+            for (int i = 0; i < rs.length(); i++) {
+                JSONObject r = rs.getJSONObject(i);
+                boolean done = r.optBoolean("done");
+                all &= done;
+                bible.put(new JSONObject().put("ref", r.optString("ref")).put("label", r.optString("label")).put("done", done)
+                        .put("ticked", !done && (local & (1 << i)) != 0));          // read on the phone, not in the sheet yet
+            }
+            out.put("bible", bible).put("bibleDone", all);
+            if (all) Streaks.markOn(c, "read:bible", d);
+        }
+        if (day.optBoolean("offline")) out.put("offline", true);
+    }
+
+    /** What the phone kept by itself that day: films, podcasts (70%), French, songs, your notes. */
+    static JSONArray also(Context c, String d) {
+        JSONArray out = new JSONArray();
+        try {
+            if (Streaks.doneOn(c, "french", d)) out.put("french lesson");
+            if (Streaks.doneOn(c, "read:bible", d)) out.put("bible readings");
+            JSONObject m = Diary.month(c, d.substring(0, 7));
+            JSONArray a = m.optJSONObject("days") == null ? null : m.optJSONObject("days").optJSONArray(d);
+            int pods = 0;
+            for (int i = 0; a != null && i < a.length(); i++) {
+                JSONObject x = a.getJSONObject(i);
+                String k = x.optString("k"), t = x.optString("t");
+                switch (k) {
+                    case "film": out.put("watched " + t); break;
+                    case "pod": if (++pods <= 3) out.put("heard " + t + (x.optString("a").isEmpty() ? "" : " · " + x.optString("a"))); break;
+                    case "song": out.put("on repeat: " + t + (x.optString("a").isEmpty() ? "" : " · " + x.optString("a"))); break;
+                    case "book": out.put("finished " + t); break;
+                    case "note": out.put("note: " + (t.isEmpty() ? x.optString("text") : t)); break;
+                    case "essay": out.put("read " + t); break;
+                }
+            }
+            if (pods > 3) out.put("+ " + (pods - 3) + " more episodes");
+        } catch (Exception ignored) {}
+        return out;
+    }
+
+    private static Calendar cal(String d) {
+        Calendar k = Calendar.getInstance();
+        try { k.setTime(new SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(d)); } catch (Exception ignored) {}
+        return k;
     }
 
     private static String firstLine(String s) {
@@ -104,14 +172,15 @@ final class Checkin {
     }
 
     /**
-     * The answers: {d, skip?, read: {none} | {t, a?, page?, isNew?}, workout: {slot: done|rest|missed},
-     * bible: [true,false,…]}. Reading is kept on the phone; the sheet parts go through the relay (queued offline).
+     * The answers: {d, skip?, read: {none} | {t, a?, page?, finished?, stars?}, workout: {slot: done|rest|missed},
+     * drinks?, weight?, bible: [true,false,…]}. Network (the sheets): not the UI thread.
      */
     static JSONObject answer(Context c, JSONObject in) {
         String d = in.optString("d");
         if (!d.matches("\\d{4}-\\d{2}-\\d{2}")) return Desk.err("Which day?");
         try {
-            if (in.optBoolean("skip")) { done(c, d, "skip"); return Desk.ok(); }
+            JSONObject out = Desk.ok();
+            if (in.optBoolean("skip")) { done(c, d, "skip"); return out.put("pending", new JSONArray(pending(c))); }
             JSONObject read = in.optJSONObject("read");
             if (read != null && !read.optBoolean("none")) {
                 String t = read.optString("t").trim();
@@ -119,6 +188,16 @@ final class Checkin {
                     if (Books.find(c, t) == null) Books.add(c, t, read.optString("a").trim(), 0, null);
                     Books.readOnDay(c, t, d, read.optInt("page", 0));
                     Streaks.markOn(c, "book", d);
+                    if (read.optBoolean("finished")) {
+                        JSONObject ch = new JSONObject().put("s", Books.DONE).put("fin", cal(d).getTimeInMillis() + 20 * 3600_000L);
+                        if (read.optDouble("stars", 0) > 0) ch.put("r", read.optDouble("stars"));
+                        Books.update(c, t, ch);
+                    }
+                    JSONObject b = Books.find(c, t);
+                    if (b != null && Books.DONE.equals(b.optString("s")) && b.optLong("sheet") == 0 && BookTracker.setUp(c)) {
+                        String why = BookTracker.send(c, t);                     // into your book tracker
+                        out.put("book", why == null ? "in your book tracker" : why);
+                    }
                 }
             }
             JSONObject save = new JSONObject().put("d", d);
@@ -126,29 +205,29 @@ final class Checkin {
             JSONObject w = in.optJSONObject("workout");
             if (w != null && w.length() > 0) {
                 JSONObject colours = new JSONObject();
-                boolean did = false;
                 for (java.util.Iterator<String> it = w.keys(); it.hasNext(); ) {
                     String s = it.next(), v = w.optString(s);
-                    if (!v.matches("done|rest|missed")) continue;
-                    colours.put(s, v);
-                    did |= v.equals("done");
+                    if (v.matches("done|rest|missed")) colours.put(s, v);
                 }
                 if (colours.length() > 0) { save.put("colours", colours); any = true; }
-                if (did) Streaks.markOn(c, "read:workout", d);
             }
+            JSONObject fields = new JSONObject();
+            for (String k : new String[]{"drinks", "weight"}) {
+                String v = in.optString(k, "").trim();
+                if (!v.isEmpty()) fields.put(k, v);
+            }
+            if (fields.length() > 0) { save.put("workout", fields); any = true; }
             JSONArray b = in.optJSONArray("bible");
             if (b != null && b.length() > 0) {
                 JSONArray done = new JSONArray();
-                boolean all = true;
-                for (int i = 0; i < b.length(); i++) { done.put(b.optBoolean(i)); all &= b.optBoolean(i); }
+                for (int i = 0; i < b.length(); i++) done.put(b.optBoolean(i));
                 save.put("bible", new JSONObject().put("done", done));
                 any = true;
-                if (all) Streaks.markOn(c, "read:bible", d);
             }
-            JSONObject r = any ? Log.save(c, save) : Desk.ok();
+            JSONObject r = any ? Log.save(c, save) : Desk.ok();                   // marks the streaks too
             if (r.has("error")) return r;
             done(c, d, "yes");
-            return Desk.ok().put("queued", r.optBoolean("queued"));
+            return out.put("queued", r.optBoolean("queued")).put("pending", new JSONArray(pending(c)));
         } catch (Exception e) {
             return Desk.err("The phone couldn't save that.");
         }
@@ -156,14 +235,9 @@ final class Checkin {
 
     private static void done(Context c, String d, String how) {
         SharedPreferences.Editor e = p(c).edit().putString("a_" + d, how);
+        String old = day(-40);
         for (String k : p(c).getAll().keySet())                     // forget days over a month old
-            if ((k.startsWith("a_") || k.startsWith("later_")) && k.substring(k.indexOf('_') + 1).compareTo(yesterdayMinus(30)) < 0) e.remove(k);
+            if ((k.startsWith("a_") || k.startsWith("later_")) && k.substring(k.indexOf('_') + 1).compareTo(old) < 0) e.remove(k);
         e.apply();
-    }
-
-    private static String yesterdayMinus(int days) {
-        Calendar k = Calendar.getInstance();
-        k.add(Calendar.DAY_OF_YEAR, -1 - days);
-        return new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(k.getTime());
     }
 }

@@ -94,7 +94,7 @@ public class LauncherActivity extends Activity {
     private TextView clockView, dateView, alarmView, screenView, torchView;
     private static boolean webWarm;
     private LinearLayout screenBox, todoBox, usedBox, askBox, alarmBox, spotifyBox;
-    private TextView glanceView, daylightView, focusView, skyView, agoView, checkinView;
+    private TextView glanceView, daylightView, focusView, skyView, agoView, checkinView, churchView;
     private LinearLayout birthdayBox;
     private View timerView, focusRowView, quickView;
     private LinearLayout hockeyBox, f1Box, filmsBox, rollBox;
@@ -599,6 +599,16 @@ public class LauncherActivity extends Activity {
         daylightView.setGravity(Gravity.CENTER);
         daylightView.setPadding(0, (int) (2 * getResources().getDisplayMetrics().density), 0, 0);
         col.addView(daylightView);
+
+        churchView = make(8.5f * HOME_K, FADE);                    // "● CHRISTMAS · DAY 1 OF 12": the church year
+        churchView.setLetterSpacing(0.16f);
+        churchView.setGravity(Gravity.CENTER);
+        churchView.setPadding(0, (int) (2 * getResources().getDisplayMetrics().density), 0, 0);
+        churchView.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View x) { go(new Intent(LauncherActivity.this, ChurchActivity.class)); }
+        });
+        dpad(churchView, INK, "church");
+        col.addView(churchView);
 
         alarmView = make(9.5f * HOME_K, FADE);
         alarmView.setLetterSpacing(0.2f);
@@ -3549,6 +3559,7 @@ public class LauncherActivity extends Activity {
 
     /** Home line under the clock: "-14° ❄ LIGHT SNOW · 60% SNOW" (tap: weather page). */
     private void refreshGlance() {
+        renderChurch();
         if (Sections.on(this, "daylight")) {
             daylightView.setText(Daylight.line(java.util.Calendar.getInstance(), Config.LATITUDE));
             daylightView.setVisibility(View.VISIBLE);
@@ -3576,6 +3587,20 @@ public class LauncherActivity extends Activity {
         glanceView.setVisibility(View.VISIBLE);
     }
 
+    /** The season of the church year, its colour as a dot; great days in ink. */
+    private void renderChurch() {
+        if (churchView == null) return;
+        if (!Sections.on(this, "churchyear")) { churchView.setVisibility(View.GONE); return; }
+        Liturgy.Day l = Liturgy.today();
+        ChurchActivity.Saint st = ChurchActivity.today(this);
+        String line = l.line + (st == null || l.feast ? "" : " · " + st.name.toUpperCase(Locale.US));
+        android.text.SpannableString sp = new android.text.SpannableString("● " + line);
+        sp.setSpan(new android.text.style.ForegroundColorSpan(l.colour), 0, 1, 0);
+        if (l.feast) sp.setSpan(new android.text.style.ForegroundColorSpan(INK), 2, sp.length(), 0);
+        churchView.setText(sp);
+        churchView.setVisibility(View.VISIBLE);
+    }
+
     /** A red line on HOME on a night worth stepping outside for. */
     private void renderSky() {
         String s = Sections.on(this, "aurora") ? SkyWatch.tonight(this) : null;
@@ -3588,8 +3613,9 @@ public class LauncherActivity extends Activity {
 
     /** "YESTERDAY · CHECK IN ▸" on HOME while it's still to answer. */
     private void renderCheckin() {
-        boolean open = Checkin.open(this);
-        checkinView.setText("YESTERDAY · CHECK IN ▸");
+        int n = Checkin.pending(this).size();
+        boolean open = n > 0;
+        checkinView.setText(n > 1 ? "CHECK IN · " + n + " DAYS TO CATCH UP ▸" : "YESTERDAY · CHECK IN ▸");
         checkinView.setVisibility(open ? View.VISIBLE : View.GONE);
     }
 
@@ -4604,8 +4630,7 @@ public class LauncherActivity extends Activity {
             Toast.makeText(this, "Set a target for \"" + s.label + "\" in Config", Toast.LENGTH_LONG).show();
         } else if (t.equals("read:bible")) {                  // the offline Bible: it ticks itself when all four are read
             go(new Intent(this, BibleActivity.class));
-        } else if (t.startsWith("read:")) {
-            Streaks.mark(this, t);
+        } else if (t.startsWith("read:")) {                   // opening isn't doing: the check-in marks it
             Intent r = new Intent(this, ReaderActivity.class);
             r.putExtra("key", t.substring("read:".length()));
             go(r);

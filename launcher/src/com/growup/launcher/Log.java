@@ -78,6 +78,7 @@ final class Log {
             if (in.has("cells")) req.put("cells", in.getJSONObject("cells"));
             if (in.has("fills")) req.put("fills", in.getJSONObject("fills"));
             if (in.has("only")) req.put("only", in.optString("only"));
+            streaks(c, d, req);                                                // what you logged is what counts
             try {
                 JSONObject r = ask(c, req);
                 if (r.has("error")) return Desk.err(r.optString("error"));
@@ -92,6 +93,23 @@ final class Log {
             }
         } catch (Exception e) {
             return Desk.err("The phone couldn't read that.");
+        }
+    }
+
+    /** A workout marked done, or every reading ticked: the day counts for that streak. */
+    private static void streaks(Context c, String d, JSONObject req) {
+        JSONObject col = req.optJSONObject("colours"), fills = req.optJSONObject("fills");
+        boolean did = false;
+        for (JSONObject o : new JSONObject[]{col, fills})
+            for (java.util.Iterator<String> it = o == null ? null : o.keys(); it != null && it.hasNext(); )
+                did |= "done".equals(o.optString(it.next()));
+        if (did) Streaks.markOn(c, "read:workout", d);
+        JSONObject b = req.optJSONObject("bible");
+        org.json.JSONArray done = b == null ? null : b.optJSONArray("done");
+        if (done != null && done.length() > 0) {
+            boolean all = true;
+            for (int i = 0; i < done.length(); i++) all &= done.optBoolean(i);
+            if (all) Streaks.markOn(c, "read:bible", d);
         }
     }
 

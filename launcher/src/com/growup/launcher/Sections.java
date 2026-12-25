@@ -35,6 +35,7 @@ final class Sections {
             {"rollcolour", "Colour: roll + raccoon + fox (Thermo-Autochrome); maps get a red route + blue pins"},
             {"nearmap", "Directory: printed mini map of the place"},
             {"daylight", "Home: daylight ticker (minutes gained or lost today)"},
+            {"churchyear", "Home: the church year (Advent, Christmas, Lent, Easter…) with its colour"},
             {"birthdays", "Home: birthdays from your contacts, this week"},
             {"onthisday", "Today: a line from the diary a year ago (films, books, your notes)"},
             {"morningslip", "Stopping a morning alarm prints the day's slip: weather, light, what's on, the list"},

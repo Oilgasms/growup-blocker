@@ -2116,81 +2116,113 @@ $("toList").addEventListener("click", () => { saveDraft(true); $("app").classLis
 // Asked the first time the page is opened each day (and on the phone the same morning; answered on one, gone
 // from both): did you read and what, did the planned workouts happen, the Bible readings. Later: closes it.
 let ckShown = "";
-async function checkin() {
-  let q; try { q = await api("/api/checkin?sheet=0"); } catch (e) { return; }
-  if (!q.open || ckShown === q.d) return;
-  ckShown = q.d;
-  const a = { read: q.read ? q.read.t : null, workout: {}, bible: null };
+async function checkin(day) {
+  let q; try { q = await api("/api/checkin?sheet=0" + (day ? "&d=" + day : "")); } catch (e) { return; }
+  if (!day) { if (!q.pending || !q.pending.length || ckShown === q.pending[0]) return; day = q.pending[0]; ckShown = day;
+    try { q = await api("/api/checkin?sheet=0&d=" + day); } catch (e) { return; } }
+  const a = { read: q.read ? q.read.t : null, workout: {}, bible: null, finished: false, stars: 0 };
   const box = el("div"); box.id = "ck";
   const slip = el("div", "slip"); box.append(slip);
+  document.querySelectorAll("#ck").forEach(x => x.remove());
   document.body.append(box);
   const close = () => box.remove();
   box.addEventListener("click", e => { if (e.target === box) close(); });
   document.addEventListener("keydown", function esc(e) { if (e.key === "Escape") { close(); document.removeEventListener("keydown", esc); } });
   function opt(label, on, pick) { const b = el("button", on ? "on" : "", label); b.addEventListener("click", () => { pick(); draw(); }); return b; }
-  const page = el("input"); page.type = "number"; page.min = "0"; page.placeholder = "page now (optional)"; page.style.width = "170px";
-  const title = el("input"); title.placeholder = "the book's title"; title.style.flex = "1";
+  function input(ph, type, w) { const i = el("input"); i.type = type; i.placeholder = ph; if (w) i.style.width = w; return i; }
+  const page = input("page now (optional)", "number", "170px"), title = input("the book's title", "text"); title.style.flex = "1";
+  const drinks = input("drinks", "number", "110px"), weight = input("weight", "number", "110px"); weight.step = "0.1";
+  const left = (q.pending || []).length;
   function draw() {
     slip.textContent = "";
-    slip.append(el("h2", "", "YESTERDAY"), el("div", "when", q.label));
+    slip.append(el("h2", "", q.yesterday ? "YESTERDAY" : q.label.slice(0, 3)), el("div", "when", q.label + (left > 1 ? " · then " + (left - 1) + " more missed" : "")));
     slip.append(el("h3", "", "READ?"));
     const ro = el("div", "opts");
     ro.append(opt("no", a.read === "", () => { a.read = ""; }));
     for (const b of q.books || []) ro.append(opt(b.t + (b.p ? " · p." + b.p : ""), a.read === b.t, () => { a.read = b.t; }));
     ro.append(opt("+ new book", a.read === "+", () => { a.read = "+"; }));
     slip.append(ro);
-    if (a.read && a.read !== "") { const m = el("div", "more"); if (a.read === "+") m.append(title); m.append(page); slip.append(m); }
+    if (a.read) {
+      const m = el("div", "more"); if (a.read === "+") m.append(title); m.append(page); slip.append(m);
+      const f = el("div", "opts"); f.style.marginTop = "6px";
+      f.append(opt("finished it", a.finished, () => { a.finished = !a.finished; }));
+      if (a.finished) for (let i = 1; i <= 5; i++) f.append(opt(i <= a.stars ? "★" : "☆", i <= a.stars, () => { a.stars = i; }));
+      slip.append(f);
+      if (a.finished && q.tracker) slip.append(el("p", "note", "goes into your book tracker"));
+    }
     if (q.loading) slip.append(el("p", "note", "Looking at your sheets…"));
     if (q.sheetError) slip.append(el("p", "note", q.sheetError));
-    if ((q.workout || []).length) {
+    if ((q.workout || []).length || (q.logged || []).length || q.extra) {
       slip.append(el("h3", "", "WORKOUT?"));
-      for (const w of q.workout) {
+      for (const l of q.logged || []) slip.append(el("p", "note", "✓ " + l + " · in your sheet"));
+      for (const w of q.workout || []) {
         const r = el("div", "slot");
         r.append(el("span", "what", w.slot + (w.plan ? " · " + w.plan : "")));
         const o = el("div", "opts");
-        const now = a.workout[w.slot] || w.was;
-        for (const v of ["done", "rest", "missed"]) o.append(opt(v, now === v, () => { a.workout[w.slot] = v; }));
+        for (const v of ["done", "rest", "missed"]) o.append(opt(v, a.workout[w.slot] === v, () => { a.workout[w.slot] = v; }));
         r.append(o); slip.append(r);
+      }
+      if (q.extra) {
+        if (!drinks.dataset.set) { drinks.value = q.extra.drinks || ""; weight.value = q.extra.weight || ""; drinks.dataset.set = 1; }
+        const m = el("div", "more"); m.style.alignItems = "center";
+        if ("drinks" in q.extra) m.append(el("span", "note", "drinks"), drinks);
+        if ("weight" in q.extra) m.append(el("span", "note", "weight"), weight);
+        slip.append(m);
       }
     }
     if ((q.bible || []).length) {
-      if (!a.bible) a.bible = q.bible.map(b => b.done);
       slip.append(el("h3", "", "BIBLE?"));
-      const o = el("div", "opts");
-      const all = a.bible.every(Boolean);
-      o.append(opt("all " + q.bible.length, all, () => { a.bible = a.bible.map(() => !all); }));
-      q.bible.forEach((b, i) => o.append(opt(b.ref || b.label, a.bible[i], () => { a.bible[i] = !a.bible[i]; })));
-      slip.append(o);
+      if (q.bibleDone) slip.append(el("p", "note", "✓ all " + q.bible.length + " readings · in your sheet"));
+      else {
+        if (!a.bible) a.bible = q.bible.map(b => b.done || b.ticked);
+        const o = el("div", "opts");
+        const all = a.bible.every(Boolean);
+        o.append(opt("all " + q.bible.length, all, () => { a.bible = a.bible.map(() => !all); }));
+        q.bible.forEach((b, i) => o.append(opt((b.ref || b.label) + (b.ticked ? " ·phone" : ""), a.bible[i], () => { a.bible[i] = !a.bible[i]; })));
+        slip.append(o);
+      }
+    }
+    if ((q.also || []).length) {
+      slip.append(el("h3", "", "ALSO " + (q.yesterday ? "YESTERDAY" : q.label.slice(0, 3))));
+      for (const x of q.also) slip.append(el("p", "note", "· " + x));
     }
     const foot = el("div", "foot");
-    const go = el("button", "go", "SAVE");
+    const go = el("button", "go", left > 1 ? "SAVE · NEXT DAY" : "SAVE");
     const later = el("button", "x", "later"), skip = el("button", "x", "skip this day");
-    go.addEventListener("click", () => save(go));
+    go.addEventListener("click", () => save(go, false));
     later.addEventListener("click", close);
-    skip.addEventListener("click", async () => { try { await api("/api/checkin", { d: q.d, skip: true }); } catch (e) {} close(); });
+    skip.addEventListener("click", () => save(go, true));
     foot.append(go, later, skip);
     slip.append(foot);
     slip.append(el("p", "note", ""));
   }
-  async function save(go) {
+  async function save(go, skipIt) {
     const body = { d: q.d };
-    if (a.read === "") body.read = { none: true };
-    else if (a.read) {
-      const t = a.read === "+" ? title.value.trim() : a.read;
-      if (!t) { title.focus(); return; }
-      body.read = { t, page: parseInt(page.value, 10) || 0 };
+    if (skipIt) body.skip = true;
+    else {
+      if (a.read === "") body.read = { none: true };
+      else if (a.read) {
+        const t = a.read === "+" ? title.value.trim() : a.read;
+        if (!t) { title.focus(); return; }
+        body.read = { t, page: parseInt(page.value, 10) || 0, finished: a.finished, stars: a.stars };
+      }
+      if (Object.keys(a.workout).length) body.workout = a.workout;
+      if (q.extra) {
+        if (drinks.value.trim() && drinks.value.trim() !== (q.extra.drinks || "")) body.drinks = drinks.value.trim();
+        if (weight.value.trim() && weight.value.trim() !== (q.extra.weight || "")) body.weight = weight.value.trim();
+      }
+      if (a.bible && (q.bible || []).some((b, i) => b.done !== a.bible[i])) body.bible = a.bible;
     }
-    const w = {};
-    for (const s of q.workout || []) if (a.workout[s.slot] && a.workout[s.slot] !== s.was) w[s.slot] = a.workout[s.slot];
-    if (Object.keys(w).length) body.workout = w;
-    if (a.bible && (q.bible || []).some((b, i) => b.done !== a.bible[i])) body.bible = a.bible;
     go.disabled = true; go.textContent = "SAVING…";
-    try { await api("/api/checkin", body); close(); }
-    catch (e) { go.disabled = false; go.textContent = "SAVE"; slip.lastChild.textContent = e.message; }
+    try {
+      const r = await api("/api/checkin", body);
+      close();
+      if (r.pending && r.pending.length) checkin(r.pending[0]);              // the next day missed
+    } catch (e) { go.disabled = false; go.textContent = "SAVE"; slip.lastChild.textContent = e.message; }
   }
   q.loading = true;
   draw();
-  try { const full = await api("/api/checkin"); Object.assign(q, full); } catch (e) {}
+  try { const full = await api("/api/checkin?d=" + q.d); Object.assign(q, full); } catch (e) {}
   q.loading = false;
   if (box.isConnected) draw();
 }

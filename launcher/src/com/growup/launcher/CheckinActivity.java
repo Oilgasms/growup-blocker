@@ -16,22 +16,28 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
- * YESTERDAY: the check-in, on the phone. Three short questions, one press each: READ? (no, a book you're
- * reading, or a new one; the page you're on if you like), WORKOUT? (each slot planned in your sheet: done, rest,
- * missed), BIBLE? (the readings not yet ticked). SAVE puts it all away; Back asks again later.
+ * CHECK IN, on the phone: everything you track by hand, about yesterday (then any day you missed, up to a week).
+ * READ? (no / a book you're reading / a new one; the page you're on; finished it, and stars), WORKOUT? (each slot
+ * planned in your sheet and not yet marked: done, rest, missed; drinks and weight), BIBLE? (the readings not yet
+ * ticked in the sheet; ones read in the phone's Bible come ticked). What's in your sheets already shows as done,
+ * and ALSO lists what the phone kept by itself. SAVE, and on to the next day missed, if any.
  */
 public class CheckinActivity extends ToolActivity {
     private String day;
+    private int left;                                       // days to catch up, this one included
     private JSONObject q = new JSONObject();
     private boolean sheetLoading = true;
 
     private String read;                                   // null: not answered · "" no · a title · "+" a new one
+    private boolean finished;
+    private int stars;
     private final Map<String, String> slots = new LinkedHashMap<>();   // slot → done|rest|missed
     private boolean[] bible;
-    private EditText page, title;
+    private EditText page, title, drinks, weight;
     private boolean saving;
 
     static void open(Context c) {
@@ -41,26 +47,42 @@ public class CheckinActivity extends ToolActivity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        day = Checkin.yesterday();
-        page = field("page you're on now (optional)", InputType.TYPE_CLASS_NUMBER);
-        title = field("the book's title", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
-        page.setTag("page");
-        title.setTag("title");
-        q = Checkin.questions(this, day, false);                  // the books at once; the sheet when it comes
+        page = field("page you're on now (optional)", InputType.TYPE_CLASS_NUMBER, "page");
+        title = field("the book's title", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS, "title");
+        drinks = field("drinks", InputType.TYPE_CLASS_NUMBER, "drinks");
+        weight = field("weight", InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL, "weight");
+        List<String> pend = Checkin.pending(this);
+        if (pend.isEmpty()) { finish(); return; }
+        load(pend.get(0), pend.size());
+    }
+
+    /** A day to ask about: the phone's part at once, the sheets' when they come. */
+    private void load(String d, int n) {
+        day = d;
+        left = n;
+        read = null; finished = false; stars = 0; slots.clear(); bible = null; sheetLoading = true;
+        for (EditText e : new EditText[]{page, title, drinks, weight}) e.setText("");
+        q = Checkin.questions(this, day, false);
         render("read:");
+        final String asked = d;
         new Thread(() -> {
-            final JSONObject full = Checkin.questions(getApplicationContext(), day, true);
+            final JSONObject full = Checkin.questions(getApplicationContext(), asked, true);
             h.post(() -> {
-                if (isFinishing()) return;
+                if (isFinishing() || !asked.equals(day)) return;
                 q = full;
                 sheetLoading = false;
+                JSONObject ex = q.optJSONObject("extra");
+                if (ex != null) {
+                    if (drinks.getText().length() == 0) drinks.setText(ex.optString("drinks"));
+                    if (weight.getText().length() == 0) weight.setText(ex.optString("weight"));
+                }
                 Object at = focusedTag();
                 render(at == null ? "read:" : at);
             });
         }, "checkin").start();
     }
 
-    private EditText field(String hint, int type) {
+    private EditText field(String hint, int type, String tag) {
         EditText e = new EditText(this);
         e.setHint(hint);
         e.setInputType(type);
@@ -69,6 +91,7 @@ public class CheckinActivity extends ToolActivity {
         e.setTypeface(Fonts.mono(this));
         e.setTextColor(INK);
         e.setHintTextColor(FADE);
+        e.setTag(tag);
         return e;
     }
 
@@ -77,9 +100,16 @@ public class CheckinActivity extends ToolActivity {
         return f == null ? null : f.getTag();
     }
 
+    /** "Yesterday", or "Tue" for a day further back. */
+    private String heading() {
+        if (q.optBoolean("yesterday")) return "Yesterday";
+        String l = Checkin.label(day);
+        return l.charAt(0) + l.substring(1, 3).toLowerCase(java.util.Locale.US);
+    }
+
     /** The whole page again from the answers so far; focus back where it was. */
     private void render(Object focus) {
-        top("Yesterday", Checkin.label(day) + " · a few quick ones");
+        top(heading(), Checkin.label(day) + (left > 1 ? " · then " + (left - 1) + " more missed" : " · a few quick ones"));
 
         // READ?
         label("READ?");
@@ -92,56 +122,99 @@ public class CheckinActivity extends ToolActivity {
             final String t = bk.optString("t");
             String at = bk.optInt("p") > 0 ? "p." + bk.optInt("p") + (bk.optInt("n") > 0 ? " of " + bk.optInt("n") : "") : "";
             choice(t, at, t.equals(read), () -> { read = t; render("read:" + t); }, "read:" + t);
-            if (t.equals(read)) add(page);
+            if (t.equals(read)) bookMore();
         }
         choice("+ a new book", "", "+".equals(read), () -> { read = "+"; render("read:+"); }, "read:+");
-        if ("+".equals(read)) { add(title); add(page); }
+        if ("+".equals(read)) { add(title); bookMore(); }
 
         // WORKOUT?
-        JSONArray w = q.optJSONArray("workout");
+        JSONArray w = q.optJSONArray("workout"), logged = q.optJSONArray("logged");
         if (sheetLoading) { label("WORKOUT · BIBLE"); para("looking at your sheets…", FADE, 10); }
         else if (q.has("sheetError")) { label("WORKOUT · BIBLE"); para(q.optString("sheetError"), FADE, 10); }
-        if (w != null && w.length() > 0) {
+        boolean anyW = (w != null && w.length() > 0) || (logged != null && logged.length() > 0) || q.has("extra");
+        if (anyW) {
             label("WORKOUT?");
-            for (int i = 0; i < w.length(); i++) {
+            for (int i = 0; logged != null && i < logged.length(); i++) para("✓ " + logged.optString(i) + " · in your sheet", FADE, 10);
+            for (int i = 0; w != null && i < w.length(); i++) {
                 final JSONObject s = w.optJSONObject(i);
                 final String slot = s.optString("slot");
-                if (!slots.containsKey(slot) && !s.optString("was").isEmpty()) slots.put(slot, s.optString("was"));
                 para(slot + (s.optString("plan").isEmpty() ? "" : " · " + s.optString("plan")), INK, 11);
                 LinearLayout three = new LinearLayout(this);
                 for (final String v : new String[]{"done", "rest", "missed"})
                     three.addView(pill(v, v.equals(slots.get(slot)), () -> { slots.put(slot, v); render("w:" + slot + ":" + v); },
-                            "w:" + slot + ":" + v), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                            "w:" + slot + ":" + v));
                 body.addView(three);
+            }
+            JSONObject ex = q.optJSONObject("extra");
+            if (ex != null) {
+                para((ex.has("drinks") ? "drinks" : "") + (ex.has("drinks") && ex.has("weight") ? "  ·  " : "") + (ex.has("weight") ? "weight" : ""), FADE, 9);
+                LinearLayout two = new LinearLayout(this);
+                if (ex.has("drinks")) two.addView(detach(drinks), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                if (ex.has("weight")) two.addView(detach(weight), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                body.addView(two);
             }
         }
 
         // BIBLE?
         JSONArray bs = q.optJSONArray("bible");
         if (bs != null && bs.length() > 0) {
-            if (bible == null) { bible = new boolean[bs.length()]; for (int i = 0; i < bs.length(); i++) bible[i] = bs.optJSONObject(i).optBoolean("done"); }
             label("BIBLE?");
-            boolean all = true;
-            for (boolean x : bible) all &= x;
-            final boolean allNow = all;
-            choice("all " + bs.length() + " read", "", all, () -> { for (int i = 0; i < bible.length; i++) bible[i] = !allNow; render("b:all"); }, "b:all");
-            for (int i = 0; i < bs.length(); i++) {
-                final int k = i;
-                JSONObject r = bs.optJSONObject(i);
-                choice(r.optString("ref").isEmpty() ? r.optString("label") : r.optString("ref"), r.optString("label").toLowerCase(java.util.Locale.US),
-                        bible[i], () -> { bible[k] = !bible[k]; render("b:" + k); }, "b:" + k);
+            if (q.optBoolean("bibleDone")) para("✓ all " + bs.length() + " readings · in your sheet", FADE, 10);
+            else {
+                if (bible == null) {
+                    bible = new boolean[bs.length()];
+                    for (int i = 0; i < bs.length(); i++) bible[i] = bs.optJSONObject(i).optBoolean("done") || bs.optJSONObject(i).optBoolean("ticked");
+                }
+                boolean all = true;
+                for (boolean x : bible) all &= x;
+                final boolean allNow = all;
+                choice("all " + bs.length() + " read", "", all, () -> { for (int i = 0; i < bible.length; i++) bible[i] = !allNow; render("b:all"); }, "b:all");
+                for (int i = 0; i < bs.length(); i++) {
+                    final int k = i;
+                    JSONObject r = bs.optJSONObject(i);
+                    String note = r.optBoolean("done") ? "in sheet" : r.optBoolean("ticked") ? "read on the phone" : r.optString("label").toLowerCase(java.util.Locale.US);
+                    choice(r.optString("ref").isEmpty() ? r.optString("label") : r.optString("ref"), note,
+                            bible[i], () -> { bible[k] = !bible[k]; render("b:" + k); }, "b:" + k);
+                }
             }
         }
 
-        button(saving ? "SAVING…" : "SAVE", v -> save(), "save");
-        row("skip this day", "", false, v -> send(new JSONObjectBuilder().put("d", day).put("skip", true).o, "Skipped"), "skip");
+        // ALSO: what the phone kept by itself
+        JSONArray also = q.optJSONArray("also");
+        if (also != null && also.length() > 0) {
+            label("ALSO " + (q.optBoolean("yesterday") ? "YESTERDAY" : Checkin.label(day).substring(0, 3)));
+            for (int i = 0; i < also.length(); i++) para("· " + also.optString(i), FADE, 10);
+        }
+
+        button(saving ? "SAVING…" : left > 1 ? "SAVE · NEXT DAY" : "SAVE", v -> save(), "save");
+        row("skip this day", "", false, v -> skip(), "skip");
         View f = body.findViewWithTag(focus);
         if (f != null) f.requestFocus();
         else if (body.findViewWithTag("read:") != null) body.findViewWithTag("read:").requestFocus();
     }
 
+    /** Under the book picked: the page now, finished it?, and stars once finished. */
+    private void bookMore() {
+        add(page);
+        choice("finished it", "", finished, () -> { finished = !finished; render("fin"); }, "fin");
+        if (finished) {
+            LinearLayout five = new LinearLayout(this);
+            for (int i = 1; i <= 5; i++) {
+                final int n = i;
+                five.addView(pill(i <= stars ? "★" : "☆", i <= stars, () -> { stars = n; render("star:" + n); }, "star:" + i));
+            }
+            body.addView(five);
+            if (q.optBoolean("tracker")) para("goes into your book tracker", FADE, 9);
+        }
+    }
+
+    private static <T extends View> T detach(T v) {
+        if (v.getParent() != null) ((ViewGroup) v.getParent()).removeView(v);
+        return v;
+    }
+
     private void add(EditText e) {
-        if (e.getParent() != null) ((ViewGroup) e.getParent()).removeView(e);
+        detach(e);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.leftMargin = (int) (18 * d);
         body.addView(e, lp);
@@ -152,10 +225,10 @@ public class CheckinActivity extends ToolActivity {
         row((on ? "● " : "○ ") + left, right, on, v -> pick.run(), tag);
     }
 
-    /** A small box button; filled when it's the answer. */
+    /** A small box button, in a row of equals; filled when it's the answer. */
     private TextView pill(String s, boolean on, final Runnable pick, String tag) {
         TextView t = text(11, on ? PAPER : INK, on);
-        t.setText(on ? "● " + s : s);
+        t.setText(s);
         t.setGravity(Gravity.CENTER);
         t.setPadding(0, (int) (9 * d), 0, (int) (9 * d));
         android.graphics.drawable.StateListDrawable bg = new android.graphics.drawable.StateListDrawable();
@@ -191,17 +264,15 @@ public class CheckinActivity extends ToolActivity {
                     if ("+".equals(read) && t.isEmpty()) { toast("Type the book's title first"); title.requestFocus(); return; }
                     int pg = 0;
                     try { pg = Integer.parseInt(page.getText().toString().trim()); } catch (Exception ignored) {}
-                    a.put("read", new JSONObject().put("t", t).put("page", pg));
+                    a.put("read", new JSONObject().put("t", t).put("page", pg).put("finished", finished).put("stars", stars));
                 }
             }
-            if (!slots.isEmpty()) {
-                JSONObject w = new JSONObject();
-                JSONArray ws = q.optJSONArray("workout");
-                for (int i = 0; ws != null && i < ws.length(); i++) {          // only what changed from the sheet
-                    String s = ws.optJSONObject(i).optString("slot");
-                    if (slots.containsKey(s) && !slots.get(s).equals(ws.optJSONObject(i).optString("was"))) w.put(s, slots.get(s));
-                }
-                if (w.length() > 0) a.put("workout", w);
+            if (!slots.isEmpty()) a.put("workout", new JSONObject(slots));
+            JSONObject ex = q.optJSONObject("extra");
+            if (ex != null) {
+                String dr = drinks.getText().toString().trim(), we = weight.getText().toString().trim();
+                if (!dr.isEmpty() && !dr.equals(ex.optString("drinks"))) a.put("drinks", dr);
+                if (!we.isEmpty() && !we.equals(ex.optString("weight"))) a.put("weight", we);
             }
             JSONArray bs = q.optJSONArray("bible");
             if (bible != null && bs != null) {
@@ -214,6 +285,10 @@ public class CheckinActivity extends ToolActivity {
         } catch (Exception e) { toast("Couldn't save that"); }
     }
 
+    private void skip() {
+        try { send(new JSONObject().put("d", day).put("skip", true), "Skipped"); } catch (Exception ignored) {}
+    }
+
     private void send(final JSONObject a, final String said) {
         saving = true;
         render("save");
@@ -223,21 +298,19 @@ public class CheckinActivity extends ToolActivity {
             h.post(() -> {
                 saving = false;
                 if (r.has("error")) { toast(r.optString("error")); render("save"); return; }
-                toast(r.optBoolean("queued") ? said + " · the sheet gets it when there's signal" : said);
-                finish();
+                String more = r.optBoolean("queued") ? " · the sheet gets it when there's signal" : "";
+                if (r.has("book")) more += " · " + r.optString("book");
+                toast(said + more);
+                JSONArray pend = r.optJSONArray("pending");
+                if (pend != null && pend.length() > 0) load(pend.optString(0), pend.length());   // the next day missed
+                else finish();
             });
         }, "checkin-save").start();
     }
 
     @Override
     public void onBackPressed() {
-        Checkin.later(this);                                    // asks again next time (three times at most)
+        Checkin.later(this);                                    // asks again next time (three times a day at most)
         super.onBackPressed();
-    }
-
-    /** new JSONObject().put(…) without the checked exception. */
-    private static final class JSONObjectBuilder {
-        final JSONObject o = new JSONObject();
-        JSONObjectBuilder put(String k, Object v) { try { o.put(k, v); } catch (Exception ignored) {} return this; }
     }
 }

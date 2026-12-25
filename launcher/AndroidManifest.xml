@@ -116,6 +116,12 @@
             android:configChanges="orientation|screenSize|keyboardHidden|uiMode"
             android:theme="@android:style/Theme.NoTitleBar" />
 
+        <!-- The church year and the saints' days. -->
+        <activity
+            android:name=".ChurchActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:theme="@android:style/Theme.NoTitleBar" />
         <!-- Yesterday's check-in: reading, workouts, Bible. -->
         <activity
             android:name=".CheckinActivity"
