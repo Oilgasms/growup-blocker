@@ -320,6 +320,19 @@
   .hb .nudge { margin-top: 6px; font-size: 13px; }
   .hbkey i { vertical-align: -1px; margin: 0 3px 0 10px; } .hbkey i:first-child { margin-left: 0; }
   .hbq { margin-top: 10px; font-style: italic; }
+  #yir { position: fixed; inset: 0; background: rgba(233,232,227,.9); z-index: 20; display: flex; justify-content: center; align-items: flex-start; padding: 5vh 16px; overflow: auto; }
+  #yir .slip { width: 100%; max-width: 560px; background: var(--paper); padding: 26px 30px 30px; box-shadow: 0 2px 0 rgba(0,0,0,.06); }
+  #yir .big { font-size: 22px; letter-spacing: .2em; }
+  #yir .yrnav { display: flex; justify-content: space-between; } #yir .yrnav button { border: 0; box-shadow: none; background: none; color: var(--fade); padding: 2px; }
+  #yir .yrbig { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; text-align: center; }
+  #yir .yrbig b { display: block; font-size: 30px; } #yir .yrbig span { font-size: 11px; color: var(--fade); letter-spacing: .06em; }
+  #yir .yrwall { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; } #yir .yrwall img, #yir .yrwall .ph { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; }
+  #yir .yrbars { display: grid; grid-template-columns: repeat(12, 1fr); gap: 6px; align-items: end; height: 110px; text-align: center; font-size: 10px; }
+  #yir .yrbars div { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; }
+  #yir .yrbars i { width: 70%; background: var(--ink); display: block; min-height: 1px; } #yir .yrbars small { color: var(--fade); }
+  #essayQ { margin-bottom: 22px; } .eqadd { gap: 6px; margin-bottom: 8px; }
+  .eq { display: flex; gap: 12px; align-items: baseline; padding: 6px 0; border-bottom: 1px dashed #ccc; }
+  .eq a, .eq > span:first-child { flex: 1; min-width: 0; } .eq button { box-shadow: none; padding: 2px 8px; font-size: 12px; } .eq button.x { border: 0; background: none; color: var(--fade); }
   .recadd { gap: 6px; margin: 10px auto 0; max-width: 560px; flex-wrap: wrap; align-items: center; }
   .recadd input { min-width: 0; flex: 1 1 140px; } .recadd input[list] { flex: 2 1 240px; } .recadd .seg button { padding: 4px 8px; }
   .rcpt { --zig: 9px; background: #fff; max-width: 820px; margin: 8px auto 0; padding: 26px 26px 30px; position: relative;
@@ -617,6 +630,7 @@
   </div>
 
   <div class="lp hidden" data-p="words">
+    <div id="essayQ"></div>
     <div id="logWords"></div>
     <div class="msg" id="logWordsMsg"></div>
     <div id="logWordsDay"></div>
@@ -633,6 +647,7 @@
       <div class="rc-nav"><button id="dyPrev" type="button" title="the month before">◂</button><span id="dyMonth">…</span><button id="dyNext" type="button" title="the month after">▸</button></div>
       <div class="rc-opts">
         <span class="seg" id="dyKinds"><button data-k="all" class="on">ALL</button><button data-k="film">FILMS</button><button data-k="book">BOOKS</button><button data-k="song">MUSIC</button><button data-k="pod">PODS</button><button data-k="words">WORDS</button></span>
+        <button type="button" id="dyYear" title="your year in records and albums">THE YEAR IN RECORDS ▸</button>
       </div>
     </div>
     <div class="msg" id="dyMsg"></div>
@@ -1157,7 +1172,7 @@ function logShowPane(p) {
   for (const b of document.querySelectorAll("#logPanes button")) b.classList.toggle("on", b.dataset.p === p);
   for (const x of document.querySelectorAll("#logView .lp")) x.classList.toggle("hidden", x.dataset.p !== p);
   $("logBar").classList.toggle("hidden", p !== "work" || !$("logView").classList.contains("dirty"));
-  if (p === "words" && view === "logView") { wordsDraw(); wordsDay(logD || isoDay(new Date())); }
+  if (p === "words" && view === "logView") { wordsDraw(); wordsDay(logD || isoDay(new Date())); essayQDraw(); }
   if (p === "habits" && view === "logView") habitsDraw();
 }
 for (const b of document.querySelectorAll("#logPanes button")) b.onclick = () => logShowPane(b.dataset.p);
@@ -1304,9 +1319,9 @@ $("shNext").onclick = () => loadSheet(shAdd(shW, 7));
 
 // ---- the diary: a month of covers (films, books, songs, podcasts, essays, notes), printed like a receipt
 let dyM = null, dyData = null, dyKind = "all", dyMode = "month", dySel = null, dyInk = "colour", dyAdd = "essay";
-const DY_ORDER = { film: 0, book: 1, start: 2, read: 3, essay: 4, spin: 5, song: 6, pod: 7, note: 8 };
-const DY_WORD = { film: "FILM", book: "BOOK", start: "BEGUN", read: "READING", song: "SONGS", spin: "RECORD", pod: "POD", essay: "ESSAY", note: "NOTE" };
-const DY_GROUP = { all: null, film: ["film"], book: ["book", "start", "read"], song: ["spin", "song"], pod: ["pod"], words: ["essay", "note"] };
+const DY_ORDER = { film: 0, book: 1, start: 2, read: 3, essay: 4, spin: 5, album: 6, song: 7, pod: 8, note: 9 };
+const DY_WORD = { film: "FILM", book: "BOOK", start: "BEGUN", read: "READING", song: "SONGS", spin: "RECORD", album: "ALBUM", pod: "POD", essay: "ESSAY", note: "NOTE" };
+const DY_GROUP = { all: null, film: ["film"], book: ["book", "start", "read"], song: ["spin", "album", "song"], pod: ["pod"], words: ["essay", "note"] };
 const FMT = { vinyl: "VINYL", cd: "CD", tape: "TAPE" };
 const DY_WD = ["M", "TU", "W", "TH", "F", "SA", "SU"];
 function dyItems(d) {
@@ -1338,6 +1353,7 @@ function dyBest(d) {
   const it = (dyData.days[d] || []), out = [], of = (k) => it.filter(x => x.k === k);
   out.push(...of("film").sort((a, b) => (b.r || 0) - (a.r || 0)));                           // every film
   out.push(...of("spin"));                                                                      // every record put on
+  out.push(...of("album"));                                                                     // every whole album heard
   for (const sg of of("song")) {                                                                // every whole album, else the song on repeat
     if (sg.albums && sg.albums.length) for (const al of sg.albums) out.push({ k: "album", t: al.t, a: al.a, img: al.img, songs: al.songs, plays: al.plays });
     else out.push(sg);
@@ -1364,7 +1380,7 @@ function dyPop(cell, d) {
     if (pic.tagName === "IMG") pic.loading = "eager";
     t.append(pic, el("div", "w", DY_POPW[x.k] + (x.fav ? " ♥" : "") + (x.r ? "  " + dyStars(x.r) : "")));
     if (x.k !== "note") t.append(el("div", "t", x.t || ""));
-    const sub = x.k === "read" ? (x.first ? "started" : "day " + x.n + (x.of ? " of " + x.of : "")) + (x.pages ? " · " + x.pages + " pages" : "") : x.k === "album" ? (x.a || "") + " · " + x.songs + " songs" : x.k === "song" ? (x.a || "") + (x.n ? " · " + x.n + "× that day" : "") : x.k === "film" ? (x.y || "") : x.k === "spin" ? (x.a ? x.a + " · " : "") + (FMT[x.f] || "VINYL") : x.a || "";
+    const sub = x.k === "read" ? (x.first ? "started" : "day " + x.n + (x.of ? " of " + x.of : "")) + (x.pages ? " · " + x.pages + " pages" : "") : x.k === "album" ? (x.a || "") + " · " + (x.heard ? x.heard + (x.of ? " of " + x.of : "") : x.songs) + " songs" : x.k === "song" ? (x.a || "") + (x.n ? " · " + x.n + "× that day" : "") : x.k === "film" ? (x.y || "") : x.k === "spin" ? (x.a ? x.a + " · " : "") + (FMT[x.f] || "VINYL") : x.a || "";
     if (sub) t.append(el("div", "a", String(sub)));
     pop.append(t);
   });
@@ -1448,7 +1464,7 @@ function dyDraw() {
   const plays = all.reduce((s, d) => s + dyData.days[d].filter(x => x.k === "song").reduce((a, x) => a + (x.all || 0), 0), 0);
   const pagesRead = all.reduce((s, d) => s + dyData.days[d].filter(x => x.k === "read").reduce((a, x) => a + (x.pages || 0), 0), 0);
   const onTheGo = new Set(all.flatMap(d => dyData.days[d].filter(x => x.k === "read").map(x => x.t))).size;
-  const bits = [[count("film"), "film", "films"], [count("book"), "book finished", "books finished"], [onTheGo, "book on the go", "books on the go"], [pagesRead, "page", "pages"], [count("essay"), "essay", "essays"], [count("pod"), "episode", "episodes"], [count("spin"), "record", "records"], [plays, "song", "songs"], [count("note"), "note", "notes"]].filter(b => b[0]);
+  const bits = [[count("film"), "film", "films"], [count("book"), "book finished", "books finished"], [onTheGo, "book on the go", "books on the go"], [pagesRead, "page", "pages"], [count("essay"), "essay", "essays"], [count("pod"), "episode", "episodes"], [count("spin"), "record", "records"], [count("album"), "whole album", "whole albums"], [plays, "song", "songs"], [count("note"), "note", "notes"]].filter(b => b[0]);
   $("dyFoot").textContent = bits.map(b => b[0] + " " + (b[0] === 1 ? b[1] : b[2])).join(" · ").toUpperCase() || "A QUIET MONTH";
   dyReceipt(); dyFavs();
 }
@@ -1465,6 +1481,7 @@ function dyVerdict(it) {
   if (has("essay")) return "SOMETHING TO THINK ABOUT";
   if (has("spin") > 1) return "A STACK OF RECORDS";
   if (has("spin")) return "A NEEDLE DROP";
+  if (has("album")) return "THE WHOLE RECORD";
   if (songs > 40) return "THE SPEAKERS GOT HOT";
   if (has("pod") > 1) return "ALL EARS";
   if (songs) return "A SOUNDTRACK";
@@ -1491,6 +1508,7 @@ function dyReceipt() {
     row.append(el("span", "q", String(qty)), name, el("span", null, x.r ? dyStars(x.r) : x.fav ? "♥" : x.rw ? "AGAIN" : ""));
     if (x.k === "read") row.append(el("span", "sub", (x.first ? "started today" : "day " + x.n + (x.of ? " of " + x.of : "")) + (x.pages ? " · pages " + x.from + " to " + x.to : "") + (x.a ? " · by " + x.a : "")));
     else if (x.k === "spin") row.append(el("span", "sub", (x.a ? "by " + x.a + " · " : "") + "on " + (FMT[x.f] || "VINYL")));
+    else if (x.k === "album") row.append(el("span", "sub", (x.a ? "by " + x.a + " · " : "") + "the whole thing · " + x.heard + (x.of ? " of " + x.of : "") + " songs"));
     else if (x.a && x.k !== "song") row.append(el("span", "sub", (x.k === "pod" ? "" : "by ") + x.a));
 
     if (x.k === "song") for (const al of (x.albums || [])) { const tr = el("span", "tr"); tr.append(el("span", null, "◎"), el("b", null, "WHOLE ALBUM: " + al.t + (al.a ? " — " + al.a : "") + " (" + al.songs + " songs)")); row.append(tr); }
@@ -1609,6 +1627,7 @@ async function loadDiary(month) {
   catch (e) { $("dyMsg").className = "msg bad"; $("dyMsg").textContent = e.message; }
 }
 const dyShift = (n) => { const [y, m] = dyM.split("-").map(Number), d = new Date(y, m - 1 + n, 1); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); };
+$("dyYear").onclick = () => yearInRecords(Number((dyM || "").slice(0, 4)) || new Date().getFullYear());
 $("dyPrev").onclick = () => { dySel = null; loadDiary(dyShift(-1)); };
 $("dyNext").onclick = () => { dySel = null; loadDiary(dyShift(1)); };
 for (const b of document.querySelectorAll("#dyKinds button")) b.onclick = () => { dyKind = b.dataset.k; for (const x of b.parentNode.children) x.classList.toggle("on", x === b); if (dyData) dyDraw(); };
@@ -2227,12 +2246,83 @@ function recordForm(d, done) {
   return f;
 }
 
+// THE YEAR IN RECORDS: vinyl, CDs, tapes and whole albums heard, printed as one long receipt
+async function yearInRecords(y) {
+  y = y || new Date().getFullYear();
+  document.querySelectorAll("#yir").forEach(x => x.remove());
+  const box = el("div"); box.id = "yir"; const slip = el("div", "slip rcpt"); box.append(slip); document.body.append(box);
+  const close = () => box.remove();
+  box.addEventListener("click", e => { if (e.target === box) close(); });
+  document.addEventListener("keydown", function esc(e) { if (e.key === "Escape") { close(); document.removeEventListener("keydown", esc); } });
+  slip.append(el("p", "rc-c", "PRINTING…"));
+  let Y; try { Y = (await api("/api/records/year?y=" + y)).year; } catch (e) { slip.textContent = e.message; return; }
+  slip.textContent = "";
+  const nav = el("div", "yrnav"), prev = el("button", null, "◂ " + (y - 1)), next = el("button", null, (y + 1) + " ▸");
+  prev.type = next.type = "button"; prev.onclick = () => yearInRecords(y - 1); next.onclick = () => yearInRecords(y + 1);
+  if (y >= new Date().getFullYear()) next.style.visibility = "hidden";
+  nav.append(prev, el("span"), next); slip.append(nav);
+  const head = el("div", "rc-c"); head.append(el("b", "big", y + " IN RECORDS"), el("br"), "WHAT WENT ROUND, START TO FINISH"); slip.append(head, el("div", "rc-rule"));
+  if (!Y.spins && !Y.listens) { slip.append(el("p", "rc-c", "NOTHING ON THE TURNTABLE YET. PUT ONE ON."), el("div", "rc-rule")); }
+  else {
+    const big = el("div", "yrbig");
+    for (const [n, w] of [[Y.spins, "on the turntable"], [Y.listens, "whole albums streamed"], [Y.albums, "different albums"], [Y.days, "days with a record"]]) { const b = el("div"); b.append(el("b", null, String(n || 0)), el("span", null, w)); big.append(b); }
+    slip.append(big, el("div", "rc-rule"));
+    const wall = el("div", "yrwall");
+    for (const t of (Y.top || []).filter(t => t.img).slice(0, 12)) { const i = dyPic(t); i.title = t.t + " · " + t.n + "×"; wall.append(i); }
+    if (wall.childNodes.length) slip.append(wall, el("div", "rc-rule"));
+    slip.append(el("div", "rc-c", "THE MOST PLAYED"));
+    (Y.top || []).slice(0, 10).forEach((t, i) => {
+      const row = el("div", "rc-it"), name = el("span");
+      name.append(el("span", "k", t.f === "streamed" ? "ALBUM" : (FMT[t.f] || "VINYL")), t.t);
+      row.append(el("span", "q", (i + 1) + "."), name, el("span", null, t.n + "×"));
+      if (t.a) row.append(el("span", "sub", "by " + t.a + " · first " + new Date(t.first + "T12:00:00").toLocaleDateString([], { month: "short", day: "numeric" })));
+      slip.append(row);
+    });
+    slip.append(el("div", "rc-rule"), el("div", "rc-c", "MONTH BY MONTH"));
+    const mx = Math.max(1, ...Y.months), bars = el("div", "yrbars"), MO = "JFMAMJJASOND";
+    Y.months.forEach((n, i) => { const c = el("div"); const b = el("i"); b.style.height = Math.round(70 * n / mx) + "px"; b.title = n + " that month"; c.append(el("small", null, n ? String(n) : ""), b, el("span", null, MO[i])); bars.append(c); });
+    slip.append(bars, el("div", "rc-rule"));
+    const line = (a, b) => { if (!b && b !== 0) return; const t = el("div", "rc-total"); t.append(el("span", null, a), el("span", "lead"), el("span", null, String(b))); slip.append(t); };
+    for (const [f, n] of Object.entries(Y.formats || {})) line(f === "streamed" ? "STREAMED, START TO FINISH" : "ON " + (FMT[f] || f.toUpperCase()), n);
+    if (Y.artist) line("MOST PLAYED ARTIST", Y.artist.toUpperCase() + " (" + Y.artistN + ")");
+    if (Y.fresh) line("NEW TO YOU THIS YEAR", Y.fresh);
+    if (Y.first) line("FIRST OF THE YEAR", Y.first.toUpperCase());
+    if (Y.bigD) line("THE BIG DAY", new Date(Y.bigD + "T12:00:00").toLocaleDateString([], { month: "short", day: "numeric" }).toUpperCase() + " · " + Y.bigN + " RECORDS");
+    slip.append(el("div", "rc-rule"));
+  }
+  slip.append(el("div", "rc-c", "LISTEN TO THE WHOLE THING"));
+}
+
+// LOG ▸ ESSAY · NOTE ▸ TO READ: essays saved for later; "read it" puts one in the diary today
+async function essayQDraw() {
+  const box = $("essayQ"); let r;
+  try { r = await api("/api/essays"); } catch (e) { box.textContent = ""; return; }
+  box.textContent = "";
+  const h = el("h1", "sect", "TO READ "), st = r.stats || {};
+  h.append(el("span", "note", st.week ? st.week + " read this week · " + st.month + " this month" : st.month ? st.month + " read this month · none yet this week, no rush" : "save the long ones for a slow hour"));
+  const f = el("form", "row eqadd"), t = el("input"), go = el("button", null, "SAVE FOR LATER");
+  t.placeholder = "a link, or a title"; t.className = "grow1"; f.append(t, go);
+  f.addEventListener("submit", async (e) => { e.preventDefault(); const v = t.value.trim(); if (!v) return;
+    await api("/api/essays", /^https?:\/\//.test(v) ? { url: v } : { t: v }).catch(() => {}); essayQDraw(); });
+  box.append(h, f);
+  for (const x of r.essays || []) {
+    const row = el("div", "eq"), name = x.url ? el("a", null, x.t) : el("span", null, x.t);
+    if (x.url) { name.href = x.url; name.target = "_blank"; name.rel = "noopener"; }
+    const days = Math.floor((Date.now() - (x.at || Date.now())) / 864e5);
+    const rd = el("button", null, "read it ✓"), rm = el("button", "x", "✕"); rd.type = rm.type = "button";
+    rd.onclick = async () => { rd.disabled = true; await api("/api/essays", { op: "read", id: x.id, d: isoDay(new Date()) }).catch(() => {}); essayQDraw(); };
+    rm.onclick = async () => { await api("/api/essays", { op: "remove", id: x.id }).catch(() => {}); essayQDraw(); };
+    row.append(name, el("span", "note", days > 0 ? "saved " + days + (days === 1 ? " day" : " days") + " ago" : "saved today"), rd, rm);
+    box.append(row);
+  }
+}
+
 let ckShown = "";
 async function checkin(day) {
   let q; try { q = await api("/api/checkin?sheet=0" + (day ? "&d=" + day : "")); } catch (e) { return; }
   if (!day) { if (!q.pending || !q.pending.length || ckShown === q.pending[0]) return; day = q.pending[0]; ckShown = day;
     try { q = await api("/api/checkin?sheet=0&d=" + day); } catch (e) { return; } }
-  const a = { read: q.read ? q.read.t : null, workout: {}, bible: null, finished: false, stars: 0, recs: new Set(), newRec: false, fmt: "vinyl" };
+  const a = { read: q.read ? q.read.t : null, workout: {}, bible: null, finished: false, stars: 0, recs: new Set(), newRec: false, fmt: "vinyl", ess: new Set(), newEss: false };
   const box = el("div"); box.id = "ck";
   const slip = el("div", "slip"); box.append(slip);
   document.querySelectorAll("#ck").forEach(x => x.remove());
@@ -2245,6 +2335,7 @@ async function checkin(day) {
   const page = input("page now (optional)", "number", "170px"), title = input("the book's title", "text"); title.style.flex = "1";
   const drinks = input("drinks", "number", "110px"), weight = input("weight", "number", "110px"); weight.step = "0.1";
   const recAlbum = input("album", "text"), recArtist = input("artist", "text"); recAlbum.style.flex = "1";
+  const essayT = input("its title, or the link", "text"); essayT.style.flex = "1";
   const left = (q.pending || []).length;
   function draw() {
     slip.textContent = "";
@@ -2307,6 +2398,13 @@ async function checkin(day) {
       for (const k of Object.keys(FMT)) fo.append(opt(FMT[k], a.fmt === k, () => { a.fmt = k; }));
       slip.append(fo);
     }
+    slip.append(el("h3", "", "AN ESSAY?"));
+    const eo = el("div", "opts");
+    (q.essays || []).forEach((x, i) => eo.append(opt(x.t, a.ess.has(i), () => { a.ess.has(i) ? a.ess.delete(i) : a.ess.add(i); })));
+    eo.append(opt((q.essays || []).length ? "+ a different one" : "+ I read one", a.newEss, () => { a.newEss = !a.newEss; }));
+    slip.append(eo);
+    if (a.newEss) { const m = el("div", "more"); m.append(essayT); slip.append(m); }
+    else if (!q.essayWeek && (q.essays || []).length && !a.ess.size) slip.append(el("p", "note", "none this week yet · no rush: “" + q.essays[0].t + "” will keep"));
     if ((q.also || []).length) {
       slip.append(el("h3", "", "ALSO " + (q.yesterday ? "YESTERDAY" : q.label.slice(0, 3))));
       for (const x of q.also) slip.append(el("p", "note", "· " + x));
@@ -2335,6 +2433,9 @@ async function checkin(day) {
       const recs = [...a.recs].map(i => q.shelf[i]).map(x => ({ t: x.t, a: x.a, f: x.f }));
       if (a.newRec && recAlbum.value.trim()) recs.push({ t: recAlbum.value.trim(), a: recArtist.value.trim(), f: a.fmt });
       if (recs.length) body.records = recs;
+      const ess = [...a.ess].map(i => ({ id: q.essays[i].id }));
+      if (a.newEss && essayT.value.trim()) ess.push({ t: essayT.value.trim() });
+      if (ess.length) body.essays = ess;
       if (q.extra) {
         if (drinks.value.trim() && drinks.value.trim() !== (q.extra.drinks || "")) body.drinks = drinks.value.trim();
         if (weight.value.trim() && weight.value.trim() !== (q.extra.weight || "")) body.weight = weight.value.trim();
@@ -2345,11 +2446,11 @@ async function checkin(day) {
     try {
       const r = await api("/api/checkin", body);
       if (r.pending && r.pending.length) { close(); checkin(r.pending[0]); }   // the next day missed
-      else if (r.habits && r.habits.length) tracker(r.habits);                  // caught up: the payoff
+      else if ((r.habits && r.habits.length) || (r.essays && (r.essays.month || r.essays.waiting))) tracker(r.habits || [], r.essays);       // caught up: the payoff
       else close();
     } catch (e) { go.disabled = false; go.textContent = "SAVE"; slip.lastChild.textContent = e.message; }
   }
-  function tracker(hs) {
+  function tracker(hs, es) {
     slip.textContent = "";
     slip.append(el("h2", "", "CHECKED IN ✓"), el("div", "when", "the last four weeks · ● did it ○ didn't – rest"));
     const nudge = [];
@@ -2358,6 +2459,11 @@ async function checkin(day) {
       slip.append(el("div", "dots", habitDots(h.cells, h.from)));
       slip.append(el("p", "note", h.month + (h.month === 1 ? " vote" : " votes") + " this month for: I'm " + h.who + (h.best > h.run && h.best > 2 ? " · best run " + h.best : "")));
       if (h.missed) nudge.push((h.twice ? "twice now · " : "") + h.name.toLowerCase() + ": just " + h.easy + " today");
+    }
+    if (es && (es.month || es.waiting)) {
+      slip.append(el("h3", "", "ESSAYS"));
+      slip.append(el("p", "note", (es.week ? es.week + " this week · " : "") + es.month + " in the last month" + (es.waiting ? " · " + es.waiting + " waiting for you" : "")));
+      if (!es.week && es.waiting) slip.append(el("p", "nudge", "One a week is plenty. Something slow for the weekend?"));
     }
     if (nudge.length) {
       slip.append(el("h3", "", "NEVER MISS TWICE"));

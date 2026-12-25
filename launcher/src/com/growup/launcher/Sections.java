@@ -36,6 +36,7 @@ final class Sections {
             {"nearmap", "Directory: printed mini map of the place"},
             {"daylight", "Home: daylight ticker (minutes gained or lost today)"},
             {"churchyear", "Home: the church year (Advent, Christmas, Lent, Easter…) with its colour"},
+            {"essaynudge", "Home: on weekends, an essay you saved (only if you haven't read one that week)"},
             {"sabbath", "Sabbath: Saturday sunset to Sunday sunset only messages come through; the rest waits till after"},
             {"sabbathsunday", "Sabbath: all of Sunday instead (midnight to midnight)"},
             {"birthdays", "Home: birthdays from your contacts, this week"},

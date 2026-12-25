@@ -160,12 +160,25 @@ final class Diary {
                 if (al == null) albums.put(ak, al = new JSONObject().put("t", nm[2]).put("a", nm[1]).put("songs", 0).put("plays", 0).put("img", songImg(nm[0], nm[1])));
                 al.put("songs", al.optInt("songs") + 1).put("plays", al.optInt("plays") + t.getValue()[0]);
             }
-            JSONArray whole = new JSONArray();
-            for (JSONObject al : albums.values()) if (al.optInt("songs") >= 5) whole.put(al);
+            JSONArray whole = new JSONArray();                                 // whole albums: their own entries now (Albums)
             JSONObject top = tracks.getJSONObject(0);
             put(days, e.getKey(), new JSONObject().put("k", "song").put("t", top.optString("t")).put("a", top.optString("a"))
                     .put("n", top.optInt("n")).put("all", all).put("songs", ts.size()).put("tracks", tracks).put("albums", whole)
                     .put("img", whole.length() > 0 ? whole.getJSONObject(0).optString("img") : top.optString("img")));
+        }
+
+        // whole albums heard (70% of the songs, each 70% heard: see Albums)
+        Albums.settle(c, android.os.Looper.myLooper() != android.os.Looper.getMainLooper());   // no network on the UI thread
+        JSONObject heardAll = Albums.all(c);
+        for (java.util.Iterator<String> it = heardAll.keys(); it.hasNext(); ) {
+            String d = it.next();
+            if (!d.startsWith(month)) continue;
+            JSONArray a = heardAll.getJSONArray(d);
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject x = a.getJSONObject(i);
+                put(days, d, new JSONObject().put("k", "album").put("t", x.optString("t")).put("a", x.optString("a"))
+                        .put("heard", x.optInt("heard")).put("of", x.optInt("of")).put("img", x.optString("img")));
+            }
         }
 
         // records you put on (vinyl, CDs, tapes)
@@ -260,6 +273,19 @@ final class Diary {
     }
 
     // ---- your own: a note for the day, essays you read (a heart for favourites)
+    /** How many of your own entries of kind k from day `from` (yyyy-MM-dd) on. */
+    static int countSince(Context c, String k, String from) {
+        int n = 0;
+        JSONObject all = entries(c);
+        for (java.util.Iterator<String> it = all.keys(); it.hasNext(); ) {
+            String d = it.next();
+            if (d.compareTo(from) < 0) continue;
+            JSONArray a = all.optJSONArray(d);
+            for (int i = 0; a != null && i < a.length(); i++) if (k.equals(a.optJSONObject(i).optString("k"))) n++;
+        }
+        return n;
+    }
+
     private static JSONObject entries(Context c) {
         try { return new JSONObject(prefs(c).getString("entries", "{}")); } catch (Exception e) { return new JSONObject(); }
     }

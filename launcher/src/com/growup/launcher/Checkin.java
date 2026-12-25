@@ -90,6 +90,9 @@ final class Checkin {
             JSONArray shelf = Records.shelf(c), few = new JSONArray(), spun = Records.on(c, d);
             for (int i = 0; i < shelf.length() && few.length() < 4; i++) few.put(shelf.getJSONObject(i));
             out.put("shelf", few).put("spun", spun);
+            JSONArray q = Essays.queue(c), wait = new JSONArray();
+            for (int i = 0; i < q.length() && wait.length() < 3; i++) wait.put(q.getJSONObject(i));
+            out.put("essays", wait).put("essayWeek", Essays.readSince(c, 7));
             out.put("tracker", BookTracker.setUp(c));
             int local = BibleActivity.ticks(c, cal(d));          // readings ticked in the phone's Bible that day
             if (sheet && Relay.url(c) != null) {
@@ -154,6 +157,7 @@ final class Checkin {
                     case "pod": if (++pods <= 3) out.put("heard " + t + (x.optString("a").isEmpty() ? "" : " · " + x.optString("a"))); break;
                     case "song": out.put("on repeat: " + t + (x.optString("a").isEmpty() ? "" : " · " + x.optString("a"))); break;
                     case "book": out.put("finished " + t); break;
+                    case "album": out.put("whole album: " + t + (x.optString("a").isEmpty() ? "" : " · " + x.optString("a"))); break;
                     case "note": out.put("note: " + (t.isEmpty() ? x.optString("text") : t)); break;
                     case "essay": out.put("read " + t); break;
                 }
@@ -214,6 +218,13 @@ final class Checkin {
                 JSONObject x = recs.optJSONObject(i);
                 if (x != null) Records.add(c, d, x.optString("t"), x.optString("a"), x.optString("f"));
             }
+            JSONArray es = in.optJSONArray("essays");                          // essays read that day: off the list, into the diary
+            for (int i = 0; es != null && i < es.length(); i++) {
+                JSONObject x = es.optJSONObject(i);
+                if (x == null) continue;
+                if (!x.optString("id").isEmpty()) Essays.read(c, x.optString("id"), d);
+                else Essays.readNew(c, x.optString("t"), x.optString("url"), "", d);
+            }
             JSONObject save = new JSONObject().put("d", d);
             boolean any = false;
             JSONObject w = in.optJSONObject("workout");
@@ -248,7 +259,7 @@ final class Checkin {
             if (r.has("error")) return r;
             done(c, d, "yes");
             out.put("queued", r.optBoolean("queued")).put("pending", new JSONArray(pending(c)));
-            if (out.optJSONArray("pending").length() == 0) out.put("habits", Habits.board(c, 28));   // the payoff: the tracker
+            if (out.optJSONArray("pending").length() == 0) out.put("habits", Habits.board(c, 28)).put("essays", Essays.stats(c));   // the payoff
             return out;
         } catch (Exception e) {
             return Desk.err("The phone couldn't save that.");

@@ -39,7 +39,9 @@ public class CheckinActivity extends ToolActivity {
     private boolean[] bible;
     private EditText page, title, drinks, weight, recAlbum, recArtist;
     private final java.util.Set<Integer> recs = new java.util.TreeSet<>();   // shelf records put on that day
-    private boolean newRec;
+    private boolean newRec, newEssay;
+    private final java.util.Set<Integer> essays = new java.util.TreeSet<>();   // saved essays read that day
+    private EditText essayT;
     private String recFmt = "vinyl";
     private boolean saving;
 
@@ -56,6 +58,7 @@ public class CheckinActivity extends ToolActivity {
         weight = field("weight", InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL, "weight");
         recAlbum = field("album", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS, "recAlbum");
         recArtist = field("artist", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS, "recArtist");
+        essayT = field("its title, or the link", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, "essayT");
         List<String> pend = Checkin.pending(this);
         if (pend.isEmpty()) {                                    // all caught up: the tracker instead
             JSONArray hs = Habits.board(this, 28);
@@ -70,8 +73,8 @@ public class CheckinActivity extends ToolActivity {
         day = d;
         left = n;
         read = null; finished = false; stars = 0; slots.clear(); bible = null; sheetLoading = true;
-        recs.clear(); newRec = false;
-        for (EditText e : new EditText[]{page, title, drinks, weight, recAlbum, recArtist}) e.setText("");
+        recs.clear(); newRec = false; essays.clear(); newEssay = false;
+        for (EditText e : new EditText[]{page, title, drinks, weight, recAlbum, recArtist, essayT}) e.setText("");
         q = Checkin.questions(this, day, false);
         render("read:");
         final String asked = d;
@@ -212,6 +215,18 @@ public class CheckinActivity extends ToolActivity {
             body.addView(three);
         }
 
+        // AN ESSAY? gently: what's waiting, or one that wasn't on the list
+        JSONArray ew = q.optJSONArray("essays");
+        label("AN ESSAY?");
+        for (int i = 0; ew != null && i < ew.length(); i++) {
+            final int k = i;
+            choice(ew.optJSONObject(i).optString("t"), "read it", essays.contains(k), () -> { if (!essays.remove(k)) essays.add(k); render("es:" + k); }, "es:" + k);
+        }
+        choice((ew != null && ew.length() > 0) ? "+ a different one" : "+ I read one", "", newEssay, () -> { newEssay = !newEssay; render("es:+"); }, "es:+");
+        if (newEssay) add(essayT);
+        if (q.optInt("essayWeek") == 0 && ew != null && ew.length() > 0 && !newEssay && essays.isEmpty())
+            para("none this week yet · no rush: “" + ew.optJSONObject(0).optString("t") + "” will keep", FADE, 9);
+
         // ALSO: what the phone kept by itself
         JSONArray also = q.optJSONArray("also");
         if (also != null && also.length() > 0) {
@@ -278,6 +293,10 @@ public class CheckinActivity extends ToolActivity {
             if (newRec && recAlbum.getText().toString().trim().length() > 0)
                 rs.put(new JSONObject().put("t", recAlbum.getText().toString().trim()).put("a", recArtist.getText().toString().trim()).put("f", recFmt));
             if (rs.length() > 0) a.put("records", rs);
+            JSONArray es = new JSONArray(), ew = q.optJSONArray("essays");
+            for (int k : essays) es.put(new JSONObject().put("id", ew.optJSONObject(k).optString("id")));
+            if (newEssay && essayT.getText().toString().trim().length() > 0) es.put(new JSONObject().put("t", essayT.getText().toString().trim()));
+            if (es.length() > 0) a.put("essays", es);
             JSONObject ex = q.optJSONObject("extra");
             if (ex != null) {
                 String dr = drinks.getText().toString().trim(), we = weight.getText().toString().trim();
@@ -313,7 +332,8 @@ public class CheckinActivity extends ToolActivity {
                 toast(said + more);
                 JSONArray pend = r.optJSONArray("pending");
                 if (pend != null && pend.length() > 0) load(pend.optString(0), pend.length());   // the next day missed
-                else if (r.optJSONArray("habits") != null && r.optJSONArray("habits").length() > 0) tracker(r.optJSONArray("habits"));
+                else if (r.optJSONArray("habits") != null && (r.optJSONArray("habits").length() > 0
+                        || r.optJSONObject("essays") != null && (r.optJSONObject("essays").optInt("month") > 0 || r.optJSONObject("essays").optInt("waiting") > 0))) { essayStats = r.optJSONObject("essays"); tracker(r.optJSONArray("habits")); }
                 else finish();
             });
         }, "checkin-save").start();
@@ -324,6 +344,7 @@ public class CheckinActivity extends ToolActivity {
      * the month's votes for who you're becoming, and for anything missed yesterday the two-minute version for today.
      */
     private boolean done;
+    private JSONObject essayStats;
 
     void tracker(JSONArray hs) {
         done = true;
@@ -343,6 +364,13 @@ public class CheckinActivity extends ToolActivity {
                     + (h.optInt("best") > run && h.optInt("best") > 2 ? " · best run " + h.optInt("best") : ""), FADE, 9);
             if (h.optBoolean("missed")) nudge.add((h.optBoolean("twice") ? "twice now · " : "") + h.optString("name").toLowerCase(java.util.Locale.US)
                     + ": just " + h.optString("easy") + " today");
+        }
+        JSONObject es = essayStats != null ? essayStats : Essays.stats(this);
+        if (es.optInt("month") > 0 || es.optInt("waiting") > 0) {
+            label("ESSAYS");
+            int w = es.optInt("week"), m = es.optInt("month"), waiting = es.optInt("waiting");
+            para((w > 0 ? w + " this week · " : "") + m + " in the last month" + (waiting > 0 ? " · " + waiting + " waiting for you" : ""), FADE, 9);
+            if (w == 0 && waiting > 0) para("One a week is plenty. Something slow for the weekend?", INK, 10);
         }
         if (!nudge.isEmpty()) {
             label("NEVER MISS TWICE");

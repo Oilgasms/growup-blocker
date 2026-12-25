@@ -635,7 +635,13 @@ public class LauncherActivity extends Activity {
         checkinView.setTypeface(Fonts.monoBold(this));
         checkinView.setVisibility(View.GONE);
         checkinView.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View x) { CheckinActivity.open(LauncherActivity.this); }
+            public void onClick(View x) {
+                Object url = checkinView.getTag(R_ESSAY);                // the weekend essay: open it to read
+                if (url instanceof String && ((String) url).startsWith("http")) {
+                    try { startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse((String) url))); return; } catch (Exception ignored) {}
+                }
+                CheckinActivity.open(LauncherActivity.this);
+            }
         });
         dpad(checkinView, INK, "checkin");
         col.addView(checkinView);
@@ -1293,6 +1299,7 @@ public class LauncherActivity extends Activity {
             public void onClick(View x) { showNowPlaying(); }
         });
         mediaBox.addView(dpad(line, INK, "media:line"));
+        if (Sections.on(this, "mixtape")) albumLine(mc);
 
         buildPlayPage(mc, playing, pkg);
         showPlayPage(true);
@@ -3590,6 +3597,41 @@ public class LauncherActivity extends Activity {
         glanceView.setVisibility(View.VISIBLE);
     }
 
+    /**
+     * Under the song: how far into the album you are today. "ALBUM ●●●●○○○ 4 OF 10 · 3 MORE TO COUNT", then
+     * "✓ WHOLE ALBUM" once 70% of its songs are heard. The song count is looked up once, in the background.
+     */
+    private String albumAsked = "";
+    private static final int R_ESSAY = 0x7f0f0e55;                  // a view tag key (any id-shaped int)
+
+    private void albumLine(final MediaController mc) {
+        org.json.JSONObject pr = Albums.progress(this, mc);
+        if (pr == null) return;
+        final String album = pr.optString("album"), artist = pr.optString("artist");
+        if (pr.optInt("of") == 0 && !albumAsked.equals(album)) {
+            albumAsked = album;
+            final Context app = getApplicationContext();
+            new Thread(() -> { if (Albums.total(app, album, artist, 0, true) > 0) handler.post(this::refreshMedia); }, "album-n").start();
+        }
+        int heard = pr.optInt("heard"), need = pr.optInt("need"), of = pr.optInt("of");
+        StringBuilder s = new StringBuilder();
+        if (pr.optBoolean("counted")) s.append("✓ WHOLE ALBUM · ").append(heard).append(of > 0 ? " OF " + of : "").append(" SONGS");
+        else {
+            s.append("ALBUM ");
+            int dots = of > 0 ? of : need;
+            for (int i = 0; i < Math.min(dots, 20); i++) s.append(i < heard ? '●' : i < need ? '○' : '·');
+            int left = need - heard;
+            s.append("  ").append(left).append(left == 1 ? " MORE SONG" : " MORE SONGS").append(" TO COUNT");
+        }
+        TextView t = make(8.5f * HOME_K, pr.optBoolean("counted") ? INK : FADE);
+        t.setText(s);
+        t.setLetterSpacing(0.12f);
+        t.setGravity(Gravity.CENTER);
+        t.setSingleLine(true);
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        mediaBox.addView(t);
+    }
+
     /** The season of the church year, its colour as a dot; great days in ink. */
     private void renderChurch() {
         if (churchView == null) return;
@@ -3630,7 +3672,15 @@ public class LauncherActivity extends Activity {
             return;
         }
         java.util.List<String> nudge = Sections.on(this, "checkin") ? Habits.nudges(this) : new java.util.ArrayList<String>();
-        if (nudge.isEmpty()) { checkinView.setVisibility(View.GONE); return; }     // never miss twice: the easy version, today
+        checkinView.setTag(R_ESSAY, null);
+        if (nudge.isEmpty()) {                                         // the weekend: an essay that's waiting, gently
+            org.json.JSONObject es = Sections.on(this, "essaynudge") ? Essays.nudge(this) : null;
+            if (es == null) { checkinView.setVisibility(View.GONE); return; }
+            checkinView.setText(es.optString("line"));
+            checkinView.setTag(R_ESSAY, es.optString("url"));
+            checkinView.setVisibility(View.VISIBLE);
+            return;
+        }
         checkinView.setText("NEVER MISS TWICE · " + android.text.TextUtils.join(" · ", nudge).toUpperCase(Locale.US));
         checkinView.setVisibility(View.VISIBLE);
     }

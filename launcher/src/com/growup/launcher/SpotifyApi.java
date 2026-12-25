@@ -176,6 +176,23 @@ final class SpotifyApi {
         return out;
     }
 
+    /** How many songs the album has (Spotify's own count); 0 if it can't say or you're signed out. */
+    static int albumTracks(Context c, String album, String artist) {
+        try {
+            Result r = api(c, "GET", "/search?type=album&limit=5&q=" + enc("album:" + album + (artist.isEmpty() ? "" : " artist:" + artist)), null);
+            if (r.code != 200) return 0;
+            JSONArray al = items(new JSONObject(r.body), "albums");
+            int first = 0;
+            for (int i = 0; i < al.length(); i++) {
+                JSONObject a = al.optJSONObject(i);
+                if (a == null) continue;
+                if (first == 0) first = a.optInt("total_tracks");
+                if (a.optString("name").equalsIgnoreCase(album)) return a.optInt("total_tracks");
+            }
+            return first;
+        } catch (Exception e) { return 0; }
+    }
+
     /** Your playlists, newest-touched first (also kept for the desk). */
     static List<Item> playlists(Context c) throws Exception {
         Result r = api(c, "GET", "/me/playlists?limit=30", null);

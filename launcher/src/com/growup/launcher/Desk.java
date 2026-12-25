@@ -52,6 +52,19 @@ final class Desk {
             case "/api/checkin":                                          // yesterday's reading, workouts, Bible
                 if (post) return Checkin.answer(c, in);
                 return Checkin.questions(c, p.containsKey("d") ? p.get("d") : Checkin.yesterday(), !"0".equals(p.get("sheet")));
+            case "/api/essays":                                             // essays to read; read one; save one
+                if (post) {
+                    String op = in.optString("op");
+                    if (op.equals("remove")) return Essays.remove(c, in.optString("id"));
+                    if (op.equals("read")) return Essays.read(c, in.optString("id"), in.optString("d", Records.today()));
+                    return Essays.save(c, in.optString("t"), in.optString("url"), in.optString("a"));
+                }
+                return ok().put("essays", Essays.queue(c)).put("stats", Essays.stats(c));
+            case "/api/records/year": {                                     // the year in records and albums
+                int y = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR);
+                try { y = Integer.parseInt(p.get("y")); } catch (Exception ignored) {}
+                return ok().put("year", Albums.year(c, y));
+            }
             case "/api/records":                                             // vinyl, CDs, tapes: the shelf; a play
                 if (!post) return ok().put("shelf", Records.shelf(c)).put("today", Records.today());
                 if ("remove".equals(in.optString("op"))) return Records.remove(c, in.optString("d"), in.optString("id"));
