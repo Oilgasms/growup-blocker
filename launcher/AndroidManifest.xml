@@ -120,6 +120,7 @@
         <activity
             android:name=".RingActivity"
             android:exported="false"
+            android:directBootAware="true"
             android:launchMode="singleTask"
             android:taskAffinity="com.growup.launcher.ring"
             android:excludeFromRecents="true"
@@ -345,9 +346,15 @@
                 android:value="Serves the owner's texts to their own computer on the local Wi-Fi while turned on" />
         </service>
 
+        <!-- The aurora knock: about hourly with the network, quiet in daylight. -->
+        <service
+            android:name=".SkyWatch"
+            android:permission="android.permission.BIND_JOB_SERVICE"
+            android:exported="false" />
         <receiver android:name=".Focus" android:exported="false" />
-        <receiver android:name=".Clock$Boot" android:exported="true">
+        <receiver android:name=".Clock$Boot" android:exported="true" android:directBootAware="true">
             <intent-filter>
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.TIME_SET" />
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />

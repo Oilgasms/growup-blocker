@@ -32,14 +32,18 @@ final class Backup {
 
     static String make(Context c) throws Exception {
         JSONObject prefs = new JSONObject();
-        File[] files = prefsDir(c).listFiles();
-        if (files != null) for (File f : files) {
+        java.util.List<File> files = new java.util.ArrayList<>();
+        for (File dir : new File[]{prefsDir(c), Clock.deviceDir(c)}) {   // the clock's file sits in device storage
+            File[] fs = dir.listFiles();
+            if (fs != null) files.addAll(java.util.Arrays.asList(fs));
+        }
+        for (File f : files) {
             String n = f.getName();
             if (!n.endsWith(".xml")) continue;
             n = n.substring(0, n.length() - 4);
             if (SKIP.contains(n)) continue;
             JSONObject one = new JSONObject();
-            for (Map.Entry<String, ?> e : c.getSharedPreferences(n, Context.MODE_PRIVATE).getAll().entrySet()) {
+            for (Map.Entry<String, ?> e : Clock.prefs(c, n).getAll().entrySet()) {
                 Object v = e.getValue();
                 String t = v instanceof Boolean ? "b" : v instanceof Integer ? "i" : v instanceof Long ? "l"
                         : v instanceof Float ? "f" : v instanceof String ? "s" : v instanceof Set ? "set" : null;
@@ -73,7 +77,7 @@ final class Backup {
             if (SKIP.contains(n) || !n.matches("[A-Za-z0-9_.\\-]{1,80}")) continue;
             JSONObject one = prefs.optJSONObject(n);
             if (one == null) continue;
-            SharedPreferences.Editor ed = c.getSharedPreferences(n, Context.MODE_PRIVATE).edit().clear();
+            SharedPreferences.Editor ed = Clock.prefs(c, n).edit().clear();
             for (Iterator<String> ks = one.keys(); ks.hasNext(); ) {
                 String k = ks.next();
                 JSONArray tv = one.optJSONArray(k);
@@ -95,9 +99,11 @@ final class Backup {
                 }
                 keys++;
             }
+            if (n.equals(Clock.PREFS)) ed.putBoolean("moved", true);   // it lives in device storage already
             ed.commit();
             files++;
         }
+        try { Clock.schedule(c); } catch (Exception ignored) {}         // the restored alarms, set
         if (notes != null) for (Iterator<String> it = notes.keys(); it.hasNext(); ) {
             String n = it.next();
             if (!n.matches("[A-Za-z0-9_.\\-]{1,80}\\.txt")) continue;

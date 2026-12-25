@@ -22,6 +22,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.text.SimpleDateFormat;
@@ -81,6 +82,11 @@ public class RingActivity extends Activity {
         super.onNewIntent(i);
         take(i);
         build();
+        if (slipShown) {                                          // it had gone quiet for the slip: ring again
+            slipShown = false;
+            startSound();
+            h.postDelayed(giveUp, 10 * 60_000L);
+        }
     }
 
     /** What rang: a once-alarm turns itself off, a timer is done; the rest gets set again. */
@@ -136,7 +142,11 @@ public class RingActivity extends Activity {
         col.addView(space, new LinearLayout.LayoutParams(1, 0, 1f));
 
         TextView stop = button("STOP", true);
-        stop.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { stop(); } });
+        stop.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                if (morning()) { silence(); slip(); } else stop();   // a morning alarm: the day's slip, then off
+            }
+        });
         col.addView(stop, lp(64));
         boolean timer = kind.equals("timer");
         TextView again = button(timer ? "+1 min" : "snooze 9 min", false);
@@ -189,22 +199,40 @@ public class RingActivity extends Activity {
         return t;
     }
 
+    /**
+     * The alarm sound, coming up slowly. If the chosen sound won't play (a deleted file, or the phone just
+     * restarted and hasn't been unlocked), the phone's default alarm, then its ringtone; and if none will,
+     * beeps on the alarm channel, which always work. An alarm never rings silent.
+     */
     private void startSound() {
-        try {
-            Uri u = RingtoneManager.getActualDefaultRingtoneUri(this, RingtoneManager.TYPE_ALARM);
-            if (u == null) u = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
-            if (u == null) u = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
-            player = new MediaPlayer();
-            player.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
-            player.setDataSource(this, u);
-            player.setLooping(true);
-            player.setVolume(volume, volume);
-            player.prepare();
-            player.start();
-            h.postDelayed(louder, 1500);
-        } catch (Exception e) {
-            player = null;
+        Uri[] tries = {
+                safeUri(RingtoneManager.TYPE_ALARM, true),
+                RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM),
+                RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
+                RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)};
+        for (Uri u : tries) {
+            if (u == null) continue;
+            try {
+                player = new MediaPlayer();
+                player.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+                player.setDataSource(this, u);
+                player.setLooping(true);
+                player.setVolume(volume, volume);
+                player.prepare();
+                player.start();
+                h.postDelayed(louder, 1500);
+                break;
+            } catch (Exception e) {
+                try { if (player != null) player.release(); } catch (Exception ignored) {}
+                player = null;
+            }
+        }
+        if (player == null) {
+            try {
+                tone = new android.media.ToneGenerator(android.media.AudioManager.STREAM_ALARM, 100);
+                h.post(beep);
+            } catch (Exception ignored) {}
         }
         try {
             vib = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
@@ -213,16 +241,157 @@ public class RingActivity extends Activity {
         } catch (Exception ignored) {}
     }
 
+    private android.media.ToneGenerator tone;
+
+    /** The last resort: two beeps a second and a half. */
+    private final Runnable beep = new Runnable() {
+        public void run() {
+            try { if (tone != null) tone.startTone(android.media.ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 600); } catch (Exception ignored) {}
+            h.postDelayed(this, 1500);
+        }
+    };
+
+    private Uri safeUri(int type, boolean actual) {
+        try { return actual ? RingtoneManager.getActualDefaultRingtoneUri(this, type) : RingtoneManager.getDefaultUri(type); }
+        catch (Exception e) { return null; }
+    }
+
     private void stop() {
-        h.removeCallbacksAndMessages(null);
-        try { if (player != null) { player.stop(); player.release(); } } catch (Exception ignored) {}
-        player = null;
-        try { if (vib != null) vib.cancel(); } catch (Exception ignored) {}
+        silence();
         finish();
     }
 
+    /** Sound, buzz and timers off; the screen stays. */
+    private void silence() {
+        h.removeCallbacksAndMessages(null);
+        try { if (tone != null) tone.release(); } catch (Exception ignored) {}
+        tone = null;
+        try { if (player != null) { player.stop(); player.release(); } } catch (Exception ignored) {}
+        player = null;
+        try { if (vib != null) vib.cancel(); } catch (Exception ignored) {}
+    }
+
+    // ---------------------------------------------------------------- the morning slip
+    private boolean slipShown;
+
+    /** An alarm (not a timer or snooze-turned-timer) stopped between 3 and 11 in the morning, phone unlocked once. */
+    private boolean morning() {
+        if (!kind.equals("alarm") || !Sections.on(this, "morningslip")) return false;
+        int hr = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+        android.os.UserManager um = getSystemService(android.os.UserManager.class);
+        return hr >= 3 && hr < 11 && (um == null || um.isUserUnlocked());
+    }
+
+    /** A short printed slip for the day: weather, light, what's on, who's having a birthday, the list. */
+    private void slip() {
+        slipShown = true;
+        Calendar now = Calendar.getInstance();
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setBackgroundColor(PAPER);
+        int p = (int) (22 * d);
+        col.setPadding(p, (int) (40 * d), p, p);
+        slipCol = col;
+
+        TextView hi = text(17, INK, true);
+        hi.setLetterSpacing(0.18f);
+        hi.setGravity(Gravity.CENTER);
+        hi.setText("GOOD MORNING");
+        col.addView(hi);
+        TextView day = text(10.5f, FADE, false);
+        day.setGravity(Gravity.CENTER);
+        day.setLetterSpacing(0.12f);
+        int doy = now.get(Calendar.DAY_OF_YEAR), len = now.getActualMaximum(Calendar.DAY_OF_YEAR);
+        day.setText((new SimpleDateFormat("EEEE d MMMM", Locale.US).format(now.getTime()) + " · day " + doy + " of " + len)
+                .toUpperCase(Locale.US));
+        day.setPadding(0, (int) (4 * d), 0, (int) (10 * d));
+        col.addView(day);
+        col.addView(new Room.Rule(this, true), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (8 * d)));
+
+        android.content.SharedPreferences w = Weather.prefs(this);
+        if (w.getLong("at", 0) > System.currentTimeMillis() - 12 * 3600_000L) {
+            int code = w.getInt("code", -1), pop = w.getInt("pop", 0);
+            slipLine(w.getInt("temp", 0) + "° " + Weather.symbol(code) + " " + Weather.condition(code).toLowerCase(Locale.US),
+                    "feels " + w.getInt("feels", 0) + "°", INK);
+            slipLine("high " + w.getInt("hi", 0) + "° · low " + w.getInt("lo", 0) + "°",
+                    pop >= 30 ? pop + "% " + (w.getInt("hi", 0) <= 0 ? "snow" : "rain") : "", FADE);
+        }
+        slipLine(Daylight.line(now, Config.LATITUDE).toLowerCase(Locale.US), "", FADE);
+
+        java.util.List<CalendarActivity.Ev> evs = CalendarActivity.upcoming(this, 1);
+        if (!evs.isEmpty()) {
+            slipHead("TODAY");
+            int n = 0;
+            for (CalendarActivity.Ev e : evs) {
+                if (++n > 4) break;
+                slipLine(String.format(Locale.US, "%-8s", e.allDay ? "all day" : Clock.hm(hour(e.begin), minute(e.begin))) + " " + e.title, "", INK);
+            }
+        }
+        java.util.List<Birthdays.One> bd = Sections.on(this, "birthdays") ? Birthdays.soon(this, 2) : new java.util.ArrayList<Birthdays.One>();
+        for (Birthdays.One o : bd) slipLine("birthday", o.line().toLowerCase(Locale.US), o.inDays == 0 ? Voicemail.Lamp.RED : INK);
+
+        java.util.List<Todos.Item> todo = new java.util.ArrayList<>();
+        for (Todos.Item t : Todos.load(this)) if (!t.done) todo.add(t);
+        if (!todo.isEmpty()) {
+            slipHead("ON THE LIST · " + todo.size());
+            for (int i = 0; i < Math.min(3, todo.size()); i++) slipLine("[ ] " + todo.get(i).text, "", INK);
+            if (todo.size() > 3) slipLine("    and " + (todo.size() - 3) + " more", "", FADE);
+        }
+
+        col.addView(new Room.Rule(this, true), slipGap(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (8 * d))));
+        TextView go = button("START THE DAY", true);
+        go.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { finish(); } });
+        col.addView(go, slipGap(lp(56)));
+        ScrollView sv = new ScrollView(this);
+        sv.setFillViewport(true);
+        sv.addView(col);
+        setContentView(sv);
+        go.requestFocus();
+        h.postDelayed(new Runnable() { public void run() { finish(); } }, 3 * 60_000L);   // left on the nightstand: away
+    }
+
+    private LinearLayout slipCol;
+
+    private LinearLayout.LayoutParams slipGap(LinearLayout.LayoutParams lp) { lp.topMargin = (int) (18 * d); return lp; }
+
+    /** "left ........ right" on the slip. */
+    private void slipLine(String left, String right, int colour) {
+        LinearLayout row = new LinearLayout(this);
+        row.setPadding(0, (int) (3 * d), 0, (int) (3 * d));
+        TextView l = text(11, colour, false);
+        l.setText(left);
+        PixelIcons.apply(l);                                          // the weather symbol, printed
+        l.setSingleLine(right.isEmpty() ? false : true);
+        row.addView(l, new LinearLayout.LayoutParams(right.isEmpty() ? ViewGroup.LayoutParams.MATCH_PARENT : ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+        if (!right.isEmpty()) {
+            TextView r = text(11, colour, false);
+            r.setText(right);
+            r.setGravity(Gravity.END);
+            r.setSingleLine(true);
+            r.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            rp.leftMargin = (int) (12 * d);
+            row.addView(r, rp);
+        }
+        slipCol.addView(row);
+    }
+
+    private void slipHead(String s) {
+        TextView t = text(10, INK, true);
+        t.setLetterSpacing(0.2f);
+        t.setText(s);
+        t.setPadding(0, (int) (14 * d), 0, (int) (4 * d));
+        slipCol.addView(t);
+        slipCol.addView(new Room.Rule(this, false), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (5 * d)));
+    }
+
+    private static int hour(long t) { Calendar c = Calendar.getInstance(); c.setTimeInMillis(t); return c.get(Calendar.HOUR_OF_DAY); }
+    private static int minute(long t) { Calendar c = Calendar.getInstance(); c.setTimeInMillis(t); return c.get(Calendar.MINUTE); }
+
     @Override
     public boolean onKeyDown(int code, KeyEvent e) {
+        if (slipShown && code == KeyEvent.KEYCODE_BACK) { finish(); return true; }            // the slip: back closes it
         if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE) return true;   // no accidental dismiss
         return super.onKeyDown(code, e);
     }
@@ -234,6 +403,7 @@ public class RingActivity extends Activity {
     protected void onDestroy() {
         super.onDestroy();
         h.removeCallbacksAndMessages(null);
+        try { if (tone != null) tone.release(); } catch (Exception ignored) {}
         try { if (player != null) player.release(); } catch (Exception ignored) {}
         try { if (vib != null) vib.cancel(); } catch (Exception ignored) {}
     }

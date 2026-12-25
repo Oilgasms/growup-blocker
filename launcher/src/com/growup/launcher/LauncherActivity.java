@@ -94,7 +94,8 @@ public class LauncherActivity extends Activity {
     private TextView clockView, dateView, alarmView, screenView, torchView;
     private static boolean webWarm;
     private LinearLayout screenBox, todoBox, usedBox, askBox, alarmBox, spotifyBox;
-    private TextView glanceView, daylightView, focusView;
+    private TextView glanceView, daylightView, focusView, skyView;
+    private LinearLayout birthdayBox;
     private View timerView, focusRowView, quickView;
     private LinearLayout hockeyBox, f1Box, filmsBox, rollBox;
     private String lastPrintedSong = "";
@@ -242,6 +243,8 @@ public class LauncherActivity extends Activity {
         super.onResume();
         if (Sections.on(this, "overworld") != (world != null)) { recreate(); return; }   // the map ticked on or off in setup
         Log.flushSoon(this);                 // (a log save that couldn't get through earlier)
+        SkyWatch.arm(this);                  // (the aurora knock: on or off with its setup tick)
+        Birthdays.forget();                  // (contacts may have changed while away)
         Mixtape.share(this);                 // (to the relay, once a day, for the town's record corner)
         resumed = true;
         armNightstand();
@@ -294,7 +297,10 @@ public class LauncherActivity extends Activity {
         }
         if (Weather.isStale(this)) {
             Weather.refresh(this, new Runnable() {
-                public void run() { handler.post(new Runnable() { public void run() { renderWeather(); } }); }
+                public void run() {
+                    SkyWatch.knock(getApplicationContext());
+                    handler.post(new Runnable() { public void run() { renderWeather(); renderSky(); } });
+                }
             });
         }
         IntentFilter f = new IntentFilter(Intent.ACTION_TIME_TICK);
@@ -589,6 +595,21 @@ public class LauncherActivity extends Activity {
         alarmView.setGravity(Gravity.CENTER);
         alarmView.setVisibility(View.GONE);
         col.addView(alarmView);
+
+        skyView = make(9.5f * HOME_K, RED);                          // "AURORA LIKELY TONIGHT · KP 4.3 · 20% CLOUD"
+        skyView.setLetterSpacing(0.2f);
+        skyView.setGravity(Gravity.CENTER);
+        skyView.setTypeface(Fonts.monoBold(this));
+        skyView.setVisibility(View.GONE);
+        skyView.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View x) { showPage(WEATHER); }
+        });
+        dpad(skyView, RED, "sky");
+        col.addView(skyView);
+
+        birthdayBox = new LinearLayout(this);                        // "BIRTHDAY · MOM · TODAY": OK opens them
+        birthdayBox.setOrientation(LinearLayout.VERTICAL);
+        col.addView(birthdayBox);
 
         focusView = make(9.5f * HOME_K, INK);
         focusView.setLetterSpacing(0.2f);
@@ -1011,7 +1032,10 @@ public class LauncherActivity extends Activity {
             public void onClick(View x) {
                 Toast.makeText(LauncherActivity.this, "Updating weather…", Toast.LENGTH_SHORT).show();
                 Weather.refresh(LauncherActivity.this, new Runnable() {
-                    public void run() { handler.post(new Runnable() { public void run() { renderWeather(); } }); }
+                    public void run() {
+                        SkyWatch.knock(getApplicationContext());
+                        handler.post(new Runnable() { public void run() { renderWeather(); renderSky(); } });
+                    }
                 });
             }
         });
@@ -1050,6 +1074,8 @@ public class LauncherActivity extends Activity {
         String alarm = nextAlarm();
         alarmView.setText(alarm);
         alarmView.setVisibility(alarm.isEmpty() ? View.GONE : View.VISIBLE);
+        renderSky();
+        renderBirthdays();
 
         homeAppsBox.removeAllViews();
         boolean first = true;
@@ -3521,6 +3547,41 @@ public class LauncherActivity extends Activity {
         glanceView.setVisibility(View.VISIBLE);
     }
 
+    /** A red line on HOME on a night worth stepping outside for. */
+    private void renderSky() {
+        String s = Sections.on(this, "aurora") ? SkyWatch.tonight(this) : null;
+        skyView.setText(s == null ? "" : s);
+        skyView.setVisibility(s == null ? View.GONE : View.VISIBLE);
+    }
+
+    private String birthdaysShown = "";
+
+    /** This week's birthdays from contacts; today's in red. OK opens the person, ready to call or text. */
+    private void renderBirthdays() {
+        java.util.List<Birthdays.One> list = Sections.on(this, "birthdays") ? Birthdays.soon(this, 7) : new java.util.ArrayList<Birthdays.One>();
+        StringBuilder key = new StringBuilder();
+        for (Birthdays.One o : list) key.append(o.id).append(o.inDays).append(';');
+        if (key.toString().equals(birthdaysShown)) return;          // unchanged: leave focus alone
+        birthdaysShown = key.toString();
+        birthdayBox.removeAllViews();
+        int shown = 0;
+        for (final Birthdays.One o : list) {
+            if (++shown > 3) break;
+            TextView t = make(9.5f * HOME_K, o.inDays == 0 ? RED : FADE);
+            t.setLetterSpacing(0.2f);
+            t.setGravity(Gravity.CENTER);
+            if (o.inDays == 0) t.setTypeface(Fonts.monoBold(this));
+            t.setText("BIRTHDAY · " + o.line());
+            t.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View x) {
+                    go(new Intent(LauncherActivity.this, ContactsActivity.class).putExtra("id", o.id));
+                }
+            });
+            dpad(t, o.inDays == 0 ? RED : INK, "birthday:" + o.id);
+            birthdayBox.addView(t);
+        }
+    }
+
     /** "FOCUS · MIN  25 · 50 · 90": Do Not Disturb for that long, then back on by itself. */
     private View focusRow() {
         return boxRow("FOCUS · NO PINGS · MIN", Config.FOCUS, new IntAction() {
@@ -4274,7 +4335,10 @@ public class LauncherActivity extends Activity {
             public void onClick(View x) {
                 Toast.makeText(LauncherActivity.this, "Updating weather…", Toast.LENGTH_SHORT).show();
                 Weather.refresh(LauncherActivity.this, new Runnable() {
-                    public void run() { handler.post(new Runnable() { public void run() { renderWeather(); } }); }
+                    public void run() {
+                        SkyWatch.knock(getApplicationContext());
+                        handler.post(new Runnable() { public void run() { renderWeather(); renderSky(); } });
+                    }
                 });
             }
         });

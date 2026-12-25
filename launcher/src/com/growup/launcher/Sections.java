@@ -34,12 +34,15 @@ final class Sections {
             {"rollcolour", "Colour: roll + raccoon + fox (Thermo-Autochrome); maps get a red route + blue pins"},
             {"nearmap", "Directory: printed mini map of the place"},
             {"daylight", "Home: daylight ticker (minutes gained or lost today)"},
+            {"birthdays", "Home: birthdays from your contacts, this week"},
+            {"morningslip", "Stopping a morning alarm prints the day's slip: weather, light, what's on, the list"},
             {"dreamphoto", "Charging screen: a photo from the roll each day"},
             {"nightstand", "Charging clock after 20s idle on the charger"},
             {"#WEATHER PAGE", ""},
             {"hourly", "Hourly"},
             {"moon", "Moon"},
             {"aurora", "Aurora + tonight's cloud"},
+            {"auroraknock", "Aurora knock: one notification on a dark night worth stepping out for"},
             {"days", "7 days"},
             {"nearby", "Nearby towns"},
             {"#INBOX + APPS", ""},
@@ -57,7 +60,11 @@ final class Sections {
     private static final java.util.Set<String> OFF = new java.util.HashSet<String>(java.util.Arrays.asList("overworld"));
 
     static boolean on(Context c, String key) {
-        return c.getSharedPreferences(ReaderActivity.PREFS, Context.MODE_PRIVATE).getBoolean("show_" + key, !OFF.contains(key));
+        try {
+            return c.getSharedPreferences(ReaderActivity.PREFS, Context.MODE_PRIVATE).getBoolean("show_" + key, !OFF.contains(key));
+        } catch (IllegalStateException locked) {           // an alarm ringing before the phone's first unlock
+            return !OFF.contains(key);
+        }
     }
 
     static void set(Context c, String key, boolean on) {

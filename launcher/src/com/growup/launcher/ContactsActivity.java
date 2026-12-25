@@ -84,7 +84,14 @@ public class ContactsActivity extends ToolActivity {
         if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[]{Manifest.permission.READ_CONTACTS, Manifest.permission.READ_CALL_LOG,
                     Manifest.permission.CALL_PHONE, Manifest.permission.WRITE_CONTACTS}, ASK);
-        else home();
+        else first();
+    }
+
+    /** The list, or straight to one person when asked (a birthday on Home). */
+    private void first() {
+        home();
+        long id = getIntent().getLongExtra("id", -1);
+        if (id >= 0) person(id);
     }
 
     @Override
@@ -96,7 +103,7 @@ public class ContactsActivity extends ToolActivity {
     @Override
     public void onRequestPermissionsResult(int req, String[] p, int[] r) {
         if (req != ASK) return;
-        if (checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) home();
+        if (checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) first();
         else {
             top("Contacts", "needs permission");
             para("Needs contacts access.", INK, 11);

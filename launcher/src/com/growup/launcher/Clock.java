@@ -11,6 +11,7 @@ import android.os.Build;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.List;
@@ -46,7 +47,33 @@ final class Clock {
         long remaining(long now) { return left >= 0 ? left : Math.max(0, ends - now); }
     }
 
-    private static SharedPreferences p(Context c) { return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
+    private static SharedPreferences p(Context c) { return prefs(c, PREFS); }
+
+    private static volatile boolean moved;
+
+    /**
+     * Settings files by name; the clock's own lives in the phone's device storage, which can be read before the
+     * phone is first unlocked: after a restart in the night (an update), the alarms are set again and ring
+     * without waiting for your PIN. The first time, the old file is moved over.
+     */
+    static SharedPreferences prefs(Context c, String name) {
+        if (!PREFS.equals(name)) return c.getSharedPreferences(name, Context.MODE_PRIVATE);
+        Context dc = c.createDeviceProtectedStorageContext();
+        if (!moved) {
+            try {
+                SharedPreferences dp = dc.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+                if (!dp.getBoolean("moved", false)) {
+                    if (!dc.moveSharedPreferencesFrom(c, PREFS)) throw new IllegalStateException("locked");
+                    dc.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("moved", true).commit();
+                }
+                moved = true;
+            } catch (Exception ignored) {}                     // still locked: the old file moves after unlocking
+        }
+        return dc.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    }
+
+    /** Where the device-storage settings files are (for backups). */
+    static File deviceDir(Context c) { return new File(c.createDeviceProtectedStorageContext().getDataDir(), "shared_prefs"); }
 
     static int nextId(Context c) {
         int id = p(c).getInt("id", 1);
@@ -331,7 +358,7 @@ final class Clock {
     /** After a restart, a clock change or an update: set everything again. */
     public static class Boot extends BroadcastReceiver {
         @Override public void onReceive(Context c, Intent i) {
-            schedule(c);
+            schedule(c);                                     // works before unlocking too (device storage)
             String a = i == null ? "" : String.valueOf(i.getAction());
             if (a.equals(Intent.ACTION_BOOT_COMPLETED) || a.equals(Intent.ACTION_MY_PACKAGE_REPLACED)) TextsServer.restore(c);
         }
