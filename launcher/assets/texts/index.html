@@ -491,7 +491,7 @@
   <button class="tab" data-v="notesView">NOTES</button>
   <button class="tab" data-v="dropView">SEND</button>
   <button class="tab" data-v="readView">READ &amp; WATCH</button>
-  <button class="tab" data-v="logView">LOG</button>
+  <button class="tab" data-v="logView" title="Your workout and Bible sheets, a day or a week at a time">SHEETS</button>
   <button class="tab" data-v="diaryView">DIARY</button>
   <span class="grow"></span>
   <button id="logDay" title="Log today, or change a day this week">✓ LOG</button>
@@ -2494,6 +2494,20 @@ async function checkin(day, byHand) {
       if (!bNote.dataset.set && !q.loading) { bNote.value = q.bibleNote || ""; bNote.dataset.set = 1; }
       const bm = el("div", "more"); bm.append(bNote); slip.append(bm);
     }
+    if (q.draw) {
+      slip.append(el("h3", "", "DREW?"));
+      const dro = el("div", "opts");
+      dro.append(opt("no", a.drew === false, () => { a.drew = false; }), opt("yes", a.drew === true, () => { a.drew = true; }));
+      slip.append(dro);
+    }
+    // records and essays: one line, unless they're in use for this day
+    if (!(a.extras || (q.spun || []).length || a.recs.size || a.more.length || a.newRec || a.ess.size || a.newEss)) {
+      slip.append(el("h3", "", "ALSO"));
+      const xo = el("div", "opts"), w = (q.essays || []).length;
+      xo.append(opt("+ a record, or an essay", false, () => { a.extras = true; }));
+      slip.append(xo);
+      if (w && !q.essayWeek) slip.append(el("p", "note", w + (w > 1 ? " essays" : " essay") + " waiting · no rush"));
+    } else {
     slip.append(el("h3", "", "RECORDS?"));
     for (const x of q.spun || []) slip.append(el("p", "note", "✓ " + x.t + (x.a ? " · " + x.a : "") + " · " + (FMT[x.f] || "VINYL").toLowerCase()));
     const ro2 = el("div", "opts");
@@ -2510,12 +2524,6 @@ async function checkin(day, byHand) {
       again.onclick = () => { const x = recFind.get(); if (!x) { recFind.focus(); return; } a.more.push({ ...x, f: a.fmt }); recFind.reset(); draw(); recFind.focus(); };
       slip.append(fo, again);
     }
-    if (q.draw) {
-      slip.append(el("h3", "", "DREW?"));
-      const dro = el("div", "opts");
-      dro.append(opt("no", a.drew === false, () => { a.drew = false; }), opt("yes", a.drew === true, () => { a.drew = true; }));
-      slip.append(dro);
-    }
     slip.append(el("h3", "", "AN ESSAY?"));
     const eo = el("div", "opts");
     (q.essays || []).forEach((x, i) => eo.append(opt(x.t, a.ess.has(i), () => { a.ess.has(i) ? a.ess.delete(i) : a.ess.add(i); })));
@@ -2523,6 +2531,7 @@ async function checkin(day, byHand) {
     slip.append(eo);
     if (a.newEss) { const m = el("div", "more"); m.append(essayT); slip.append(m); }
     else if (!q.essayWeek && (q.essays || []).length && !a.ess.size) slip.append(el("p", "note", "none this week yet · no rush: “" + q.essays[0].t + "” will keep"));
+    }
     if ((q.pods || []).length) {
       slip.append(el("h3", "", "PODCASTS"));
       for (const p of q.pods) {

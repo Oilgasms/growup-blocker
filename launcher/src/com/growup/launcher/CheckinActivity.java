@@ -50,6 +50,7 @@ public class CheckinActivity extends ToolActivity {
     private EditText essayT;
     private String recFmt = "vinyl";
     private boolean saving;
+    private boolean extras;                                                 // records and essays opened up
 
     static void open(Context c) {
         c.startActivity(new Intent(c, CheckinActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP));
@@ -95,7 +96,7 @@ public class CheckinActivity extends ToolActivity {
         day = d;
         left = n;
         read = null; finished = false; stars = 0; slots.clear(); bible = null; sheetLoading = true;
-        recs.clear(); newRec = false; essays.clear(); newEssay = false; drew = null;
+        recs.clear(); newRec = false; essays.clear(); newEssay = false; drew = null; extras = false;
         for (EditText e : new EditText[]{page, title, drinks, weight, essayT, extraWhat, bibleNote}) e.setText("");
         extraSlot = null;
         recFind.clear();
@@ -245,8 +246,25 @@ public class CheckinActivity extends ToolActivity {
             add(bibleNote);
         }
 
-        // RECORDS? vinyl, CDs, tapes: the music the phone can't hear
+        // DREW? in the notebook
+        JSONObject dr = q.optJSONObject("draw");
+        if (dr != null) {
+            label("DREW?");
+            if (drew == null && dr.optBoolean("did")) drew = true;
+            choice("no", "", Boolean.FALSE.equals(drew), () -> { drew = false; render("dr:no"); }, "dr:no");
+            choice("yes", "", Boolean.TRUE.equals(drew), () -> { drew = true; render("dr:yes"); }, "dr:yes");
+        }
+
+        // records and essays: folded into one line, unless they're in use for this day
         JSONArray shelf = q.optJSONArray("shelf"), spun = q.optJSONArray("spun");
+        boolean showExtras = extras || (spun != null && spun.length() > 0) || !recs.isEmpty() || !moreRecs.isEmpty() || newRec || !essays.isEmpty() || newEssay;
+        if (!showExtras) {
+            label("ALSO");
+            JSONArray wait = q.optJSONArray("essays");                     // the gentle essay nudge stays in sight
+            String hint = wait != null && wait.length() > 0 && q.optInt("essayWeek") == 0 ? wait.length() + (wait.length() > 1 ? " essays" : " essay") + " waiting" : "";
+            choice("+ a record, or an essay", hint, false, () -> { extras = true; render("rec:+"); }, "extras");
+        } else {
+        // RECORDS? vinyl, CDs, tapes: the music the phone can't hear
         label("RECORDS?");
         for (int i = 0; spun != null && i < spun.length(); i++) {
             JSONObject x = spun.optJSONObject(i);
@@ -279,15 +297,6 @@ public class CheckinActivity extends ToolActivity {
             }, "rec:again");
         }
 
-        // DREW? in the notebook
-        JSONObject dr = q.optJSONObject("draw");
-        if (dr != null) {
-            label("DREW?");
-            if (drew == null && dr.optBoolean("did")) drew = true;
-            choice("no", "", Boolean.FALSE.equals(drew), () -> { drew = false; render("dr:no"); }, "dr:no");
-            choice("yes", "", Boolean.TRUE.equals(drew), () -> { drew = true; render("dr:yes"); }, "dr:yes");
-        }
-
         // AN ESSAY? gently: what's waiting, or one that wasn't on the list
         JSONArray ew = q.optJSONArray("essays");
         label("AN ESSAY?");
@@ -299,6 +308,8 @@ public class CheckinActivity extends ToolActivity {
         if (newEssay) add(essayT);
         if (q.optInt("essayWeek") == 0 && ew != null && ew.length() > 0 && !newEssay && essays.isEmpty())
             para("none this week yet · no rush: “" + ew.optJSONObject(0).optString("t") + "” will keep", FADE, 9);
+
+        }
 
         // PODCASTS: what you heard (70% or more), and a line on each if you like
         JSONArray pods = q.optJSONArray("pods");
