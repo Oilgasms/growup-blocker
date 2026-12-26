@@ -65,12 +65,21 @@ final class Checkin {
 
     static boolean open(Context c) { return !pending(c).isEmpty(); }
 
-    /** Pops up by itself: something to answer, and not put off three times today. */
-    static boolean popUp(Context c) { return open(c) && p(c).getInt("later_" + day(0), 0) < 3; }
+    /** The days the phone asks about: pending, less the ones you handed to the computer. */
+    static List<String> onPhone(Context c) {
+        List<String> out = new ArrayList<>();
+        for (String d : pending(c)) if (!p(c).contains("pc_" + d)) out.add(d);
+        return out;
+    }
 
-    static void later(Context c) {
-        String k = "later_" + day(0);
-        p(c).edit().putInt(k, p(c).getInt(k, 0) + 1).apply();
+    /** Pops up by itself on the phone: something to answer that wasn't handed to the computer. */
+    static boolean popUp(Context c) { return !onPhone(c).isEmpty(); }
+
+    /** Dismissed on the phone: these days are the computer's to ask about now. */
+    static void toComputer(Context c) {
+        SharedPreferences.Editor e = p(c).edit();
+        for (String d : pending(c)) e.putBoolean("pc_" + d, true);
+        e.apply();
     }
 
     /** What to ask about day d. With `sheet`, also what your sheets hold for it (network: not the UI thread). */
@@ -286,7 +295,7 @@ final class Checkin {
         SharedPreferences.Editor e = p(c).edit().putString("a_" + d, how);
         String old = day(-40);
         for (String k : p(c).getAll().keySet())                     // forget days over a month old
-            if ((k.startsWith("a_") || k.startsWith("later_")) && k.substring(k.indexOf('_') + 1).compareTo(old) < 0) e.remove(k);
+            if ((k.startsWith("a_") || k.startsWith("later_") || k.startsWith("pc_")) && k.substring(k.indexOf('_') + 1).compareTo(old) < 0) e.remove(k);
         e.apply();
     }
 }

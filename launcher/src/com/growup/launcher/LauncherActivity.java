@@ -246,7 +246,7 @@ public class LauncherActivity extends Activity {
         SkyWatch.arm(this);                  // (the aurora knock: on or off with its setup tick)
         Sabbath.arm(this);                   // (the sabbath bell, and a note if it began while away)
         Sabbath.greet(this);
-        if (Sections.on(this, "checkinphone") && Checkin.popUp(this) && !checkinAsked.equals(Checkin.yesterday())) {   // first open of the day: yesterday?
+        if (Checkin.popUp(this) && !checkinAsked.equals(Checkin.yesterday())) {   // first open of the day: yesterday?
             checkinAsked = Checkin.yesterday();
             handler.postDelayed(new Runnable() {
                 public void run() { if (resumed && Checkin.popUp(LauncherActivity.this)) CheckinActivity.open(LauncherActivity.this); }
@@ -3665,7 +3665,7 @@ public class LauncherActivity extends Activity {
 
     /** "YESTERDAY · CHECK IN ▸" on HOME while it's still to answer. */
     private void renderCheckin() {
-        int n = Sections.on(this, "checkinphone") ? Checkin.pending(this).size() : 0;   // off: the computer asks
+        int n = Checkin.onPhone(this).size();                          // days handed to the computer aren't asked here
         if (n > 0) {
             checkinView.setText(n > 1 ? "CHECK IN · " + n + " DAYS TO CATCH UP ▸" : "YESTERDAY · CHECK IN ▸");
             checkinView.setVisibility(View.VISIBLE);

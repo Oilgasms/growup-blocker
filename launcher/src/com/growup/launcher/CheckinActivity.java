@@ -63,7 +63,7 @@ public class CheckinActivity extends ToolActivity {
         weight = field("weight", InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL, "weight");
         recFind = new RecordFinder(this, "rf", this::render);
         essayT = field("its title, or the link", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, "essayT");
-        List<String> pend = Checkin.pending(this);
+        List<String> pend = Checkin.onPhone(this);
         if (pend.isEmpty()) {                                    // all caught up: the tracker instead
             JSONArray hs = Habits.board(this, 28);
             JSONObject es = Essays.stats(this);
@@ -283,6 +283,7 @@ public class CheckinActivity extends ToolActivity {
         }
 
         button(saving ? "SAVING…" : left > 1 ? "SAVE · NEXT DAY" : "SAVE", v -> save(), "save");
+        row("do it on the computer", "▸", false, v -> { Checkin.toComputer(this); toast("The computer will ask"); finish(); }, "pc");
         row("skip this day", "", false, v -> skip(), "skip");
         View f = body.findViewWithTag(focus);
         if (f != null) f.requestFocus();
@@ -393,7 +394,7 @@ public class CheckinActivity extends ToolActivity {
                 if (r.has("book")) more += " · " + r.optString("book");
                 toast(said + more);
                 }
-                JSONArray pend = r.optJSONArray("pending");
+                JSONArray pend = new JSONArray(Checkin.onPhone(app));                  // the next day missed, not handed to the computer
                 if (pend != null && pend.length() > 0) load(pend.optString(0), pend.length());   // the next day missed
                 else if (r.optJSONArray("habits") != null && (r.optJSONArray("habits").length() > 0
                         || r.optJSONObject("essays") != null && (r.optJSONObject("essays").optInt("month") > 0 || r.optJSONObject("essays").optInt("waiting") > 0))) { essayStats = r.optJSONObject("essays"); tracker(r.optJSONArray("habits")); }
@@ -446,7 +447,7 @@ public class CheckinActivity extends ToolActivity {
     @Override
     public void onBackPressed() {
         if (done) { finish(); return; }
-        Checkin.later(this);                                    // asks again next time (three times a day at most)
+        Checkin.toComputer(this);                               // dismissed: the computer asks instead
         super.onBackPressed();
     }
 }
