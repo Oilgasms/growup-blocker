@@ -56,7 +56,7 @@ final class Albums {
         long now = System.currentTimeMillis();
         for (int i = 0; i < out.size(); i++) {                         // heard: 70% of its length went by before the next
             Play p = out.get(i);
-            long gap = (i + 1 < out.size() ? out.get(i + 1).at : now) - p.at;
+            long gap = Mixtape.played(c, p.at, i + 1 < out.size() ? out.get(i + 1).at : now);   // less any pauses
             long need = p.dur > 0 ? (long) (p.dur * COUNTS) : 120_000L;
             p.heard = gap >= need;
         }
@@ -88,7 +88,7 @@ final class Albums {
         } catch (Exception e) { return 0; }
     }
 
-    private static String day(long at) { return new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date(at)); }
+    private static String day(long at) { return Checkin.dayOf(at); }   // the evening's album, past midnight too
 
     /**
      * Go through the log and write down every album that has counted (once a day each). `ask`: allowed to look up

@@ -17,7 +17,7 @@ import java.util.TimeZone;
 
 /**
  * Sabbath: from Saturday sunset to Sunday sunset (or all of Sunday, with its setup tick), the phone goes quiet.
- * Only messages come through (texts, Messenger, WhatsApp), and calls and alarms as always; every other app's
+ * Only messages come through (texts, Messenger, WhatsApp, Signal), and calls and alarms as always; every other app's
  * notifications are snoozed until it ends, not lost. One gentle note when it begins, and a line on HOME.
  */
 final class Sabbath {
@@ -27,7 +27,7 @@ final class Sabbath {
     private static final String CHANNEL = "sabbath";
 
     /** Apps that may still reach you. */
-    private static final String[] LET = {"com.facebook.orca", "com.whatsapp", "com.google.android.apps.messaging", "com.android.mms",
+    private static final String[] LET = {"com.facebook.orca", "com.whatsapp", "org.thoughtcrime.securesms", "com.google.android.apps.messaging", "com.android.mms",
             "com.samsung.android.messaging", "com.android.server.telecom", "com.google.android.dialer", "com.android.phone",
             "com.android.dialer", "com.google.android.deskclock", "com.android.deskclock", "android", "com.android.systemui"};
 
@@ -57,9 +57,10 @@ final class Sabbath {
             sun.add(Calendar.DAY_OF_YEAR, 1);
             long start, end;
             if (sundayOnly) {
-                Calendar a = (Calendar) sun.clone(); a.set(Calendar.HOUR_OF_DAY, 0); a.set(Calendar.MINUTE, 0); a.set(Calendar.SECOND, 0);
+                Calendar a = (Calendar) sun.clone(); a.set(Calendar.HOUR_OF_DAY, 0); a.set(Calendar.MINUTE, 0); a.set(Calendar.SECOND, 0); a.set(Calendar.MILLISECOND, 0);
                 start = a.getTimeInMillis();
-                end = start + 86400_000L;
+                a.add(Calendar.DAY_OF_YEAR, 1);                          // midnight to midnight, a clock change or not
+                end = a.getTimeInMillis();
             } else {
                 start = sunset(sat).getTimeInMillis();
                 end = sunset(sun).getTimeInMillis();

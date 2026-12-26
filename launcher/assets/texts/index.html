@@ -117,6 +117,9 @@
   #tabs .badge { color: var(--red); font-weight: bold; }
   #tabs button.tab.on .badge { color: var(--paper); }
   #tabs .grow { flex: 1; }
+  .subtabs { display: flex; gap: 0; justify-content: center; margin: 14px auto 0; }
+  .subtabs button { border: 1.5px solid var(--ink); margin-left: -1.5px; padding: 6px 16px; letter-spacing: .08em; background: var(--paper); box-shadow: none; }
+  .subtabs button.on { background: var(--ink); color: var(--paper); }
   #tabs #logout { border: 0; border-left: 1px solid var(--line); }
   #app { height: calc(100vh - 44px) !important; }
   .view { height: calc(100vh - 44px); overflow-y: auto; }
@@ -480,15 +483,11 @@
 <nav id="tabs">
   <span class="brand"><svg class="ico" style="width:20px;height:20px;margin-right:7px"><use href="#ph"/></svg>PHONE</span>
   <button class="tab on" data-v="app">TEXTS <span class="badge" id="tb-texts"></span></button>
-  <button class="tab" data-v="dropView">DROP</button>
   <button class="tab" data-v="notesView">NOTES</button>
-  <button class="tab" data-v="listsView">LISTS</button>
+  <button class="tab" data-v="dropView">SEND</button>
   <button class="tab" data-v="readView">READ &amp; WATCH</button>
-  <button class="tab" data-v="frView">FRANÇAIS</button>
   <button class="tab" data-v="logView">LOG</button>
   <button class="tab" data-v="diaryView">DIARY</button>
-  <button class="tab" data-v="calView">CALENDAR</button>
-  <button class="tab" data-v="fromView">FROM PHONE</button>
   <span class="grow"></span>
   <button id="logout" title="Sign this computer out">sign out</button>
 </nav>
@@ -672,21 +671,6 @@
   </div>
   <div id="dyDay"></div>
   <div id="dyFavs"></div>
-</div></section>
-
-<section id="calView" class="view hidden"><div class="page">
-  <h2>ADD TO THE CALENDAR</h2>
-  <form id="evForm">
-    <div class="row"><input id="evTitle" class="grow1" placeholder="what"><input id="evWhere" class="grow1" placeholder="where (if you like)"></div>
-    <div class="row" style="margin-top:8px">
-      <input type="date" id="evDate"> <input type="time" id="evTime"> <span class="note">no time = all day</span>
-      <select id="evLen"><option value="30">30 min</option><option value="60" selected>1 hour</option><option value="90">1½ hours</option><option value="120">2 hours</option><option value="180">3 hours</option></select>
-      <button>ADD ▸</button>
-    </div>
-  </form>
-  <div class="msg" id="evMsg"></div>
-  <h2>COMING UP</h2>
-  <div id="events"></div>
 </div></section>
 
 <section id="fromView" class="view hidden"><div class="page">
@@ -967,7 +951,15 @@ function type(node, text, speed) {
 function reprint(node, cls) { if (!node) return; node.classList.remove(cls || "print"); void node.offsetWidth; node.classList.add(cls || "print"); }
 function ring(node) { if (!node) return; node.classList.remove("ring"); void node.getBoundingClientRect(); node.classList.add("ring"); }
 let view = "app";
-for (const b of document.querySelectorAll("#tabs .tab")) b.addEventListener("click", () => show(b.dataset.v));
+// fewer tabs: each holds a pair (or three), switched by a strip of small tabs at the top of the page
+const SUBTABS = { notesView: [["notesView", "NOTES"], ["listsView", "LISTS"]], dropView: [["dropView", "TO THE PHONE"], ["fromView", "FROM THE PHONE"]],
+  readView: [["readView", "READ & WATCH"], ["frView", "FRANÇAIS"]] };
+const TAB_OF = {}, LAST_OF = {};
+for (const [tab, list] of Object.entries(SUBTABS)) {
+  const strip = () => { const d = el("div", "subtabs"); for (const [v, name] of list) { const b = el("button", "", name); b.type = "button"; b.dataset.v = v; b.onclick = () => show(v); d.append(b); } return d; };
+  for (const [v] of list) { TAB_OF[v] = tab; $(v).prepend(strip()); }
+}
+for (const b of document.querySelectorAll("#tabs .tab")) b.addEventListener("click", () => show(LAST_OF[b.dataset.v] || b.dataset.v));
 // the little phone, drawn big: sleepy = bobbing a little
 function doodle(sleepy) {
   const ns = "http://www.w3.org/2000/svg", sv = document.createElementNS(ns, "svg"), u = document.createElementNS(ns, "use");
@@ -989,9 +981,12 @@ function stampTime() {
 function show(v) {
   if (view === "notesView" && v !== view) flushNote();
   view = v;
-  for (const b of document.querySelectorAll("#tabs .tab")) b.classList.toggle("on", b.dataset.v === v);
-  for (const id of ["app", "dropView", "notesView", "listsView", "readView", "frView", "logView", "diaryView", "calView", "fromView"]) $(id).classList.toggle("hidden", id !== v);
-  ({ dropView: loadDrops, notesView: loadNotes, listsView: loadLists, readView: () => { loadBooks(); loadWatch(); loadLb(); }, frView: loadFrench, logView: loadLog, diaryView: loadDiary, calView: loadCal, fromView: loadFrom })[v]?.();
+  const tab = TAB_OF[v] || v;
+  LAST_OF[tab] = v;                                             // the tab opens where you were                                   // a view shares its tab with its pair (notes and lists, …)
+  for (const b of document.querySelectorAll("#tabs .tab")) b.classList.toggle("on", b.dataset.v === tab);
+  for (const id of ["app", "dropView", "notesView", "listsView", "readView", "frView", "logView", "diaryView", "fromView"]) $(id).classList.toggle("hidden", id !== v);
+  for (const s of document.querySelectorAll(".subtabs button")) s.classList.toggle("on", s.dataset.v === v);
+  ({ dropView: loadDrops, notesView: loadNotes, listsView: loadLists, readView: () => { loadBooks(); loadWatch(); loadLb(); }, frView: loadFrench, logView: loadLog, diaryView: loadDiary, fromView: loadFrom })[v]?.();
   if (v === "app") $("text").focus();
   const pg = document.querySelector("#" + v + " .page");      // the page feeds out like a receipt
   if (pg) reprint(pg, "feed");
@@ -2155,34 +2150,6 @@ function drawWatch(list) {
     }
   }
 }
-
-// ---- calendar
-$("evDate").value = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-async function loadCal() {
-  const box = $("events"); box.textContent = "";
-  let j; try { j = await api("/api/calendar?days=45"); } catch (e) { say("evMsg", e.message, true); return; }
-  if (!j.canAdd) say("evMsg", "The phone can't add events yet: open texts on computer on the phone and allow the calendar.", true);
-  if (!j.events.length) box.append(el("p", "note", "Nothing in the next six weeks."));
-  let day = "";
-  for (const ev of j.events) {
-    const d = new Date(ev.begin).toDateString();
-    if (d !== day) { day = d; box.append(el("div", "day2", new Date(ev.begin).toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" }).toUpperCase())); }
-    const row = el("div", "ev");
-    const t = ev.allDay ? "all day" : new Date(ev.begin).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + "–" + new Date(ev.end).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-    const w = el("div", "what"); w.append(el("b", null, ev.title)); if (ev.where) w.append(el("span", "note", "  " + ev.where));
-    row.append(el("span", "tm", t), w);
-    box.append(row);
-  }
-}
-$("evForm").addEventListener("submit", async e => {
-  e.preventDefault();
-  try {
-    await api("/api/event", { title: $("evTitle").value, date: $("evDate").value, time: $("evTime").value, minutes: +$("evLen").value, where: $("evWhere").value });
-    say("evMsg", "Added to the phone's calendar.");
-    $("evTitle").value = ""; $("evWhere").value = ""; $("evTime").value = "";
-    loadCal();
-  } catch (err) { say("evMsg", err.message, true); }
-});
 
 // ---- from the phone
 let photoAt = 0;

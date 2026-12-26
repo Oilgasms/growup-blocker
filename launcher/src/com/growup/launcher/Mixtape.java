@@ -41,9 +41,44 @@ final class Mixtape {
         return (title + "|" + artist).toLowerCase(java.util.Locale.US).trim();
     }
 
+    /** Music paused or stopped (playing false) or going again (true): kept as "stop\tstart" lines, start 0 while
+     *  still stopped, so a song only counts the time it really played. Five weeks kept. */
+    static synchronized void playing(Context c, boolean on) {
+        SharedPreferences p = prefs(c);
+        String all = p.getString("pauses", "");
+        boolean open = all.endsWith("\t0\n");
+        long now = System.currentTimeMillis();
+        if (on == !open) return;                                         // nothing changed
+        if (!on) all += now + "\t0\n";
+        else all = all.substring(0, all.length() - 2) + now + "\n";
+        StringBuilder keep = new StringBuilder();
+        for (String line : all.split("\n")) {
+            int tab = line.indexOf('\t');
+            try { if (tab > 0 && now - Long.parseLong(line.substring(0, tab)) < 35 * DAY) keep.append(line).append('\n'); } catch (NumberFormatException ignored) {}
+        }
+        p.edit().putString("pauses", keep.toString()).apply();
+    }
+
+    /** How long the music really played between a and b: less the pauses. */
+    static long played(Context c, long a, long b) {
+        long out = b - a;
+        long now = System.currentTimeMillis();
+        for (String line : prefs(c).getString("pauses", "").split("\n")) {
+            String[] f = line.split("\t");
+            if (f.length < 2) continue;
+            try {
+                long st = Long.parseLong(f[0]), go = Long.parseLong(f[1]);
+                if (go == 0) go = now;
+                out -= Math.max(0, Math.min(b, go) - Math.max(a, st));
+            } catch (NumberFormatException ignored) {}
+        }
+        return out;
+    }
+
     /** Note the song playing now, if it's a new play. Safe to call often, from any thread. */
     static synchronized void seen(Context c, MediaController mc) {
         if (mc == null || !Media.isPlaying(mc) || Media.isPodcast(mc)) return;
+        playing(c, true);
         String t = Media.title(mc), a = Media.subtitle(mc);
         if (t.isEmpty()) return;
         String k = key(t, a);

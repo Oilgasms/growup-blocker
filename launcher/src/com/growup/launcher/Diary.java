@@ -244,7 +244,7 @@ final class Diary {
     /** Heard 70% of it: into the diary today, unless it's in already (any day). */
     static synchronized void heardPodcast(Context c, String t, String show) {
         try {
-            String d = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
+            String d = Checkin.dayOf(System.currentTimeMillis());               // at 1 am: still last night
             JSONObject all = new JSONObject(prefs(c).getString("pods", "{}"));
             String art = podArt(t, show);
             boolean haveArt = new File(new File(c.getFilesDir(), "mixtape"), art).exists();

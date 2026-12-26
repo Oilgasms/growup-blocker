@@ -38,6 +38,14 @@ final class Checkin {
 
     static String yesterday() { return day(-1); }
 
+    /** The day a moment belongs to: before 4 am it's still the night before (an album at 11:30 pm is one evening). */
+    static String dayOf(long at) {
+        Calendar k = Calendar.getInstance();
+        k.setTimeInMillis(at);
+        if (k.get(Calendar.HOUR_OF_DAY) < 4) k.add(Calendar.DAY_OF_YEAR, -1);
+        return new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(k.getTime());
+    }
+
     /** "WED 24 DEC" */
     static String label(String d) {
         try {

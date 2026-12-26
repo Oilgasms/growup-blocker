@@ -1269,7 +1269,7 @@ public class LauncherActivity extends Activity {
         mediaBox.removeAllViews();
         final MediaController mc = Media.current(this);
         watch(mc);
-        if (mc == null) { showPlayPage(false); restoreFocus(focusTag); return; }
+        if (mc == null) { Mixtape.playing(this, false); showPlayPage(false); restoreFocus(focusTag); return; }
         final boolean playing = Media.isPlaying(mc);
         final String pkg = mc.getPackageName();
         if (Media.isPodcast(mc)) {                                    // recent listening: where you stopped
@@ -1280,7 +1280,7 @@ public class LauncherActivity extends Activity {
         if (playing && Sections.on(this, "mixtape")) {
             final Context app = getApplicationContext();
             new Thread(new Runnable() { public void run() { Mixtape.seen(app, mc); } }).start();
-        }
+        } else if (!playing && !Media.isPodcast(mc)) Mixtape.playing(this, false);   // paused: it stops counting
 
         // the line on home
         TextView line = make(10.5f * HOME_K, INK);
