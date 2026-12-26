@@ -640,7 +640,7 @@
 
   <div class="lp hidden" data-p="habits">
     <h1 class="sect">HABITS <span class="note">the last year · from your check-ins, your sheets and the phone</span></h1>
-    <p class="note hbkey"><i class="hy"></i> did it <i class="hn"></i> didn't <i class="hr"></i> rest <i></i> not known</p>
+    <p class="note hbkey"><i class="hy"></i> did it <i class="hn"></i> didn't <i class="hr"></i> rest <i></i> not answered</p>
     <div id="habits"></div>
   </div>
 
@@ -1352,9 +1352,25 @@ function dySrc(img) {
   if (dyInk !== "dots") return img;
   return img.indexOf("/api/diary/img?") === 0 ? img + "&dot=1" : "/api/diary/img?dot=1&u=" + encodeURIComponent(img);
 }
+// A diary picture into <img>. The phone's own (/api/diary/img) can answer 503 "still looking it up": then ask again,
+// a little later each time (for about a minute and a half), rather than showing nothing until the page is reloaded.
+const DY_WAIT = [2, 3, 5, 8, 12, 15, 20, 25];
+const dyBlobs = new Map();                                       // src → a loaded picture, so a redraw doesn't fetch it again
+function dyImg(im, src, fail) {
+  if (!src) { setTimeout(() => fail && fail()); return; }       // after it's been put on the page, so it can be replaced
+  if (src.indexOf("/api/diary/img?") !== 0) { im.onerror = () => fail && fail(); im.src = src; return; }
+  if (dyBlobs.has(src)) { im.src = dyBlobs.get(src); return; }
+  let n = 0;
+  const go = () => fetch(src, { credentials: "same-origin" }).then(r => {
+    if (r.status === 503 && n < DY_WAIT.length) { setTimeout(() => { if (im.isConnected || !n) go(); }, DY_WAIT[n++] * 1000); return; }
+    if (!r.ok) throw new Error(r.status);
+    return r.blob().then(b => { const u = URL.createObjectURL(b); dyBlobs.set(src, u); im.src = u; });
+  }).catch(() => fail && fail());
+  go();
+}
 function dyPic(x, cls) {
   const src = x && dySrc(x.img);
-  if (src) { const i = el("img", cls); i.src = src; i.alt = ""; i.loading = "lazy"; i.referrerPolicy = "no-referrer"; i.onerror = () => i.replaceWith(el("div", "ph " + (cls || ""), x.t || "")); return i; }
+  if (src) { const i = el("img", cls); i.alt = ""; i.referrerPolicy = "no-referrer"; dyImg(i, src, () => i.replaceWith(el("div", "ph " + (cls || ""), x.t || ""))); return i; }
   return el("div", "ph " + (cls || ""), x ? (x.t || x.text || "") : "");
 }
 const dyKey = (d) => dyM + "-" + String(d).padStart(2, "0");
@@ -1427,9 +1443,9 @@ function dyDraw() {
       const solo = it.filter(x => x.k !== "read"), reading = ((dyData.days[k]) || []).filter(x => x.k === "read" && (dyKind === "all" || dyKind === "book"));
       const pics = solo.filter(x => x.img), tryPic = (j) => {          // the first picture that loads; else the title
         if (j >= pics.length) { if (solo.length) c.append(el("span", "tt", solo[0].t || solo[0].text)); return; }
-        const im = el("img", "full"); im.alt = ""; im.referrerPolicy = "no-referrer"; im.loading = "lazy"; im.src = dySrc(pics[j].img);
-        im.onerror = () => { im.remove(); tryPic(j + 1); };
+        const im = el("img", "full"); im.alt = ""; im.referrerPolicy = "no-referrer";
         c.prepend(im);
+        dyImg(im, dySrc(pics[j].img), () => { im.remove(); tryPic(j + 1); });
       };
       tryPic(0);
       if (solo.length > 1) c.append(el("span", "ks", "×" + solo.length));
@@ -1438,7 +1454,10 @@ function dyDraw() {
         for (const x of reading.slice(0, 3)) {
           const bar = el("div", "bar" + (x.first ? " first" : "") + (x.last ? " last" : ""));
           bar.style.background = dyHue(x.t);
-          if (x.first || col === 0 || d === 1) { const cv = el("img"); cv.src = x.img; cv.alt = ""; cv.loading = "lazy"; cv.onerror = () => cv.remove(); bar.append(cv, el("span", null, x.t)); }
+          const prev = d > 1 ? (dyData.days[dyKey(d - 1)] || []) : [];
+          const after = !prev.some(y => y.k === "read" && y.t === x.t);         // the first day of a run of reading days
+          bar.classList.toggle("first", after); bar.classList.toggle("last", !((dyData.days[dyKey(d + 1)] || []).some(y => y.k === "read" && y.t === x.t)));
+          if (after || col === 0 || d === 1) { const cv = el("img"); cv.alt = ""; dyImg(cv, x.img, () => cv.remove()); bar.append(cv, el("span", null, x.t)); }
           bar.title = x.t + (x.first ? " · started" : "") + (x.done ? " · finished" : "") + (x.n ? " · day " + x.n + (x.of ? " of " + x.of : "") : "");
           bars.append(bar);
         }
@@ -1817,7 +1836,7 @@ function drawBooks(list) {
       if (s === "reading" && b.p) right += (right ? " · " : "") + "p." + b.p + (b.n ? " of " + b.n : "");
       if (s === "done" && b.r) right += (right ? " · " : "") + stars(b.r);
       if (s === "done" && booksTracker && !b.sheet) right += " · not in sheet";
-      const cov = el("img", "bkcov"); cov.src = b.img || ""; cov.alt = ""; cov.loading = "lazy"; cov.onerror = () => cov.replaceWith(el("span", "bkcov none", "no\ncover"));
+      const cov = el("img", "bkcov"); cov.alt = ""; dyImg(cov, b.img || "", () => cov.replaceWith(el("span", "bkcov none", "no\ncover")));
       h.append(cov, el("span", "t", b.t), el("span", "note", right));
       h.addEventListener("click", () => { openBook = openBook === b.t ? null : b.t; drawBooks(list); });
       d.append(h);
@@ -2234,7 +2253,7 @@ async function habitsDraw() {
       if (d.getDay() === 1 && wk.childNodes.length) { yr.append(wk); wk = el("div", "wk"); }
       if (d.getDate() <= 7 && d.getDay() === 1 || (i === 0 && d.getDate() <= 7)) { if (!wk.querySelector(".mo")) wk.append(el("span", "mo", mo[d.getMonth()])); }
       const c = el("i", "c" + (x === "y" ? " hy" : x === "n" ? " hn" : x === "r" ? " hr" : "") + (x === "t" ? " today" : ""));
-      c.title = d.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" }) + " · " + ({ y: "did it", n: "didn't", r: "rest", t: "today" }[x] || "not known");
+      c.title = d.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" }) + " · " + ({ y: "did it", n: "didn't", r: "rest", t: "today" }[x] || "not answered");
       wk.append(c);
       if (x === "y") total++; if (x === "n") misses++;
       d.setDate(d.getDate() + 1);
@@ -2296,7 +2315,7 @@ function albumFinder() {
 }
 
 function recordForm(d, done) {
-  const f = el("form", "row recadd"), find = albumFinder(), seg = el("span", "seg"), go = el("button", null, "PUT ON ▸"), msg = el("span", "note");
+  const f = el("form", "row recadd"), find = albumFinder(), seg = el("span", "seg"), go = el("button", null, "PUT IT ON ▸"), msg = el("span", "note");
   find.classList.add("grow1");
   let fmt = "vinyl";
   for (const k of Object.keys(FMT)) { const b = el("button", k === fmt ? "on" : null, FMT[k]); b.type = "button"; b.onclick = () => { fmt = k; for (const x of seg.children) x.classList.toggle("on", x === b); }; seg.append(b); }
@@ -2410,7 +2429,7 @@ async function checkin(day) {
     const ro = el("div", "opts");
     ro.append(opt("no", a.read === "", () => { a.read = ""; }));
     for (const b of q.books || []) ro.append(opt(b.t + (b.p ? " · p." + b.p : ""), a.read === b.t, () => { a.read = b.t; }));
-    ro.append(opt("+ new book", a.read === "+", () => { a.read = "+"; }));
+    ro.append(opt("+ a new book", a.read === "+", () => { a.read = "+"; }));
     slip.append(ro);
     if (a.read) {
       const m = el("div", "more"); if (a.read === "+") m.append(title); m.append(page); slip.append(m);
@@ -2456,7 +2475,7 @@ async function checkin(day) {
     for (const x of q.spun || []) slip.append(el("p", "note", "✓ " + x.t + (x.a ? " · " + x.a : "") + " · " + (FMT[x.f] || "VINYL").toLowerCase()));
     const ro2 = el("div", "opts");
     (q.shelf || []).forEach((x, i) => ro2.append(opt(x.t + (x.a ? " · " + x.a : ""), a.recs.has(i), () => { a.recs.has(i) ? a.recs.delete(i) : a.recs.add(i); })));
-    ro2.append(opt((q.shelf || []).length ? "+ another" : "+ put a record on", a.newRec, () => { a.newRec = !a.newRec; }));
+    ro2.append(opt((q.shelf || []).length ? "+ another record" : "+ put a record on", a.newRec, () => { a.newRec = !a.newRec; }));
     slip.append(ro2);
     a.more.forEach((x, i) => { const p = el("p", "note", "● " + x.t + (x.a ? " · " + x.a : "") + " · " + (FMT[x.f] || "VINYL").toLowerCase() + " ");
       const rm = el("button", "aflink", "✕"); rm.type = "button"; rm.onclick = () => { a.more.splice(i, 1); draw(); }; p.append(rm); slip.append(p); });
@@ -2541,7 +2560,7 @@ async function checkin(day) {
   }
   function tracker(hs, es) {
     slip.textContent = "";
-    slip.append(el("h2", "", "CHECKED IN ✓"), el("div", "when", (checkinAlready ? "already done on the phone · " : "") + "the last four weeks · ● did it ○ didn't – rest"));
+    slip.append(el("h2", "", "CHECKED IN ✓"), el("div", "when", (checkinAlready ? "already done on the phone · " : "") + "the last four weeks · ● did it  ○ didn't  – rest  · not answered"));
     checkinAlready = false;
     const nudge = [];
     for (const h of hs) {

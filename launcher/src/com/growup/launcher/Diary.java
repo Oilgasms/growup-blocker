@@ -93,31 +93,28 @@ final class Diary {
             }
         }
 
-        // books you're in the middle of: on every day from the day you started to the day you finished (or today),
-        // with the pages, if you happened to note them that day
+        // books you're reading: only on the days you actually read them (said yes in the check-in, or turned
+        // pages in the phone's reader), counted as reading days: "day 5" is the fifth day you read it
         JSONObject reads = Books.reads(c);
-        long nowMs = System.currentTimeMillis();
+        java.util.List<String> readDays = new java.util.ArrayList<>();
+        for (java.util.Iterator<String> it = reads.keys(); it.hasNext(); ) readDays.add(it.next());
+        java.util.Collections.sort(readDays);
         for (int i = 0; i < bs.length(); i++) {
             JSONObject b = bs.optJSONObject(i);
-            if (b == null || b.optLong("st") <= 0) continue;
+            if (b == null) continue;
             boolean done = Books.DONE.equals(b.optString("s"));
-            if (!done && !Books.READING.equals(b.optString("s"))) continue;
-            long end = done ? b.optLong("fin") : nowMs;
-            if (end < b.optLong("st")) continue;
-            String first = day.format(new Date(b.optLong("st"))), last = day.format(new Date(end));
-            int total = (int) Math.round((day.parse(last).getTime() - day.parse(first).getTime()) / 86400_000.0) + 1;
-            if (total > 400) continue;
-            java.util.Calendar k = java.util.Calendar.getInstance();
-            k.setTime(day.parse(first));
             String bk = Books.key(b.optString("t"));
-            for (int n = 1; n <= total; n++, k.add(java.util.Calendar.DATE, 1)) {
-                String d = day.format(k.getTime());
+            java.util.List<String> mine = new java.util.ArrayList<>();
+            for (String d : readDays) if (reads.optJSONObject(d) != null && reads.optJSONObject(d).has(bk)) mine.add(d);
+            for (int n = 1; n <= mine.size(); n++) {
+                String d = mine.get(n - 1);
                 if (!d.startsWith(month)) continue;
+                boolean last = done && n == mine.size();
                 JSONObject o = new JSONObject().put("k", "read").put("t", b.optString("t")).put("a", b.optString("a"))
-                        .put("n", n).put("of", done ? total : 0).put("first", n == 1).put("last", n == total).put("done", done && n == total)
+                        .put("n", n).put("of", done ? mine.size() : 0).put("first", n == 1).put("last", last).put("done", last)
                         .put("img", "/api/diary/img?b=" + java.net.URLEncoder.encode(b.optString("t"), "UTF-8"));
-                JSONObject pg = reads.optJSONObject(d) == null ? null : reads.optJSONObject(d).optJSONObject(bk);
-                if (pg != null) o.put("from", pg.optInt("from")).put("to", pg.optInt("to")).put("pages", pg.optInt("to") - pg.optInt("from"));
+                JSONObject pg = reads.getJSONObject(d).getJSONObject(bk);
+                if (pg.optInt("to") > pg.optInt("from")) o.put("from", pg.optInt("from")).put("to", pg.optInt("to")).put("pages", pg.optInt("to") - pg.optInt("from"));
                 put(days, d, o);
             }
         }
@@ -222,6 +219,7 @@ final class Diary {
 
         JSONObject out = new JSONObject();
         for (Map.Entry<String, JSONArray> e : days.entrySet()) out.put(e.getKey(), e.getValue());
+        warm(c, out);
         return new JSONObject().put("month", month).put("days", out).put("favs", favs);
     }
 
@@ -290,7 +288,6 @@ final class Diary {
         try { return new JSONObject(prefs(c).getString("entries", "{}")); } catch (Exception e) { return new JSONObject(); }
     }
 
-    /** POST /api/diary/entry {d, op: add|edit|remove, id, k: note|essay, t, a, url, text, fav} */
     /** The episodes heard on day d (70% or more): [{t, a, c}], c your comment. */
     static synchronized JSONArray podsOn(Context c, String d) {
         JSONArray out = new JSONArray();
@@ -322,6 +319,7 @@ final class Diary {
         return Desk.err("Couldn't find that episode.");
     }
 
+    /** POST /api/diary/entry {d, op: add|edit|remove, id, k: note|essay, t, a, url, text, fav} */
     static synchronized JSONObject entry(Context c, JSONObject in) throws Exception {
         String d = in.optString("d");
         if (!d.matches("\\d{4}-\\d{2}-\\d{2}")) return Desk.err("Which day?");
@@ -461,12 +459,16 @@ final class Diary {
                     final File to = local;
                     final String ss = s, aa = p.containsKey("a") ? p.get("a") : "";
                     lookUp(() -> { songArt(c, ss, aa, to); return null; });
+                    if (!to.exists() && due(prefs(c), "art_" + Integer.toHexString(k.hashCode()))) return PENDING;   // not tried yet: ask again
                 }
                 id = "s" + k;
             } else if (p.get("b") != null) {
                 final String bt = p.get("b");
                 u = lookUp(() -> bookCover(c, bt));
-                if (u == null) return null;
+                if (u == null) {
+                    JSONObject bo = Books.find(c, bt);                              // not looked up yet: ask again
+                    return bo != null && due(prefs(c), "bc_" + Books.key(bt)) ? PENDING : null;
+                }
                 id = "u" + u;
             } else if (u != null && u.matches("https?://\\S+")) {
                 id = "u" + u;
@@ -501,10 +503,65 @@ final class Diary {
     /** The one worker that looks pictures up, so the page's other requests never queue behind them. */
     private static final java.util.concurrent.ExecutorService WORKER = java.util.concurrent.Executors.newSingleThreadExecutor();
 
-    /** Run a look-up on the worker; wait a few seconds for it. Slower ones carry on and are there next time. */
+    /** Run a look-up on the worker; wait a moment for it. Slower ones carry on: the page asks again (PENDING). */
     private static <T> T lookUp(java.util.concurrent.Callable<T> job) {
-        try { return WORKER.submit(job).get(4, java.util.concurrent.TimeUnit.SECONDS); }
+        try { return WORKER.submit(job).get(2500, java.util.concurrent.TimeUnit.MILLISECONDS); }
         catch (Exception e) { return null; }
+    }
+
+    /** img()'s answer for "still looking": the page tries again in a few seconds instead of giving up. */
+    static final byte[] PENDING = new byte[0];
+
+    private static final java.util.Set<String> queued = java.util.Collections.synchronizedSet(new java.util.HashSet<String>());
+
+    /**
+     * A month opened: start looking up every cover it's missing now, in order, in the background, so they're
+     * there (or on their way) by the time the page asks for them, instead of each picture waiting its turn.
+     */
+    static void warm(final Context c, JSONObject days) {
+        final Context app = c.getApplicationContext();
+        java.util.List<String> keys = new java.util.ArrayList<>();
+        for (java.util.Iterator<String> it = days.keys(); it.hasNext(); ) keys.add(it.next());
+        java.util.Collections.sort(keys, java.util.Collections.reverseOrder());     // the latest days first
+        for (String d : keys) {
+            JSONArray a = days.optJSONArray(d);
+            for (int i = 0; a != null && i < a.length(); i++) {
+                JSONObject x = a.optJSONObject(i);
+                if (x == null) continue;
+                java.util.List<String> imgs = new java.util.ArrayList<>();
+                imgs.add(x.optString("img"));
+                JSONArray tr = x.optJSONArray("tracks");
+                for (int j = 0; tr != null && j < tr.length() && j < 3; j++) imgs.add(tr.optJSONObject(j).optString("img"));
+                for (String img : imgs) {
+                    final Map<String, String> q = query(img);
+                    if (q == null) continue;
+                    final String id = q.toString();
+                    if (!queued.add(id)) continue;
+                    WORKER.submit(() -> {
+                        try {
+                            if (q.get("s") != null) {
+                                String aa = q.containsKey("a") ? q.get("a") : "";
+                                File to = Mixtape.coverFile(app, Mixtape.key(q.get("s"), aa));
+                                if (!to.exists()) songArt(app, q.get("s"), aa, to);
+                            } else if (q.get("b") != null) bookCover(app, q.get("b"));
+                        } finally { queued.remove(id); }
+                    });
+                }
+            }
+        }
+    }
+
+    /** "/api/diary/img?s=…&a=…" → {s, a}; only song and book look-ups (null for anything else). */
+    private static Map<String, String> query(String img) {
+        if (img == null || !img.startsWith("/api/diary/img?")) return null;
+        Map<String, String> q = new java.util.TreeMap<>();
+        try {
+            for (String kv : img.substring(img.indexOf('?') + 1).split("&")) {
+                int e = kv.indexOf('=');
+                if (e > 0) q.put(kv.substring(0, e), java.net.URLDecoder.decode(kv.substring(e + 1), "UTF-8"));
+            }
+        } catch (Exception e) { return null; }
+        return q.containsKey("s") || q.containsKey("b") ? q : null;
     }
 
     /** Is it time to try this one (again)? (Older copies kept when it was last tried: those are all due now.) */

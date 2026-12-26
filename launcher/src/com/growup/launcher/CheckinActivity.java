@@ -388,7 +388,7 @@ public class CheckinActivity extends ToolActivity {
             h.post(() -> {
                 saving = false;
                 if (r.has("error")) { toast(r.optString("error")); render("save"); return; }
-                if (r.optBoolean("already")) toast("Already checked in for that day on the computer");
+                if (r.optBoolean("already")) toast("Already checked in for that day (on the computer)");
                 else {
                 String more = r.optBoolean("queued") ? " · the sheet gets it when there's signal" : "";
                 if (r.has("book")) more += " · " + r.optString("book");
@@ -412,7 +412,7 @@ public class CheckinActivity extends ToolActivity {
 
     void tracker(JSONArray hs) {
         done = true;
-        top("Checked in ✓", "the last four weeks · ● did it  ○ didn't  – rest");
+        top("Checked in ✓", "the last four weeks · ● did it  ○ didn't  – rest  · not answered");
         java.util.List<String> nudge = new java.util.ArrayList<>();
         for (int i = 0; i < hs.length(); i++) {
             JSONObject h = hs.optJSONObject(i);

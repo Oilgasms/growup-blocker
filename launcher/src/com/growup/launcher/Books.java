@@ -125,7 +125,9 @@ final class Books {
             if (st <= 0 || fin <= st) return "";
             long days = Math.max(1, Math.round((fin - st) / 86400_000.0));
             int pages = Math.max(n, p);
-            return "took " + days + (days == 1 ? " day" : " days") + (pages > 0 ? " · " + Math.round(pages / (float) days) + " pages a day" : "");
+            int on = r.optInt("daysRead");                                      // the days you actually read it (the diary's count)
+            return "took " + days + (days == 1 ? " day" : " days") + (on > 0 && on < days ? " · read on " + on : "")
+                    + (pages > 0 ? " · " + Math.round(pages / (float) days) + " pages a day" : "");
         }
         if (!READING.equals(o.optString("s"))) return "";
         java.util.List<String> bits = new java.util.ArrayList<>();

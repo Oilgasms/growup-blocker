@@ -433,6 +433,7 @@ public class TextsServer extends Service implements Relay.Answerer {
             case "/api/diary/cover":
             case "/api/diary/img": {
                 byte[] b = Diary.img(c, p);
+                if (b == Diary.PENDING) { send(s, 503, "text/plain", new byte[0], "Retry-After: 4\r\nCache-Control: no-store\r\n"); return; }
                 if (b == null) { send(s, 404, "text/plain", new byte[0], null); return; }
                 send(s, 200, "image/png", b, "Cache-Control: private, max-age=86400\r\n");
                 return;
