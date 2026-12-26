@@ -3671,17 +3671,11 @@ public class LauncherActivity extends Activity {
             checkinView.setVisibility(View.VISIBLE);
             return;
         }
-        java.util.List<String> nudge = Sections.on(this, "checkin") ? Habits.nudges(this) : new java.util.ArrayList<String>();
-        checkinView.setTag(R_ESSAY, null);
-        if (nudge.isEmpty()) {                                         // the weekend: an essay that's waiting, gently
-            org.json.JSONObject es = Sections.on(this, "essaynudge") ? Essays.nudge(this) : null;
-            if (es == null) { checkinView.setVisibility(View.GONE); return; }
-            checkinView.setText(es.optString("line"));
-            checkinView.setTag(R_ESSAY, es.optString("url"));
-            checkinView.setVisibility(View.VISIBLE);
-            return;
-        }
-        checkinView.setText("NEVER MISS TWICE · " + android.text.TextUtils.join(" · ", nudge).toUpperCase(Locale.US));
+        checkinView.setTag(R_ESSAY, null);                             // no habit reminders on HOME: the weekend essay only
+        org.json.JSONObject es = Sections.on(this, "essaynudge") ? Essays.nudge(this) : null;
+        if (es == null) { checkinView.setVisibility(View.GONE); return; }
+        checkinView.setText(es.optString("line"));
+        checkinView.setTag(R_ESSAY, es.optString("url"));
         checkinView.setVisibility(View.VISIBLE);
     }
 

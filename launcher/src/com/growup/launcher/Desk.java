@@ -68,7 +68,9 @@ final class Desk {
             case "/api/records":                                             // vinyl, CDs, tapes: the shelf; a play
                 if (!post) return ok().put("shelf", Records.shelf(c)).put("today", Records.today());
                 if ("remove".equals(in.optString("op"))) return Records.remove(c, in.optString("d"), in.optString("id"));
-                return Records.add(c, in.optString("d"), in.optString("t"), in.optString("a"), in.optString("f"));
+                return Records.add(c, in.optString("d"), in.optString("t"), in.optString("a"), in.optString("f"), in.optString("img"));
+            case "/api/records/search":                                      // albums as you type: your shelf, then iTunes
+                return ok().put("results", Records.search(c, p.get("q")));
             case "/api/habits": {                                           // the habit log: the tracker, up to a year
                 int n = 28;
                 try { n = Math.max(7, Math.min(371, Integer.parseInt(p.get("days")))); } catch (Exception ignored) {}

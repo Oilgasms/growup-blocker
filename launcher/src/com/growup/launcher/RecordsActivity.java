@@ -18,7 +18,7 @@ import java.util.Locale;
  * one press to say you put it on again; "+ a new record" for one you haven't logged (album, artist, vinyl/CD/tape).
  */
 public class RecordsActivity extends ToolActivity {
-    private EditText album, artist;
+    private RecordFinder find;
     private String fmt = "vinyl";
     private boolean adding, busy;
 
@@ -30,22 +30,8 @@ public class RecordsActivity extends ToolActivity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        album = field("album", "album");
-        artist = field("artist", "artist");
+        find = new RecordFinder(this, "rec", this::render);
         render("new");
-    }
-
-    private EditText field(String hint, String tag) {
-        EditText e = new EditText(this);
-        e.setHint(hint);
-        e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
-        e.setSingleLine(true);
-        e.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        e.setTypeface(Fonts.mono(this));
-        e.setTextColor(INK);
-        e.setHintTextColor(FADE);
-        e.setTag(tag);
-        return e;
     }
 
     private void render(Object focus) {
@@ -62,15 +48,18 @@ public class RecordsActivity extends ToolActivity {
                         render("new");
                     }, "t:" + x.optString("id"));
         }
-        row(adding ? "− never mind" : "+ a new record", "", adding, v -> { adding = !adding; render(adding ? "album" : "new"); }, "new");
+        row(adding ? "− never mind" : "+ a new record", "", adding, v -> { adding = !adding; find.clear(); render(adding ? "rec:q" : "new"); }, "new");
         if (adding) {
-            add(album);
-            add(artist);
+            find.show(body, d);
             LinearLayout three = new LinearLayout(this);
             for (final String f : Records.FORMATS)
                 three.addView(pill(Records.word(f), f.equals(fmt), () -> { fmt = f; render("f:" + f); }, "f:" + f));
             body.addView(three);
-            button(busy ? "LOOKING FOR THE COVER…" : "PUT IT ON ▸", v -> spin(album.getText().toString(), artist.getText().toString(), fmt), "put");
+            button(busy ? "PUTTING IT ON…" : "PUT IT ON ▸", v -> {
+                JSONObject ch = find.choice();
+                if (ch == null) { toast("Search for the album first"); find.q.requestFocus(); return; }
+                spin(ch.optString("t"), ch.optString("a"), fmt, ch.optString("img"));
+            }, "put");
         }
         if (shelf.length() > 0) {
             label("THE SHELF · PRESS TO PUT ON AGAIN");
@@ -78,33 +67,27 @@ public class RecordsActivity extends ToolActivity {
                 final JSONObject s = shelf.optJSONObject(i);
                 row(s.optString("t") + (s.optString("a").isEmpty() ? "" : " · " + s.optString("a")),
                         s.optInt("n") + "× · " + Records.word(s.optString("f")).toLowerCase(Locale.US), false,
-                        v -> spin(s.optString("t"), s.optString("a"), s.optString("f")), "s:" + i);
+                        v -> spin(s.optString("t"), s.optString("a"), s.optString("f"), s.optString("img")), "s:" + i);
             }
         }
         View f = body.findViewWithTag(focus);
         if (f != null) f.requestFocus();
     }
 
-    private void add(EditText e) {
-        if (e.getParent() != null) ((ViewGroup) e.getParent()).removeView(e);
-        body.addView(e, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-    }
-
-    private void spin(final String t, final String a, final String f) {
+    private void spin(final String t, final String a, final String f, final String img) {
         if (busy) return;
-        if (t.trim().isEmpty()) { toast("Which album?"); album.requestFocus(); return; }
+        if (t.trim().isEmpty()) { toast("Which album?"); return; }
         busy = true;
         render("put");
         final android.content.Context app = getApplicationContext();
         new Thread(() -> {
-            final JSONObject r = Records.add(app, Records.today(), t, a, f);
+            final JSONObject r = Records.add(app, Records.today(), t, a, f, img);
             h.post(() -> {
                 busy = false;
                 if (r.has("error")) { toast(r.optString("error")); render("put"); return; }
-                adding = false;
-                album.setText(""); artist.setText("");
+                find.clear();                                        // stays open: put on another
                 toast("◉ " + t.trim() + " · in the diary");
-                render("new");
+                render(adding ? "rec:q" : "new");
             });
         }, "record").start();
     }

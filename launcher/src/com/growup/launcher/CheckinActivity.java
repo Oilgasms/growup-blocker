@@ -38,7 +38,9 @@ public class CheckinActivity extends ToolActivity {
     private int stars;
     private final Map<String, String> slots = new LinkedHashMap<>();   // slot → done|rest|missed
     private boolean[] bible;
-    private EditText page, title, drinks, weight, recAlbum, recArtist;
+    private EditText page, title, drinks, weight;
+    private RecordFinder recFind;
+    private final java.util.List<JSONObject> moreRecs = new java.util.ArrayList<>();   // new records added so far that day
     private final java.util.Set<Integer> recs = new java.util.TreeSet<>();   // shelf records put on that day
     private boolean newRec, newEssay;
     private Boolean drew;                                                   // null: not answered
@@ -58,8 +60,7 @@ public class CheckinActivity extends ToolActivity {
         title = field("the book's title", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS, "title");
         drinks = field("drinks", InputType.TYPE_CLASS_NUMBER, "drinks");
         weight = field("weight", InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL, "weight");
-        recAlbum = field("album", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS, "recAlbum");
-        recArtist = field("artist", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS, "recArtist");
+        recFind = new RecordFinder(this, "rf", this::render);
         essayT = field("its title, or the link", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, "essayT");
         List<String> pend = Checkin.pending(this);
         if (pend.isEmpty()) {                                    // all caught up: the tracker instead
@@ -77,7 +78,9 @@ public class CheckinActivity extends ToolActivity {
         left = n;
         read = null; finished = false; stars = 0; slots.clear(); bible = null; sheetLoading = true;
         recs.clear(); newRec = false; essays.clear(); newEssay = false; drew = null;
-        for (EditText e : new EditText[]{page, title, drinks, weight, recAlbum, recArtist, essayT}) e.setText("");
+        for (EditText e : new EditText[]{page, title, drinks, weight, essayT}) e.setText("");
+        recFind.clear();
+        moreRecs.clear();
         q = Checkin.questions(this, day, false);
         render("read:");
         final String asked = d;
@@ -208,14 +211,25 @@ public class CheckinActivity extends ToolActivity {
             choice(s.optString("t") + (s.optString("a").isEmpty() ? "" : " · " + s.optString("a")), Records.word(s.optString("f")).toLowerCase(java.util.Locale.US),
                     recs.contains(k), () -> { if (!recs.remove(k)) recs.add(k); render("rec:" + k); }, "rec:" + k);
         }
-        choice(shelf != null && shelf.length() > 0 ? "+ another record" : "+ put a record on", "", newRec, () -> { newRec = !newRec; render("rec:+"); }, "rec:+");
+        choice(shelf != null && shelf.length() > 0 ? "+ another record" : "+ put a record on", "", newRec, () -> { newRec = !newRec; render(newRec ? "rf:q" : "rec:+"); }, "rec:+");
+        for (int i = 0; i < moreRecs.size(); i++) {
+            final JSONObject x = moreRecs.get(i);
+            row("● " + x.optString("t") + (x.optString("a").isEmpty() ? "" : " · " + x.optString("a")),
+                    Records.word(x.optString("f")).toLowerCase(java.util.Locale.US) + " ✕", true, v -> { moreRecs.remove(x); render("rec:+"); }, "more:" + i);
+        }
         if (newRec) {
-            add(recAlbum);
-            add(recArtist);
+            recFind.show(body, d);
             LinearLayout three = new LinearLayout(this);
             for (final String f : Records.FORMATS)
                 three.addView(pill(Records.word(f), f.equals(recFmt), () -> { recFmt = f; render("rf:" + f); }, "rf:" + f));
             body.addView(three);
+            row("+ add it, and another", "", false, v -> {
+                JSONObject ch = recFind.choice();
+                if (ch == null) { toast("Search for the album first"); recFind.q.requestFocus(); return; }
+                try { moreRecs.add(ch.put("f", recFmt)); } catch (Exception ignored) {}
+                recFind.clear();
+                render("rf:q");
+            }, "rec:again");
         }
 
         // DREW? in the notebook
@@ -302,8 +316,9 @@ public class CheckinActivity extends ToolActivity {
             if (!slots.isEmpty()) a.put("workout", new JSONObject(slots));
             JSONArray rs = new JSONArray(), shelf = q.optJSONArray("shelf");
             for (int k : recs) { JSONObject s = shelf.optJSONObject(k); rs.put(new JSONObject().put("t", s.optString("t")).put("a", s.optString("a")).put("f", s.optString("f"))); }
-            if (newRec && recAlbum.getText().toString().trim().length() > 0)
-                rs.put(new JSONObject().put("t", recAlbum.getText().toString().trim()).put("a", recArtist.getText().toString().trim()).put("f", recFmt));
+            for (JSONObject x : moreRecs) rs.put(x);
+            JSONObject found = newRec ? recFind.choice() : null;
+            if (found != null) rs.put(found.put("f", recFmt));
             if (rs.length() > 0) a.put("records", rs);
             JSONArray es = new JSONArray(), ew = q.optJSONArray("essays");
             for (int k : essays) es.put(new JSONObject().put("id", ew.optJSONObject(k).optString("id")));

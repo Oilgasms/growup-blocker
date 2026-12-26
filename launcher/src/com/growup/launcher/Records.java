@@ -64,7 +64,10 @@ final class Records {
     }
 
     /** Played it on day d. The cover comes from the shelf, else iTunes (network: not the UI thread). */
-    static JSONObject add(Context c, String d, String t, String a, String f) {
+    static JSONObject add(Context c, String d, String t, String a, String f) { return add(c, d, t, a, f, null); }
+
+    /** With `found`, the cover from a search result (no second lookup). */
+    static JSONObject add(Context c, String d, String t, String a, String f, String found) {
         t = t == null ? "" : t.trim();
         a = a == null ? "" : a.trim();
         if (t.isEmpty()) return Desk.err("Which record?");
@@ -85,6 +88,7 @@ final class Records {
             }
         }
         if (!ok && f.isEmpty()) f = "vinyl";
+        if (img.isEmpty() && found != null && found.matches("https://[a-z0-9.-]+\\.mzstatic\\.com/\\S+")) img = found;   // a search result's cover
         if (img.isEmpty()) img = cover(t, a);
         try {
             JSONObject x = new JSONObject().put("id", Long.toString(System.currentTimeMillis(), 36)).put("t", t).put("a", a).put("f", f).put("img", img);
@@ -123,6 +127,54 @@ final class Records {
             }
             return best.optString("artworkUrl100").replace("100x100bb", "600x600bb");
         } catch (Exception e) { return ""; }
+    }
+
+    /**
+     * Albums matching what you typed: your shelf first (what you own), then the iTunes catalogue.
+     * [{t, a, y, img, shelf?}]. Network: not the UI thread.
+     */
+    static JSONArray search(Context c, String q) {
+        JSONArray out = new JSONArray();
+        q = q == null ? "" : q.trim();
+        if (q.length() < 2) return out;
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        String ql = q.toLowerCase(Locale.US);
+        try {
+            JSONArray sh = shelf(c);
+            for (int i = 0; i < sh.length() && out.length() < 4; i++) {
+                JSONObject s = sh.getJSONObject(i);
+                if (!(s.optString("t") + " " + s.optString("a")).toLowerCase(Locale.US).contains(ql)) continue;
+                seen.add(key(s.optString("t"), s.optString("a")));
+                out.put(new JSONObject().put("t", s.optString("t")).put("a", s.optString("a")).put("img", s.optString("img"))
+                        .put("f", s.optString("f")).put("shelf", true));
+            }
+            String js = Lookup.get("https://itunes.apple.com/search?entity=album&limit=15&term=" + java.net.URLEncoder.encode(q, "UTF-8"));
+            for (JSONObject r : parse(js)) {
+                if (out.length() >= 10) break;
+                if (seen.add(key(r.optString("t"), r.optString("a")))) out.put(r);
+            }
+        } catch (Exception ignored) {}
+        return out;
+    }
+
+    /** iTunes album results as {t, a, y, img}; singles, EPs and "(Deluxe…)" doubles of one album folded. */
+    static java.util.List<JSONObject> parse(String js) {
+        java.util.List<JSONObject> out = new java.util.ArrayList<>();
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        try {
+            JSONArray rs = new JSONObject(js).optJSONArray("results");
+            for (int i = 0; rs != null && i < rs.length(); i++) {
+                JSONObject r = rs.getJSONObject(i);
+                String t = r.optString("collectionName").replaceAll("\\s+-\\s+(Single|EP)$", "").trim(), a = r.optString("artistName").trim();
+                if (t.isEmpty() || r.optString("collectionName").endsWith(" - Single")) continue;
+                String base = t.replaceAll("\\s*[(\\[][^)\\]]*(Deluxe|Remaster|Edition|Anniversary|Expanded)[^)\\]]*[)\\]]", "").trim();
+                if (!seen.add(key(base, a))) continue;
+                String y = r.optString("releaseDate");
+                out.add(new JSONObject().put("t", t).put("a", a).put("y", y.length() >= 4 ? y.substring(0, 4) : "")
+                        .put("img", r.optString("artworkUrl100").replace("100x100bb", "600x600bb")));
+            }
+        } catch (Exception ignored) {}
+        return out;
     }
 
     /** "VINYL" "CD" "TAPE" */

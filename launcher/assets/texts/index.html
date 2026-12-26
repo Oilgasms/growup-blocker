@@ -323,6 +323,16 @@
   #yir { position: fixed; inset: 0; background: rgba(233,232,227,.9); z-index: 20; display: flex; justify-content: center; align-items: flex-start; padding: 5vh 16px; overflow: auto; }
   #yir .slip { width: 100%; max-width: 560px; background: var(--paper); padding: 26px 30px 30px; box-shadow: 0 2px 0 rgba(0,0,0,.06); }
   #yir .big { font-size: 22px; letter-spacing: .2em; }
+  .afind { display: flex; flex-direction: column; gap: 4px; min-width: 260px; flex: 1; }
+  .afind input { width: 100%; box-sizing: border-box; } .afm { display: flex; gap: 6px; } .afm[hidden], .afind [hidden] { display: none !important; }
+  .afl { display: flex; flex-direction: column; max-height: 260px; overflow-y: auto; }
+  .afr { display: flex; align-items: center; gap: 10px; text-align: left; background: none; border: 0; border-bottom: 1px dashed #ccc; padding: 5px 2px; cursor: pointer; font: inherit; color: inherit; }
+  .afr:hover, .afr:focus { background: #f1efe8; outline: none; }
+  .afr img, .afp img { width: 36px; height: 36px; object-fit: cover; background: #eee; flex: none; }
+  .afw { display: flex; flex-direction: column; flex: 1; min-width: 0; } .afw span { color: var(--fade); font-size: 12px; }
+  .afy { color: var(--fade); font-size: 11px; white-space: nowrap; }
+  .afp { display: flex; align-items: center; gap: 8px; } .afp b { margin-left: 2px; }
+  .aflink { background: none; border: 0; padding: 2px 0; color: var(--fade); text-decoration: underline; cursor: pointer; font: inherit; font-size: 12px; align-self: flex-start; }
   #yir .yrnav { display: flex; justify-content: space-between; } #yir .yrnav button { border: 0; box-shadow: none; background: none; color: var(--fade); padding: 2px; }
   #yir .yrbig { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; text-align: center; }
   #yir .yrbig b { display: block; font-size: 30px; } #yir .yrbig span { font-size: 11px; color: var(--fade); letter-spacing: .06em; }
@@ -2227,19 +2237,59 @@ async function habitsDraw() {
 // + a record on a day: album, artist, format; the shelf fills the boxes as you type
 let shelfCache = null;
 async function shelf() { try { shelfCache = (await api("/api/records")).shelf || []; } catch (e) { shelfCache = shelfCache || []; } return shelfCache; }
+// Finding a record: type a bit of the album or artist, matches come up (your shelf first, then iTunes), click one.
+// Nothing fits? Type album and artist yourself. get() → {t, a, img, f?} or null.
+function albumFinder() {
+  const box = el("div", "afind"), q = el("input"), list = el("div", "afl"), picked = el("div", "afp"), man = el("div", "afm"),
+        t = el("input"), a = el("input"), sw = el("button", "aflink", "type album and artist yourself");
+  q.placeholder = "search: album or artist"; t.placeholder = "album"; a.placeholder = "artist"; sw.type = "button";
+  let pick = null, manual = false, timer = 0, asked = "";
+  const view = () => {
+    q.hidden = !!pick || manual; list.hidden = !!pick || manual; man.hidden = !manual; picked.hidden = !pick;
+    sw.textContent = manual ? "search instead" : "type album and artist yourself"; sw.hidden = !!pick;
+  };
+  sw.onclick = () => { manual = !manual; if (manual && !t.value) t.value = q.value.trim(); view(); (manual ? t : q).focus(); };
+  q.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(look, 350); });
+  q.addEventListener("keydown", e => { if (e.key === "Enter") { const first = list.querySelector("button"); if (first) { e.preventDefault(); first.click(); } } });
+  async function look() {
+    const s = q.value.trim(); if (s === asked) return; asked = s; list.textContent = "";
+    if (s.length < 2) return;
+    list.append(el("p", "note", "looking…"));
+    let r = []; try { r = (await api("/api/records/search?q=" + encodeURIComponent(s))).results || []; } catch (e) {}
+    if (s !== asked) return;
+    list.textContent = "";
+    if (!r.length) list.append(el("p", "note", "nothing found · type it yourself below"));
+    for (const x of r) {
+      const b = el("button", "afr"); b.type = "button";
+      const im = el("img"); im.alt = ""; if (x.img) im.src = x.img.replace("600x600bb", "100x100bb");
+      const w = el("span", "afw"); w.append(el("b", null, x.t), el("span", null, x.a));
+      b.append(im, w, el("span", "afy", x.shelf ? "on your shelf" : x.y || ""));
+      b.onclick = () => { pick = x; picked.textContent = ""; const ch = el("button", "aflink", "change"); ch.type = "button";
+        ch.onclick = () => { pick = null; view(); q.focus(); };
+        picked.append(im.cloneNode(), el("b", null, x.t), el("span", null, " · " + x.a), ch); view(); box.dispatchEvent(new Event("picked")); };
+      list.append(b);
+    }
+  }
+  man.append(t, a); box.append(q, list, picked, man, sw); view();
+  box.get = () => pick ? { t: pick.t, a: pick.a, img: pick.img || "", f: pick.f || "" }
+    : manual ? (t.value.trim() ? { t: t.value.trim(), a: a.value.trim(), img: "" } : null)
+    : (q.value.trim() ? { t: q.value.trim(), a: "", img: "" } : null);
+  box.reset = () => { pick = null; manual = false; asked = ""; q.value = t.value = a.value = ""; list.textContent = ""; view(); };
+  box.focus = () => (manual ? t : q).focus();
+  return box;
+}
+
 function recordForm(d, done) {
-  const f = el("form", "row recadd"), t = el("input"), a = el("input"), seg = el("span", "seg"), go = el("button", null, "PUT ON ▸"), msg = el("span", "note");
-  t.placeholder = "+ a record you put on: album"; t.className = "grow1"; t.setAttribute("list", "shelfList"); a.placeholder = "artist";
+  const f = el("form", "row recadd"), find = albumFinder(), seg = el("span", "seg"), go = el("button", null, "PUT ON ▸"), msg = el("span", "note");
+  find.classList.add("grow1");
   let fmt = "vinyl";
   for (const k of Object.keys(FMT)) { const b = el("button", k === fmt ? "on" : null, FMT[k]); b.type = "button"; b.onclick = () => { fmt = k; for (const x of seg.children) x.classList.toggle("on", x === b); }; seg.append(b); }
-  let dl = $("shelfList"); if (!dl) { dl = el("datalist"); dl.id = "shelfList"; document.body.append(dl); }
-  shelf().then(sh => { dl.textContent = ""; for (const x of sh) { const o = el("option"); o.value = x.t; o.label = x.a; dl.append(o); } });
-  t.addEventListener("change", () => { const x = (shelfCache || []).find(s => s.t.toLowerCase() === t.value.trim().toLowerCase()); if (x) { if (!a.value) a.value = x.a; seg.children[Object.keys(FMT).indexOf(x.f)]?.click(); } });
-  f.append(t, a, seg, go, msg);
+  find.addEventListener("picked", () => { const x = find.get(); if (x && x.f) seg.children[Object.keys(FMT).indexOf(x.f)]?.click(); });
+  f.append(el("span", "note", "+ a record you put on"), find, seg, go, msg);
   f.addEventListener("submit", async (e) => {
-    e.preventDefault(); if (!t.value.trim()) { t.focus(); return; }
-    go.disabled = true; msg.textContent = "finding the cover…";
-    try { await api("/api/records", { d, t: t.value.trim(), a: a.value.trim(), f: fmt }); t.value = a.value = ""; msg.textContent = ""; shelfCache = null; done && done(); }
+    e.preventDefault(); const x = find.get(); if (!x) { find.focus(); return; }
+    go.disabled = true; msg.textContent = "putting it on…";
+    try { await api("/api/records", { d, t: x.t, a: x.a, f: fmt, img: x.img }); find.reset(); msg.textContent = ""; shelfCache = null; done && done(); }
     catch (er) { msg.textContent = er.message; }
     go.disabled = false;
   });
@@ -2322,7 +2372,7 @@ async function checkin(day) {
   let q; try { q = await api("/api/checkin?sheet=0" + (day ? "&d=" + day : "")); } catch (e) { return; }
   if (!day) { if (!q.pending || !q.pending.length || ckShown === q.pending[0]) return; day = q.pending[0]; ckShown = day;
     try { q = await api("/api/checkin?sheet=0&d=" + day); } catch (e) { return; } }
-  const a = { read: q.read ? q.read.t : null, workout: {}, bible: null, finished: false, stars: 0, recs: new Set(), newRec: false, fmt: "vinyl", ess: new Set(), newEss: false, drew: q.draw && q.draw.did ? true : null };
+  const a = { read: q.read ? q.read.t : null, workout: {}, bible: null, finished: false, stars: 0, recs: new Set(), newRec: false, more: [], fmt: "vinyl", ess: new Set(), newEss: false, drew: q.draw && q.draw.did ? true : null };
   const box = el("div"); box.id = "ck";
   const slip = el("div", "slip"); box.append(slip);
   document.querySelectorAll("#ck").forEach(x => x.remove());
@@ -2334,7 +2384,7 @@ async function checkin(day) {
   function input(ph, type, w) { const i = el("input"); i.type = type; i.placeholder = ph; if (w) i.style.width = w; return i; }
   const page = input("page now (optional)", "number", "170px"), title = input("the book's title", "text"); title.style.flex = "1";
   const drinks = input("drinks", "number", "110px"), weight = input("weight", "number", "110px"); weight.step = "0.1";
-  const recAlbum = input("album", "text"), recArtist = input("artist", "text"); recAlbum.style.flex = "1";
+  const recFind = albumFinder();
   const essayT = input("its title, or the link", "text"); essayT.style.flex = "1";
   const left = (q.pending || []).length;
   function draw() {
@@ -2392,11 +2442,15 @@ async function checkin(day) {
     (q.shelf || []).forEach((x, i) => ro2.append(opt(x.t + (x.a ? " · " + x.a : ""), a.recs.has(i), () => { a.recs.has(i) ? a.recs.delete(i) : a.recs.add(i); })));
     ro2.append(opt((q.shelf || []).length ? "+ another" : "+ put a record on", a.newRec, () => { a.newRec = !a.newRec; }));
     slip.append(ro2);
+    a.more.forEach((x, i) => { const p = el("p", "note", "● " + x.t + (x.a ? " · " + x.a : "") + " · " + (FMT[x.f] || "VINYL").toLowerCase() + " ");
+      const rm = el("button", "aflink", "✕"); rm.type = "button"; rm.onclick = () => { a.more.splice(i, 1); draw(); }; p.append(rm); slip.append(p); });
     if (a.newRec) {
-      const m = el("div", "more"); m.append(recAlbum, recArtist); slip.append(m);
+      const m = el("div", "more"); m.append(recFind); slip.append(m);
       const fo = el("div", "opts"); fo.style.marginTop = "6px";
       for (const k of Object.keys(FMT)) fo.append(opt(FMT[k], a.fmt === k, () => { a.fmt = k; }));
-      slip.append(fo);
+      const again = el("button", "aflink", "+ add it, and another"); again.type = "button";
+      again.onclick = () => { const x = recFind.get(); if (!x) { recFind.focus(); return; } a.more.push({ ...x, f: a.fmt }); recFind.reset(); draw(); recFind.focus(); };
+      slip.append(fo, again);
     }
     if (q.draw) {
       slip.append(el("h3", "", "DREW?"));
@@ -2437,7 +2491,9 @@ async function checkin(day) {
       }
       if (Object.keys(a.workout).length) body.workout = a.workout;
       const recs = [...a.recs].map(i => q.shelf[i]).map(x => ({ t: x.t, a: x.a, f: x.f }));
-      if (a.newRec && recAlbum.value.trim()) recs.push({ t: recAlbum.value.trim(), a: recArtist.value.trim(), f: a.fmt });
+      recs.push(...a.more);
+      const found = a.newRec ? recFind.get() : null;
+      if (found) recs.push({ t: found.t, a: found.a, img: found.img, f: a.fmt });
       if (recs.length) body.records = recs;
       const ess = [...a.ess].map(i => ({ id: q.essays[i].id }));
       if (a.newEss && essayT.value.trim()) ess.push({ t: essayT.value.trim() });

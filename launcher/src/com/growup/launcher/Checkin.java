@@ -257,7 +257,7 @@ final class Checkin {
             JSONArray recs = in.optJSONArray("records");                     // vinyl, CDs, tapes put on that day
             for (int i = 0; recs != null && i < recs.length(); i++) {
                 JSONObject x = recs.optJSONObject(i);
-                if (x != null) Records.add(c, d, x.optString("t"), x.optString("a"), x.optString("f"));
+                if (x != null) Records.add(c, d, x.optString("t"), x.optString("a"), x.optString("f"), x.optString("img"));
             }
             JSONObject dr = in.optJSONObject("draw");                          // drew? in the notebook
             if (dr != null) {
