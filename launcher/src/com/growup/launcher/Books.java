@@ -171,6 +171,11 @@ final class Books {
                     synchronized (DAY) { st = DAY.parse(d).getTime() + 12 * 3600_000L; }
                     if (!DONE.equals(o.optString("s"))) o.put("s", READING).put("st", st);
                 }
+                if (pageNow > 0 && pageNow < was && laterDay(c, k, d)) {                       // catching up on an older day: the bookmark stays,
+                    between(c, o, k, d, pageNow);                               // and the pages split between the days
+                    put(c, l);
+                    return;
+                }
                 if (pageNow > 0) o.put("p", pageNow);
                 logPages(c, o, was, pageNow > 0 ? pageNow : was, d, true);
                 if (o.optInt("n") > 0 && pageNow >= o.optInt("n") && !DONE.equals(o.optString("s"))) {   // the last page: finished
@@ -180,6 +185,38 @@ final class Books {
                 return;
             }
         } catch (Exception ignored) {}
+    }
+
+    /** Day d, filled in after a later one: from the day before's page to this one, and the next day starts here. */
+    private static void between(Context c, JSONObject o, String k, String d, int page) throws Exception {
+        JSONObject all = reads(c);
+        String before = null, after = null;
+        for (java.util.Iterator<String> it = all.keys(); it.hasNext(); ) {
+            String x = it.next();
+            JSONObject day = all.optJSONObject(x);
+            if (day == null || !day.has(k) || x.equals(d)) continue;
+            if (x.compareTo(d) < 0 && (before == null || x.compareTo(before) > 0)) before = x;
+            if (x.compareTo(d) > 0 && (after == null || x.compareTo(after) < 0)) after = x;
+        }
+        int from = before != null ? all.getJSONObject(before).getJSONObject(k).optInt("to") : -1;
+        JSONObject next = after == null ? null : all.getJSONObject(after).getJSONObject(k);
+        if (from < 0) from = next != null ? Math.min(next.optInt("from"), page) : page;
+        JSONObject day = all.optJSONObject(d);
+        if (day == null) all.put(d, day = new JSONObject());
+        day.put(k, new JSONObject().put("t", o.optString("t")).put("a", o.optString("a")).put("from", Math.min(from, page)).put("to", page).put("did", true));
+        if (next != null && next.optInt("from") < page && next.optInt("to") >= page) next.put("from", page);
+        prefs(c).edit().putString("reads", all.toString()).apply();
+    }
+
+    /** Is there a reading day after d for this book (by key)? */
+    private static boolean laterDay(Context c, String k, String d) {
+        JSONObject all = reads(c);
+        for (java.util.Iterator<String> it = all.keys(); it.hasNext(); ) {
+            String x = it.next();
+            JSONObject day = all.optJSONObject(x);
+            if (x.compareTo(d) > 0 && day != null && day.has(k)) return true;
+        }
+        return false;
     }
 
     /** The books you're reading now: the check-in's choices. */

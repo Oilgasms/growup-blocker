@@ -323,6 +323,7 @@ public class CheckinActivity extends ToolActivity {
     private void bookMore() {
         add(page);
         choice("finished it", "", finished, () -> { finished = !finished; render("fin"); }, "fin");
+        under(body.getChildAt(body.getChildCount() - 1));                     // it belongs to the book above
         if (finished) {
             LinearLayout five = new LinearLayout(this);
             for (int i = 1; i <= 5; i++) {
@@ -330,6 +331,7 @@ public class CheckinActivity extends ToolActivity {
                 five.addView(pill(i <= stars ? "★" : "☆", i <= stars, () -> { stars = n; render("star:" + n); }, "star:" + i));
             }
             body.addView(five);
+            under(five);
             if (q.optBoolean("tracker")) para("goes into your book tracker", FADE, 9);
         }
     }
@@ -337,6 +339,12 @@ public class CheckinActivity extends ToolActivity {
     private static <T extends View> T detach(T v) {
         if (v.getParent() != null) ((ViewGroup) v.getParent()).removeView(v);
         return v;
+    }
+
+    private void under(View v) {
+        if (v == null) return;
+        ViewGroup.LayoutParams lp = v.getLayoutParams();
+        if (lp instanceof ViewGroup.MarginLayoutParams) { ((ViewGroup.MarginLayoutParams) lp).leftMargin += (int) (18 * d); v.setLayoutParams(lp); }
     }
 
     private void add(EditText e) {

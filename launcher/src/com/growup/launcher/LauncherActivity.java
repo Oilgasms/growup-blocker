@@ -2428,9 +2428,9 @@ public class LauncherActivity extends Activity {
 
     /** The TOOLS folders: a name, then the tools in it. */
     private static final String[][] TOOL_FOLDERS = {
-            {"listen", "spotify", "podcasts", "sounds", "memo", "tuner"},
-            {"follow", "f1", "hockey", "films"},
-            {"plan", "read & watch", "to do", "groceries", "calendar", "notes", "passes", "calculator", "wealthsimple"},
+            {"listen", "spotify", "records", "podcasts", "sounds", "memo", "tuner"},
+            {"follow", "read & watch", "films", "f1", "hockey"},
+            {"plan", "to do", "groceries", "calendar", "notes", "passes", "calculator", "wealthsimple"},
             {"people", "contacts", "texts on computer", "from computer", "signal"},
             {"outside", "mount sima", "natureboy", "almanac", "strava", "camera", "photos"},
     };
