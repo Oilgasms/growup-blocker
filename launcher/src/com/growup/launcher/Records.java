@@ -34,7 +34,7 @@ final class Records {
         return a == null ? new JSONArray() : a;
     }
 
-    static String today() { return new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date()); }
+    static String today() { return Checkin.dayOf(System.currentTimeMillis()); }   // at 1 am: still last night
 
     private static String key(String t, String a) { return (t + "|" + a).toLowerCase(Locale.US).replaceAll("\\s+", " ").trim(); }
 

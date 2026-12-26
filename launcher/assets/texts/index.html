@@ -2387,11 +2387,11 @@ $("logDay").addEventListener("click", async (e) => {
   e.stopPropagation();
   document.querySelectorAll(".daypick").forEach(x => x.remove());
   const m = el("div", "daypick"), days = logDays();
-  let pend = []; try { pend = (await api("/api/checkin?sheet=0")).pending || []; } catch (err) {}
+  let logged = []; try { logged = (await api("/api/checkin?sheet=0")).logged || []; } catch (err) {}
   days.forEach((d, i) => {
     const dt = new Date(d + "T12:00:00"), name = i === 0 ? "TODAY" : i === 1 ? "YESTERDAY" : dt.toLocaleDateString([], { weekday: "long" }).toUpperCase();
     const b = el("button", "", name + " · " + dt.toLocaleDateString([], { month: "short", day: "numeric" }));
-    b.append(el("span", "note", i === 0 ? "  log it" : pend.includes(d) ? "  not logged" : "  ✓ change"));
+    b.append(el("span", "note", logged.includes(d) ? "  ✓ change" : i === 0 ? "  log it" : "  not logged"));
     b.onclick = () => { m.remove(); checkin(d, true); };
     m.append(b);
   });

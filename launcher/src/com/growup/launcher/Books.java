@@ -67,7 +67,7 @@ final class Books {
 
     private static void logPages(Context c, JSONObject o, int from, int to) throws Exception {
         String d;
-        synchronized (DAY) { d = DAY.format(new java.util.Date()); }
+        d = Checkin.dayOf(System.currentTimeMillis());                     // reading at 1 am: still last night
         logPages(c, o, from, to, d, false);
     }
 

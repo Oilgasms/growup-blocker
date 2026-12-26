@@ -104,6 +104,9 @@ final class Checkin {
         JSONObject out = new JSONObject();
         try {
             List<String> pend = pending(c);
+            JSONArray wk = new JSONArray();                                  // this week: which days are logged (for ✓ LOG)
+            for (String w : week()) if (answered(c, w)) wk.put(w);
+            out.put("logged", wk);
             out.put("d", d).put("label", label(d)).put("open", pend.contains(d)).put("yesterday", d.equals(yesterday()))
                     .put("pending", new JSONArray(pend));
             JSONArray books = new JSONArray();
