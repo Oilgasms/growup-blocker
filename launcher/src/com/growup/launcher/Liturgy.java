@@ -104,6 +104,7 @@ final class Liturgy {
             if (fromEaster == -49) return new Day("AFTER EPIPHANY", "TRANSFIGURATION SUNDAY", "white", WHITE, true);
             if (fromEaster == -47) return new Day("AFTER EPIPHANY", "SHROVE TUESDAY · LENT TOMORROW", "green", GREEN, false);
             Calendar firstSun = (Calendar) epiph.clone();
+            firstSun.add(Calendar.DAY_OF_YEAR, 1);                // the Sunday after Epiphany, even when Epiphany is a Sunday
             while (firstSun.get(Calendar.DAY_OF_WEEK) != Calendar.SUNDAY) firstSun.add(Calendar.DAY_OF_YEAR, 1);
             if (days(firstSun, t) == 0) return new Day("AFTER EPIPHANY", "BAPTISM OF THE LORD", "white", WHITE, true);
             int week = Math.max(1, days(firstSun, t) / 7 + 1);

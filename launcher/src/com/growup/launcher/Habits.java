@@ -56,9 +56,9 @@ final class Habits {
         if ("read".equals(key) && Books.readOn(c, d) != null) return 'y';
         String v = "";
         try { v = new JSONObject(p(c).getString("h_" + d, "{}")).optString(key); } catch (Exception ignored) {}
-        if (v.equals("y")) return 'y';
+        if (v.equals("y") || v.equals("p")) return 'y';                   // some of it kept the habit: one chapter is its easy version
         if (v.equals("r")) return 'r';
-        if (v.equals("n") || v.equals("p")) return 'n';
+        if (v.equals("n")) return 'n';
         if ("french".equals(key) && Checkin.answered(c, d) && everDone(c, "french")) return 'n';   // tracked by itself
         if ("workout".equals(key) && Sabbath.on(c) && sunday(d)) return 'r';     // the Sabbath is a rest, not a miss
         return ' ';

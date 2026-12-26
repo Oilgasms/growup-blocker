@@ -121,6 +121,9 @@ final class Checkin {
         JSONObject f = w == null ? null : w.optJSONObject("fields"), col = w == null ? null : w.optJSONObject("colours");
         JSONArray slots = new JSONArray(), logged = new JSONArray(), free = new JSONArray();
         boolean didWork = false;
+        if (w != null && !w.has("error") && w.optInt("row") == 0 && !out.has("sheetError"))   // no row: say so, rather than quietly not asking
+            out.put("sheetError", "No row for " + label(d) + " in " + (w.optString("tab").isEmpty() ? "your workout sheet" : w.optString("tab"))
+                    + " yet, so no workout question. Add the rows, then open this again.");
         if (f != null) {
             for (String s : new String[]{"bike", "morning", "lunch", "evening"}) {
                 String plan = f.optString(s).trim(), was = col == null ? "" : col.optString(s);

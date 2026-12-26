@@ -3,6 +3,7 @@ package com.growup.launcher;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.File;
@@ -150,9 +151,34 @@ final class Log {
         }
     }
 
+    private static long lastBookTry;
+
     static void flushSoon(final Context c) {
-        try { if (new JSONObject(prefs(c).getString("pending", "{}")).length() == 0) return; } catch (Exception e) { return; }
-        new Thread(() -> flush(c.getApplicationContext()), "log-flush").start();
+        boolean any;
+        try { any = new JSONObject(prefs(c).getString("pending", "{}")).length() > 0; } catch (Exception e) { any = false; }
+        final boolean saves = any;
+        long now = System.currentTimeMillis();
+        final java.util.List<String> books = now - lastBookTry > 15 * 60_000L ? unsentBooks(c) : new java.util.ArrayList<>();
+        if (!books.isEmpty()) lastBookTry = now;
+        if (!saves && books.isEmpty()) return;
+        final Context app = c.getApplicationContext();
+        new Thread(() -> {
+            if (saves) flush(app);
+            for (String t : books) if (BookTracker.send(app, t) != null) break;   // still can't: try next time
+        }, "log-flush").start();
+    }
+
+    /** Books finished in the last month that never reached your book tracker (sent while offline, say). */
+    static java.util.List<String> unsentBooks(Context c) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        if (!BookTracker.setUp(c)) return out;
+        JSONArray all = Books.all(c);
+        long since = System.currentTimeMillis() - 30L * 86400_000L;
+        for (int i = 0; i < all.length(); i++) {
+            JSONObject b = all.optJSONObject(i);
+            if (b != null && Books.DONE.equals(b.optString("s")) && b.optLong("sheet") == 0 && b.optLong("fin") > since) out.add(b.optString("t"));
+        }
+        return out;
     }
 
     private static JSONObject mark(Context c, JSONObject r, String d) throws Exception {

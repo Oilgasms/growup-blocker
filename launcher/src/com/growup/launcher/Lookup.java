@@ -359,7 +359,8 @@ final class Lookup {
         if (born != null) {
             Calendar until = died != null ? died : Calendar.getInstance();
             int age = until.get(Calendar.YEAR) - born.get(Calendar.YEAR);
-            if (until.get(Calendar.DAY_OF_YEAR) < born.get(Calendar.DAY_OF_YEAR)) age--;
+            int um = until.get(Calendar.MONTH), bm = born.get(Calendar.MONTH);   // month and day: a leap year shifts the day of the year
+            if (um < bm || (um == bm && until.get(Calendar.DAY_OF_MONTH) < born.get(Calendar.DAY_OF_MONTH))) age--;
             if (died != null) a.lines.add("=DIED|" + died.get(Calendar.YEAR) + " · aged " + age);
             else a.lines.add("=AGE|" + age + " · " + day(born));
         }
