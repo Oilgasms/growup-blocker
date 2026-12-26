@@ -86,7 +86,7 @@ final class Checkin {
             out.put("books", books);
             JSONObject read = Books.readOn(c, d);
             if (read != null) out.put("read", read);
-            out.put("also", also(c, d));
+            out.put("also", also(c, d)).put("pods", Diary.podsOn(c, d));
             JSONArray shelf = Records.shelf(c), few = new JSONArray(), spun = Records.on(c, d);
             for (int i = 0; i < shelf.length() && few.length() < 4; i++) few.put(shelf.getJSONObject(i));
             out.put("shelf", few).put("spun", spun);
@@ -151,13 +151,11 @@ final class Checkin {
             if (Streaks.doneOn(c, "read:bible", d)) out.put("bible readings");
             JSONObject m = Diary.month(c, d.substring(0, 7));
             JSONArray a = m.optJSONObject("days") == null ? null : m.optJSONObject("days").optJSONArray(d);
-            int pods = 0;
             for (int i = 0; a != null && i < a.length(); i++) {
                 JSONObject x = a.getJSONObject(i);
                 String k = x.optString("k"), t = x.optString("t");
                 switch (k) {
                     case "film": out.put("watched " + t); break;
-                    case "pod": if (++pods <= 3) out.put("heard " + t + (x.optString("a").isEmpty() ? "" : " · " + x.optString("a"))); break;
                     case "song": out.put("on repeat: " + t + (x.optString("a").isEmpty() ? "" : " · " + x.optString("a"))); break;
                     case "book": out.put("finished " + t); break;
                     case "album": out.put("whole album: " + t + (x.optString("a").isEmpty() ? "" : " · " + x.optString("a"))); break;
@@ -165,7 +163,6 @@ final class Checkin {
                     case "essay": out.put("read " + t); break;
                 }
             }
-            if (pods > 3) out.put("+ " + (pods - 3) + " more episodes");
         } catch (Exception ignored) {}
         return out;
     }
@@ -263,6 +260,11 @@ final class Checkin {
             if (dr != null) {
                 Habits.said(c, d, "draw", dr.optBoolean("yes") ? "y" : "n");
                 if (dr.optBoolean("yes")) Streaks.markOn(c, "draw", d);
+            }
+            JSONArray pc = in.optJSONArray("pods");                            // what you thought of an episode
+            for (int i = 0; pc != null && i < pc.length(); i++) {
+                JSONObject x = pc.optJSONObject(i);
+                if (x != null) Diary.podComment(c, d, x.optString("t"), x.optString("c"));
             }
             JSONArray es = in.optJSONArray("essays");                          // essays read that day: off the list, into the diary
             for (int i = 0; es != null && i < es.length(); i++) {

@@ -204,7 +204,7 @@ final class Diary {
                 for (int i = 0; i < a.length(); i++) {
                     JSONObject x = a.getJSONObject(i);
                     put(days, d, new JSONObject().put("k", "pod").put("t", x.optString("t")).put("a", x.optString("show"))
-                            .put("img", x.optString("art").isEmpty() ? "" : "/api/diary/img?f=" + x.optString("art")));
+                            .put("img", x.optString("art").isEmpty() ? "" : "/api/diary/img?f=" + x.optString("art")).put("c", x.optString("c")));
                 }
             }
         } catch (Exception ignored) {}
@@ -291,6 +291,37 @@ final class Diary {
     }
 
     /** POST /api/diary/entry {d, op: add|edit|remove, id, k: note|essay, t, a, url, text, fav} */
+    /** The episodes heard on day d (70% or more): [{t, a, c}], c your comment. */
+    static synchronized JSONArray podsOn(Context c, String d) {
+        JSONArray out = new JSONArray();
+        try {
+            JSONArray a = new JSONObject(prefs(c).getString("pods", "{}")).optJSONArray(d);
+            for (int i = 0; a != null && i < a.length(); i++) {
+                JSONObject x = a.getJSONObject(i);
+                out.put(new JSONObject().put("t", x.optString("t")).put("a", x.optString("show")).put("c", x.optString("c")));
+            }
+        } catch (Exception ignored) {}
+        return out;
+    }
+
+    /** Your comment on an episode heard on day d (empty takes it off). */
+    static synchronized JSONObject podComment(Context c, String d, String title, String text) {
+        try {
+            JSONObject pods = new JSONObject(prefs(c).getString("pods", "{}"));
+            JSONArray a = pods.optJSONArray(d);
+            for (int i = 0; a != null && i < a.length(); i++) {
+                JSONObject x = a.getJSONObject(i);
+                if (!x.optString("t").equals(title)) continue;
+                String t = text == null ? "" : text.trim();
+                if (t.length() > 2000) t = t.substring(0, 2000);
+                if (t.isEmpty()) x.remove("c"); else x.put("c", t);
+                prefs(c).edit().putString("pods", pods.toString()).apply();
+                return Desk.ok();
+            }
+        } catch (Exception ignored) {}
+        return Desk.err("Couldn't find that episode.");
+    }
+
     static synchronized JSONObject entry(Context c, JSONObject in) throws Exception {
         String d = in.optString("d");
         if (!d.matches("\\d{4}-\\d{2}-\\d{2}")) return Desk.err("Which day?");

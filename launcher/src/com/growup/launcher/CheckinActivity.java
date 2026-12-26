@@ -40,6 +40,7 @@ public class CheckinActivity extends ToolActivity {
     private boolean[] bible;
     private EditText page, title, drinks, weight;
     private RecordFinder recFind;
+    private final Map<String, EditText> podNotes = new LinkedHashMap<>();   // episode title → your comment
     private final java.util.List<JSONObject> moreRecs = new java.util.ArrayList<>();   // new records added so far that day
     private final java.util.Set<Integer> recs = new java.util.TreeSet<>();   // shelf records put on that day
     private boolean newRec, newEssay;
@@ -81,6 +82,7 @@ public class CheckinActivity extends ToolActivity {
         for (EditText e : new EditText[]{page, title, drinks, weight, essayT}) e.setText("");
         recFind.clear();
         moreRecs.clear();
+        podNotes.clear();
         q = Checkin.questions(this, day, false);
         render("read:");
         final String asked = d;
@@ -253,6 +255,26 @@ public class CheckinActivity extends ToolActivity {
         if (q.optInt("essayWeek") == 0 && ew != null && ew.length() > 0 && !newEssay && essays.isEmpty())
             para("none this week yet · no rush: “" + ew.optJSONObject(0).optString("t") + "” will keep", FADE, 9);
 
+        // PODCASTS: what you heard (70% or more), and a line on each if you like
+        JSONArray pods = q.optJSONArray("pods");
+        if (pods != null && pods.length() > 0) {
+            label("PODCASTS");
+            for (int i = 0; i < pods.length(); i++) {
+                JSONObject p = pods.optJSONObject(i);
+                String t = p.optString("t");
+                EditText e = podNotes.get(t);
+                if (e == null) {
+                    e = field("what did you think? (optional)", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_TEXT_FLAG_MULTI_LINE, "pod:" + i);
+                    e.setSingleLine(false);
+                    e.setMaxLines(6);
+                    e.setText(p.optString("c"));
+                    podNotes.put(t, e);
+                }
+                para(t + (p.optString("a").isEmpty() ? "" : " · " + p.optString("a")), INK, 11);
+                add(e);
+            }
+        }
+
         // ALSO: what the phone kept by itself
         JSONArray also = q.optJSONArray("also");
         if (also != null && also.length() > 0) {
@@ -324,6 +346,14 @@ public class CheckinActivity extends ToolActivity {
             for (int k : essays) es.put(new JSONObject().put("id", ew.optJSONObject(k).optString("id")));
             if (newEssay && essayT.getText().toString().trim().length() > 0) es.put(new JSONObject().put("t", essayT.getText().toString().trim()));
             if (es.length() > 0) a.put("essays", es);
+            JSONArray pc = new JSONArray(), pods = q.optJSONArray("pods");
+            for (int i = 0; pods != null && i < pods.length(); i++) {
+                JSONObject p = pods.optJSONObject(i);
+                EditText e = podNotes.get(p.optString("t"));
+                String now = e == null ? p.optString("c") : e.getText().toString().trim();
+                if (!now.equals(p.optString("c"))) pc.put(new JSONObject().put("t", p.optString("t")).put("c", now));
+            }
+            if (pc.length() > 0) a.put("pods", pc);
             if (drew != null) {
                 a.put("draw", new JSONObject().put("yes", drew));
             }

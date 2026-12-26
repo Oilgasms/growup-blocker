@@ -323,6 +323,8 @@
   #yir { position: fixed; inset: 0; background: rgba(233,232,227,.9); z-index: 20; display: flex; justify-content: center; align-items: flex-start; padding: 5vh 16px; overflow: auto; }
   #yir .slip { width: 100%; max-width: 560px; background: var(--paper); padding: 26px 30px 30px; box-shadow: 0 2px 0 rgba(0,0,0,.06); }
   #yir .big { font-size: 22px; letter-spacing: .2em; }
+  textarea.podc { width: 100%; box-sizing: border-box; font: inherit; font-size: 13px; padding: 6px 8px; border: 1px solid #bbb; resize: vertical; }
+  #ck .podt { margin: 10px 0 4px; font-size: 13px; }
   .afind { display: flex; flex-direction: column; gap: 4px; min-width: 260px; flex: 1; }
   .afind input { width: 100%; box-sizing: border-box; } .afm { display: flex; gap: 6px; } .afm[hidden], .afind [hidden] { display: none !important; }
   .afl { display: flex; flex-direction: column; max-height: 260px; overflow-y: auto; }
@@ -344,7 +346,11 @@
   .eq { display: flex; gap: 12px; align-items: baseline; padding: 6px 0; border-bottom: 1px dashed #ccc; }
   .eq a, .eq > span:first-child { flex: 1; min-width: 0; } .eq button { box-shadow: none; padding: 2px 8px; font-size: 12px; } .eq button.x { border: 0; background: none; color: var(--fade); }
   .recadd { gap: 6px; margin: 10px auto 0; max-width: 560px; flex-wrap: wrap; align-items: center; }
-  .recadd input { min-width: 0; flex: 1 1 140px; } .recadd input[list] { flex: 2 1 240px; } .recadd .seg button { padding: 4px 8px; }
+  .recadd { align-items: flex-start; } .recadd > .note { width: 100%; text-align: left; }
+  .recadd .afind { flex: 1 1 280px; } .recadd .afind input { flex: none; } .recadd .seg button { padding: 4px 8px; }
+  .page button.aflink, .page button.afr { box-shadow: none !important; transform: none !important; }
+  button.aflink:hover, button.aflink:focus-visible { background: none; color: var(--ink); }
+  button.afr:hover, button.afr:focus-visible { color: inherit; }
   .rcpt { --zig: 9px; background: #fff; max-width: 820px; margin: 8px auto 0; padding: 26px 26px 30px; position: relative;
     filter: drop-shadow(0 1px 1px #0002) drop-shadow(0 6px 14px #0001);
     -webkit-mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / calc(var(--zig) * 2) 51% repeat-x,
@@ -1524,6 +1530,16 @@ function dyReceipt() {
     if (x.k === "song") for (const t of (x.tracks || [{ t: x.t, a: x.a, n: x.n }])) { const tr = el("span", "tr"); tr.append(el("span", null, t.n + "×"), el("span", null, t.t + (t.a ? " — " + t.a : ""))); row.append(tr); }
     if (x.rv) row.append(el("span", "sub rv", "“" + x.rv + "”"));
     if (x.text) row.append(el("span", "sub txt", x.text));
+    if (x.k === "pod") {
+      if (x.c) row.append(el("span", "sub rv", "“" + x.c + "”"));
+      const mine = el("span", "mine"), ed = el("button", null, x.c ? "edit comment" : "+ comment"); ed.type = "button";
+      ed.onclick = () => {
+        const ta = el("textarea", "podc"), sv = el("button", null, "SAVE"); ta.rows = 3; ta.value = x.c || ""; ta.placeholder = "what did you think?"; sv.type = "button";
+        sv.onclick = async () => { sv.disabled = true; try { await api("/api/diary/pod", { d: dySel, t: x.t, c: ta.value }); loadDiary(dyM); } catch (e) { sv.disabled = false; sv.textContent = e.message; } };
+        mine.replaceWith(ta, sv); ta.focus();
+      };
+      mine.append(ed); row.append(mine);
+    }
     if (x.k === "spin") {
       const mine = el("span", "mine"), rm = el("button", null, "remove"); rm.type = "button";
       rm.onclick = async () => { if (!confirm("Take this record off the day?")) return; await api("/api/records", { op: "remove", d: dySel, id: x.id }); loadDiary(dyM); };
@@ -2384,7 +2400,7 @@ async function checkin(day) {
   function input(ph, type, w) { const i = el("input"); i.type = type; i.placeholder = ph; if (w) i.style.width = w; return i; }
   const page = input("page now (optional)", "number", "170px"), title = input("the book's title", "text"); title.style.flex = "1";
   const drinks = input("drinks", "number", "110px"), weight = input("weight", "number", "110px"); weight.step = "0.1";
-  const recFind = albumFinder();
+  const recFind = albumFinder(), podTA = {};                 // comments on episodes, kept across redraws
   const essayT = input("its title, or the link", "text"); essayT.style.flex = "1";
   const left = (q.pending || []).length;
   function draw() {
@@ -2465,6 +2481,13 @@ async function checkin(day) {
     slip.append(eo);
     if (a.newEss) { const m = el("div", "more"); m.append(essayT); slip.append(m); }
     else if (!q.essayWeek && (q.essays || []).length && !a.ess.size) slip.append(el("p", "note", "none this week yet · no rush: “" + q.essays[0].t + "” will keep"));
+    if ((q.pods || []).length) {
+      slip.append(el("h3", "", "PODCASTS"));
+      for (const p of q.pods) {
+        if (!podTA[p.t]) { const ta = el("textarea", "podc"); ta.rows = 2; ta.placeholder = "what did you think? (optional)"; ta.value = p.c || ""; podTA[p.t] = ta; }
+        slip.append(el("p", "podt", p.t + (p.a ? " · " + p.a : "")), podTA[p.t]);
+      }
+    }
     if ((q.also || []).length) {
       slip.append(el("h3", "", "ALSO " + (q.yesterday ? "YESTERDAY" : q.label.slice(0, 3))));
       for (const x of q.also) slip.append(el("p", "note", "· " + x));
@@ -2499,6 +2522,8 @@ async function checkin(day) {
       if (a.newEss && essayT.value.trim()) ess.push({ t: essayT.value.trim() });
       if (ess.length) body.essays = ess;
       if (a.drew !== null && q.draw) body.draw = { yes: a.drew };
+      const pc = (q.pods || []).filter(p => podTA[p.t] && podTA[p.t].value.trim() !== (p.c || "")).map(p => ({ t: p.t, c: podTA[p.t].value.trim() }));
+      if (pc.length) body.pods = pc;
       if (q.extra) {
         if (drinks.value.trim() && drinks.value.trim() !== (q.extra.drinks || "")) body.drinks = drinks.value.trim();
         if (weight.value.trim() && weight.value.trim() !== (q.extra.weight || "")) body.weight = weight.value.trim();
