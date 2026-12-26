@@ -2370,6 +2370,11 @@ public class LauncherActivity extends Activity {
         if (Sections.on(this, "todo")) { refreshTodos(); tool("to do", summaryOf(todoBox), sheetOpener("To do", todoBox, "todo")); }
         if (Sections.on(this, "films") && Films.setUp(this)) { renderFilms(); tool("films", summaryOf(filmsBox), sheetOpener("Films", filmsBox, "films")); }
         tool("records", RecordsActivity.status(this), activity(RecordsActivity.class));
+        if (Sections.on(this, "checkin")) {                              // log any day: first in TOOLS, outside the folders
+            int missed = Checkin.pending(this).size();
+            tool("log", missed > 0 ? missed + (missed > 1 ? " days" : " day") + " to catch up" : Checkin.answered(this, Checkin.today()) ? "today ✓" : "today ▸",
+                    new Runnable() { public void run() { CheckinActivity.pick(LauncherActivity.this); } });
+        }
         tool("tuner", "e a d g b e", activity(TunerActivity.class));
         tool("memo", MemoActivity.status(this), activity(MemoActivity.class));
         int people = ContactsActivity.count(this);
@@ -2415,6 +2420,8 @@ public class LauncherActivity extends Activity {
             folder(f[0], in, isOpen);
             if (isOpen) for (String n : in) toolsBox.addView(indent(rows.get(n)));
         }
+        View logRow = rows.remove("log");                         // log: first, above the folders
+        if (logRow != null) toolsBox.addView(logRow, 1);
         List<String> loose = new ArrayList<String>();             // anything not in a folder, at the end
         for (String n : rows.keySet()) if (!placed.contains(n)) loose.add(n);
         Collections.sort(loose, String.CASE_INSENSITIVE_ORDER);

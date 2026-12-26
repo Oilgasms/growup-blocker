@@ -55,6 +55,13 @@ public class CheckinActivity extends ToolActivity {
         c.startActivity(new Intent(c, CheckinActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP));
     }
 
+    /** From TOOLS ▸ log: missed days first, else the week to pick from (log today, or redo a day). */
+    static void pick(Context c) {
+        c.startActivity(new Intent(c, CheckinActivity.class).putExtra("pick", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+    }
+
+    private boolean picked;                                                 // a day chosen by hand, not one it asked about
+
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -70,10 +77,17 @@ public class CheckinActivity extends ToolActivity {
         if (pend.isEmpty()) {                                    // all caught up: the tracker instead
             JSONArray hs = Habits.board(this, 28);
             JSONObject es = Essays.stats(this);
-            if (hs.length() > 0 || es.optInt("month") > 0 || es.optInt("waiting") > 0) tracker(hs); else finish();
+            if (getIntent().getBooleanExtra("pick", false) || hs.length() > 0 || es.optInt("month") > 0 || es.optInt("waiting") > 0) tracker(hs); else finish();
             return;
         }
         load(pend.get(0), pend.size());
+    }
+
+    /** A day picked from the week: today, or one to redo. */
+    private void pickDay(String d) {
+        picked = true;
+        done = false;
+        load(d, 0);
     }
 
     /** A day to ask about: the phone's part at once, the sheets' when they come. */
@@ -129,13 +143,15 @@ public class CheckinActivity extends ToolActivity {
     /** "Yesterday", or "Tue" for a day further back. */
     private String heading() {
         if (q.optBoolean("yesterday")) return "Yesterday";
+        if (day.equals(Checkin.today())) return "Today";
         String l = Checkin.label(day);
         return l.charAt(0) + l.substring(1, 3).toLowerCase(java.util.Locale.US);
     }
 
     /** The whole page again from the answers so far; focus back where it was. */
     private void render(Object focus) {
-        top(heading(), Checkin.label(day) + (left > 1 ? " · then " + (left - 1) + " more missed" : " · a few quick ones"));
+        top(heading(), Checkin.label(day) + (left > 1 ? " · then " + (left - 1) + " more missed"
+                : Checkin.answered(this, day) ? " · logged already: change what you like" : " · a few quick ones"));
 
         // AS PLANNED: the usual day in one press (yes to the book you're on, planned workouts done, all the readings)
         JSONArray bks = q.optJSONArray("books"), plan = q.optJSONArray("workout"), bibs = q.optJSONArray("bible");
@@ -363,6 +379,7 @@ public class CheckinActivity extends ToolActivity {
         if (saving) return;
         try {
             JSONObject a = new JSONObject().put("d", day);
+            if (picked) a.put("again", true);                                  // chosen by hand: a redo saves
             if (read != null) {
                 if (read.isEmpty()) a.put("read", new JSONObject().put("none", true));
                 else {
@@ -436,7 +453,7 @@ public class CheckinActivity extends ToolActivity {
                 toast(said + more);
                 }
                 JSONArray pend = new JSONArray(Checkin.onPhone(app));                  // the next day missed, not handed to the computer
-                if (pend != null && pend.length() > 0) load(pend.optString(0), pend.length());   // the next day missed
+                if (pend != null && pend.length() > 0) { picked = false; load(pend.optString(0), pend.length()); }   // the next day missed
                 else if (r.optJSONArray("habits") != null && (r.optJSONArray("habits").length() > 0
                         || r.optJSONObject("essays") != null && (r.optJSONObject("essays").optInt("month") > 0 || r.optJSONObject("essays").optInt("waiting") > 0))) { essayStats = r.optJSONObject("essays"); tracker(r.optJSONArray("habits")); }
                 else finish();
@@ -453,7 +470,13 @@ public class CheckinActivity extends ToolActivity {
 
     void tracker(JSONArray hs) {
         done = true;
-        top("Checked in ✓", "the last four weeks · ● did it  ○ didn't  – rest  · not answered");
+        top("Checked in ✓", "log today, or change a day · the last four weeks below");
+        label("LOG");                                                       // any day this week, by hand
+        for (String d : Checkin.week()) {
+            boolean has = Checkin.answered(this, d), today = d.equals(Checkin.today());
+            row((today ? "TODAY · " : "") + Checkin.label(d), today && !has ? "log it ▸" : has ? "✓ change ▸" : "not logged ▸", today, v -> pickDay(d), "pick:" + d);
+        }
+        para("● did it  ○ didn't  – rest  · not answered", FADE, 9);
         java.util.List<String> nudge = new java.util.ArrayList<>();
         for (int i = 0; i < hs.length(); i++) {
             JSONObject h = hs.optJSONObject(i);
@@ -481,13 +504,14 @@ public class CheckinActivity extends ToolActivity {
             para("Missing once is an accident. Missing twice is the start of a new habit.", FADE, 9);
         }
         button("START THE DAY", v -> finish(), "go");
-        View g = body.findViewWithTag("go");
+        View g = body.findViewWithTag(getIntent().getBooleanExtra("pick", false) ? "pick:" + Checkin.today() : "go");
         if (g != null) g.requestFocus();
     }
 
     @Override
     public void onBackPressed() {
         if (done) { finish(); return; }
+        if (picked) { picked = false; tracker(Habits.board(this, 28)); return; }   // back to the week
         Checkin.toComputer(this);                               // dismissed: the computer asks instead
         super.onBackPressed();
     }

@@ -117,6 +117,11 @@
   #tabs .badge { color: var(--red); font-weight: bold; }
   #tabs button.tab.on .badge { color: var(--paper); }
   #tabs .grow { flex: 1; }
+  #tabs #logDay { border: 0; border-left: 1px solid var(--line); padding: 0 16px; font-weight: bold; letter-spacing: .08em; box-shadow: none; }
+  #tabs #logDay:hover { background: var(--ink); color: var(--paper); }
+  .daypick { position: fixed; z-index: 60; background: var(--paper); border: 1.5px solid var(--ink); box-shadow: 4px 4px 0 var(--ink); display: flex; flex-direction: column; min-width: 300px; }
+  .daypick button { border: 0; border-bottom: 1px dashed var(--line); text-align: left; padding: 10px 14px; box-shadow: none; letter-spacing: .06em; }
+  .daypick button:hover, .daypick button:focus { background: var(--ink); color: var(--paper); }
   .subtabs { display: flex; gap: 0; justify-content: center; margin: 14px auto 0; }
   .subtabs button { border: 1.5px solid var(--ink); margin-left: -1.5px; padding: 6px 16px; letter-spacing: .08em; background: var(--paper); box-shadow: none; }
   .subtabs button.on { background: var(--ink); color: var(--paper); }
@@ -489,6 +494,7 @@
   <button class="tab" data-v="logView">LOG</button>
   <button class="tab" data-v="diaryView">DIARY</button>
   <span class="grow"></span>
+  <button id="logDay" title="Log today, or change a day this week">✓ LOG</button>
   <button id="logout" title="Sign this computer out">sign out</button>
 </nav>
 <section id="app">
@@ -2371,7 +2377,30 @@ async function essayQDraw() {
 }
 
 let ckShown = "";
-async function checkin(day) {
+// ✓ LOG: today and the six days before (before 4 am it's still the night before), any of them by hand
+function logDays() {
+  const k = new Date(Date.now() - 4 * 3600e3), out = [];
+  for (let i = 0; i < 7; i++) { const d = new Date(k); d.setDate(k.getDate() - i); out.push(isoDay(d)); }
+  return out;
+}
+$("logDay").addEventListener("click", async (e) => {
+  e.stopPropagation();
+  document.querySelectorAll(".daypick").forEach(x => x.remove());
+  const m = el("div", "daypick"), days = logDays();
+  let pend = []; try { pend = (await api("/api/checkin?sheet=0")).pending || []; } catch (err) {}
+  days.forEach((d, i) => {
+    const dt = new Date(d + "T12:00:00"), name = i === 0 ? "TODAY" : i === 1 ? "YESTERDAY" : dt.toLocaleDateString([], { weekday: "long" }).toUpperCase();
+    const b = el("button", "", name + " · " + dt.toLocaleDateString([], { month: "short", day: "numeric" }));
+    b.append(el("span", "note", i === 0 ? "  log it" : pend.includes(d) ? "  not logged" : "  ✓ change"));
+    b.onclick = () => { m.remove(); checkin(d, true); };
+    m.append(b);
+  });
+  document.body.append(m);
+  const r = $("logDay").getBoundingClientRect(); m.style.top = r.bottom + "px"; m.style.right = (innerWidth - r.right) + "px";
+  m.querySelector("button").focus();
+  setTimeout(() => document.addEventListener("click", function off(ev) { if (!m.contains(ev.target)) { m.remove(); document.removeEventListener("click", off); } }), 0);
+});
+async function checkin(day, byHand) {
   let q; try { q = await api("/api/checkin?sheet=0" + (day ? "&d=" + day : "")); } catch (e) { return; }
   if (!day) { if (!q.pending || !q.pending.length || ckShown === q.pending[0]) return; day = q.pending[0]; ckShown = day;
     try { q = await api("/api/checkin?sheet=0&d=" + day); } catch (e) { return; } }
@@ -2394,7 +2423,9 @@ async function checkin(day) {
   const left = (q.pending || []).length;
   function draw() {
     slip.textContent = "";
-    slip.append(el("h2", "", q.yesterday ? "YESTERDAY" : q.label.slice(0, 3)), el("div", "when", q.label + (left > 1 ? " · then " + (left - 1) + " more missed" : "")));
+    const isToday = q.d === logDays()[0];
+    slip.append(el("h2", "", isToday ? "TODAY" : q.yesterday ? "YESTERDAY" : q.label.slice(0, 3)),
+      el("div", "when", q.label + (left > 1 && !byHand ? " · then " + (left - 1) + " more missed" : byHand && !q.open && !isToday ? " · logged already: change what you like" : "")));
     // AS PLANNED: the usual day in one click (yes to the book you're on, planned workouts done, all the readings)
     if ((q.books || []).length || (q.workout || []).length || ((q.bible || []).length && !q.bibleDone)) {
       const ap = el("button", "asplan", "✓ AS PLANNED"); ap.type = "button"; ap.title = "fills it in: check, then SAVE";
@@ -2543,6 +2574,7 @@ async function checkin(day) {
       if ((q.bible || []).length && bNote.value.trim() !== (q.bibleNote || "")) body.bibleNote = bNote.value.trim();
       if (a.xSlot && xWhat.value.trim()) body.extraWork = [{ slot: a.xSlot, text: xWhat.value.trim() }];
     }
+    if (byHand) body.again = true;                                // picked from ✓ LOG: a redo saves
     go.disabled = true; go.textContent = "SAVING…";
     try {
       const r = await api("/api/checkin", body);

@@ -38,6 +38,15 @@ final class Checkin {
 
     static String yesterday() { return day(-1); }
 
+    static String today() { return day(0); }
+
+    /** Today and the six days before it, newest first: the days you can log or redo by hand. */
+    static List<String> week() {
+        List<String> out = new ArrayList<>();
+        for (int i = 0; i < 7; i++) out.add(day(-i));
+        return out;
+    }
+
     /** The day a moment belongs to: before 4 am it's still the night before (an album at 11:30 pm is one evening). */
     static String dayOf(long at) {
         Calendar k = Calendar.getInstance();
@@ -207,7 +216,7 @@ final class Checkin {
         if (!d.matches("\\d{4}-\\d{2}-\\d{2}")) return Desk.err("Which day?");
         try {
             JSONObject out = Desk.ok();
-            if (answered(c, d)) {                                              // done already, on the other screen
+            if (answered(c, d) && !in.optBoolean("again")) {                    // done already, on the other screen (redoing it on purpose is fine)
                 out.put("already", true).put("pending", new JSONArray(pending(c)));
                 if (out.optJSONArray("pending").length() == 0) out.put("habits", Habits.board(c, 28)).put("essays", Essays.stats(c));
                 return out;
