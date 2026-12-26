@@ -119,12 +119,12 @@ final class Checkin {
     private static void sheetPart(Context c, String d, JSONObject day, int local, JSONObject out) throws Exception {
         JSONObject w = day.optJSONObject("workout");
         JSONObject f = w == null ? null : w.optJSONObject("fields"), col = w == null ? null : w.optJSONObject("colours");
-        JSONArray slots = new JSONArray(), logged = new JSONArray();
+        JSONArray slots = new JSONArray(), logged = new JSONArray(), free = new JSONArray();
         boolean didWork = false;
         if (f != null) {
             for (String s : new String[]{"bike", "morning", "lunch", "evening"}) {
                 String plan = f.optString(s).trim(), was = col == null ? "" : col.optString(s);
-                if (plan.isEmpty() && was.isEmpty()) continue;                     // nothing planned
+                if (plan.isEmpty() && was.isEmpty()) { if (f.has(s)) free.put(s); continue; }   // nothing planned: room for one that wasn't
                 if (!was.isEmpty()) { logged.put(s + " " + was); didWork |= was.equals("done"); continue; }   // in the sheet already
                 slots.put(new JSONObject().put("slot", s).put("plan", firstLine(plan)));
             }
@@ -132,7 +132,7 @@ final class Checkin {
             for (String k : new String[]{"drinks", "weight"}) if (f.has(k)) extra.put(k, f.optString(k).trim());
             if (extra.length() > 0) out.put("extra", extra);
         }
-        out.put("workout", slots).put("logged", logged);
+        out.put("workout", slots).put("logged", logged).put("free", free);
         if (didWork) Streaks.markOn(c, "read:workout", d);                          // the sheet is the record
         JSONObject b = day.optJSONObject("bible");
         JSONArray rs = b == null ? null : b.optJSONArray("readings");
@@ -146,7 +146,7 @@ final class Checkin {
                 bible.put(new JSONObject().put("ref", r.optString("ref")).put("label", r.optString("label")).put("done", done)
                         .put("ticked", !done && (local & (1 << i)) != 0));          // read on the phone, not in the sheet yet
             }
-            out.put("bible", bible).put("bibleDone", all);
+            out.put("bible", bible).put("bibleDone", all).put("bibleNote", b.optString("notes"));
             if (all) Streaks.markOn(c, "read:bible", d);
         }
         if (day.optBoolean("offline")) out.put("offline", true);
@@ -211,8 +211,18 @@ final class Checkin {
             JSONObject save = new JSONObject().put("d", d);
             boolean any = false;
             JSONObject w = in.optJSONObject("workout");
+            JSONObject colours = new JSONObject(), fields = new JSONObject();
+            JSONArray extra = in.optJSONArray("extraWork");                      // a workout that wasn't planned: its cell, in green
+            for (int i = 0; extra != null && i < extra.length(); i++) {
+                JSONObject x = extra.optJSONObject(i);
+                String slot = x == null ? "" : x.optString("slot"), what = x == null ? "" : x.optString("text").trim();
+                if (!slot.matches("bike|morning|lunch|evening") || what.isEmpty()) continue;
+                fields.put(slot, what);
+                colours.put(slot, "done");
+                Habits.said(c, d, "workout", "y");
+            }
+            if (colours.length() > 0) { save.put("colours", colours); any = true; }
             if (w != null && w.length() > 0) {
-                JSONObject colours = new JSONObject();
                 for (java.util.Iterator<String> it = w.keys(); it.hasNext(); ) {
                     String s = it.next(), v = w.optString(s);
                     if (v.matches("done|rest|missed")) colours.put(s, v);
@@ -223,21 +233,22 @@ final class Checkin {
                 else if (all.contains("\"missed\"")) Habits.said(c, d, "workout", "n");
                 else if (all.contains("\"rest\"")) Habits.said(c, d, "workout", "r");
             }
-            JSONObject fields = new JSONObject();
             for (String k : new String[]{"drinks", "weight"}) {
                 String v = in.optString(k, "").trim();
                 if (!v.isEmpty()) fields.put(k, v);
             }
             if (fields.length() > 0) { save.put("workout", fields); any = true; }
             JSONArray b = in.optJSONArray("bible");
+            JSONObject bib = new JSONObject();
             if (b != null && b.length() > 0) {
                 JSONArray done = new JSONArray();
                 int yes = 0;
                 for (int i = 0; i < b.length(); i++) { done.put(b.optBoolean(i)); if (b.optBoolean(i)) yes++; }
                 Habits.said(c, d, "bible", yes == b.length() ? "y" : yes > 0 ? "p" : "n");
-                save.put("bible", new JSONObject().put("done", done));
-                any = true;
+                bib.put("done", done);
             }
+            if (in.has("bibleNote")) bib.put("notes", in.optString("bibleNote").trim());   // a line on the reading: the Notes column
+            if (bib.length() > 0) { save.put("bible", bib); any = true; }
             JSONObject r = any ? Log.save(c, save) : Desk.ok();                   // marks the streaks too
             if (r.has("error")) return r;
             JSONObject read = in.optJSONObject("read");

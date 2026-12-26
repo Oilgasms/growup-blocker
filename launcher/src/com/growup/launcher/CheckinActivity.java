@@ -38,7 +38,8 @@ public class CheckinActivity extends ToolActivity {
     private int stars;
     private final Map<String, String> slots = new LinkedHashMap<>();   // slot → done|rest|missed
     private boolean[] bible;
-    private EditText page, title, drinks, weight;
+    private EditText page, title, drinks, weight, extraWhat, bibleNote;
+    private String extraSlot;                                               // a workout that wasn't planned: which cell
     private RecordFinder recFind;
     private final Map<String, EditText> podNotes = new LinkedHashMap<>();   // episode title → your comment
     private final java.util.List<JSONObject> moreRecs = new java.util.ArrayList<>();   // new records added so far that day
@@ -61,6 +62,8 @@ public class CheckinActivity extends ToolActivity {
         title = field("the book's title", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS, "title");
         drinks = field("drinks", InputType.TYPE_CLASS_NUMBER, "drinks");
         weight = field("weight", InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL, "weight");
+        extraWhat = field("what was it? (walk w/ Jo, basketball…)", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, "xw:what");
+        bibleNote = field("a line on it (optional)", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, "b:note");
         recFind = new RecordFinder(this, "rf", this::render);
         essayT = field("its title, or the link", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, "essayT");
         List<String> pend = Checkin.onPhone(this);
@@ -79,7 +82,8 @@ public class CheckinActivity extends ToolActivity {
         left = n;
         read = null; finished = false; stars = 0; slots.clear(); bible = null; sheetLoading = true;
         recs.clear(); newRec = false; essays.clear(); newEssay = false; drew = null;
-        for (EditText e : new EditText[]{page, title, drinks, weight, essayT}) e.setText("");
+        for (EditText e : new EditText[]{page, title, drinks, weight, essayT, extraWhat, bibleNote}) e.setText("");
+        extraSlot = null;
         recFind.clear();
         moreRecs.clear();
         podNotes.clear();
@@ -93,6 +97,7 @@ public class CheckinActivity extends ToolActivity {
                 q = full;
                 sheetLoading = false;
                 JSONObject ex = q.optJSONObject("extra");
+                if (bibleNote.getText().length() == 0) bibleNote.setText(q.optString("bibleNote"));
                 if (ex != null) {
                     if (drinks.getText().length() == 0) drinks.setText(ex.optString("drinks"));
                     if (weight.getText().length() == 0) weight.setText(ex.optString("weight"));
@@ -132,6 +137,16 @@ public class CheckinActivity extends ToolActivity {
     private void render(Object focus) {
         top(heading(), Checkin.label(day) + (left > 1 ? " · then " + (left - 1) + " more missed" : " · a few quick ones"));
 
+        // AS PLANNED: the usual day in one press (yes to the book you're on, planned workouts done, all the readings)
+        JSONArray bks = q.optJSONArray("books"), plan = q.optJSONArray("workout"), bibs = q.optJSONArray("bible");
+        boolean canFill = (bks != null && bks.length() > 0) || (plan != null && plan.length() > 0) || (bibs != null && bibs.length() > 0 && !q.optBoolean("bibleDone"));
+        if (canFill) row("✓ AS PLANNED", "fills it in: check, then SAVE", true, v -> {
+            if (bks != null && bks.length() > 0 && (read == null || read.isEmpty())) read = bks.optJSONObject(0).optString("t");
+            for (int i = 0; plan != null && i < plan.length(); i++) slots.put(plan.optJSONObject(i).optString("slot"), "done");
+            if (bibs != null && bibs.length() > 0) { bible = new boolean[bibs.length()]; java.util.Arrays.fill(bible, true); }
+            render("save");
+        }, "plan");
+
         // READ?
         label("READ?");
         JSONObject had = q.optJSONObject("read");
@@ -152,7 +167,8 @@ public class CheckinActivity extends ToolActivity {
         JSONArray w = q.optJSONArray("workout"), logged = q.optJSONArray("logged");
         if (sheetLoading) { label("WORKOUT · BIBLE"); para("looking at your sheets…", FADE, 10); }
         else if (q.has("sheetError")) { label("WORKOUT · BIBLE"); para(q.optString("sheetError"), FADE, 10); }
-        boolean anyW = (w != null && w.length() > 0) || (logged != null && logged.length() > 0) || q.has("extra");
+        JSONArray free = q.optJSONArray("free");
+        boolean anyW = (w != null && w.length() > 0) || (logged != null && logged.length() > 0) || q.has("extra") || (free != null && free.length() > 0);
         if (anyW) {
             label("WORKOUT?");
             for (int i = 0; logged != null && i < logged.length(); i++) para("✓ " + logged.optString(i) + " · in your sheet", FADE, 10);
@@ -165,6 +181,18 @@ public class CheckinActivity extends ToolActivity {
                     three.addView(pill(v, v.equals(slots.get(slot)), () -> { slots.put(slot, v); render("w:" + slot + ":" + v); },
                             "w:" + slot + ":" + v));
                 body.addView(three);
+            }
+            if (free != null && free.length() > 0) {                      // one that wasn't planned: into a free cell, green
+                choice("+ a workout that wasn't planned", "", extraSlot != null, () -> { extraSlot = extraSlot == null ? free.optString(free.length() - 1) : null; render(extraSlot == null ? "xw" : "xw:what"); }, "xw");
+                if (extraSlot != null) {
+                    LinearLayout ps = new LinearLayout(this);
+                    for (int i = 0; i < free.length(); i++) {
+                        final String sl = free.optString(i);
+                        ps.addView(pill(sl, sl.equals(extraSlot), () -> { extraSlot = sl; render("xw:" + sl); }, "xw:" + sl));
+                    }
+                    body.addView(ps);
+                    add(extraWhat);
+                }
             }
             JSONObject ex = q.optJSONObject("extra");
             if (ex != null) {
@@ -198,6 +226,7 @@ public class CheckinActivity extends ToolActivity {
                             bible[i], () -> { bible[k] = !bible[k]; render("b:" + k); }, "b:" + k);
                 }
             }
+            add(bibleNote);
         }
 
         // RECORDS? vinyl, CDs, tapes: the music the phone can't hear
@@ -364,6 +393,10 @@ public class CheckinActivity extends ToolActivity {
                 if (!dr.isEmpty() && !dr.equals(ex.optString("drinks"))) a.put("drinks", dr);
                 if (!we.isEmpty() && !we.equals(ex.optString("weight"))) a.put("weight", we);
             }
+            if (extraSlot != null && extraWhat.getText().toString().trim().length() > 0)
+                a.put("extraWork", new JSONArray().put(new JSONObject().put("slot", extraSlot).put("text", extraWhat.getText().toString().trim())));
+            String bn = bibleNote.getText().toString().trim();
+            if (q.has("bible") && !bn.equals(q.optString("bibleNote"))) a.put("bibleNote", bn);
             JSONArray bs = q.optJSONArray("bible");
             if (bible != null && bs != null) {
                 boolean changed = false;

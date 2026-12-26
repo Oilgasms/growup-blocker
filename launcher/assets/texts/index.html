@@ -323,6 +323,7 @@
   #yir { position: fixed; inset: 0; background: rgba(233,232,227,.9); z-index: 20; display: flex; justify-content: center; align-items: flex-start; padding: 5vh 16px; overflow: auto; }
   #yir .slip { width: 100%; max-width: 560px; background: var(--paper); padding: 26px 30px 30px; box-shadow: 0 2px 0 rgba(0,0,0,.06); }
   #yir .big { font-size: 22px; letter-spacing: .2em; }
+  #ck .asplan { width: 100%; padding: 9px; font-weight: 700; letter-spacing: .08em; margin: 4px 0 0; } #ck .asnote { display: block; margin: 4px 0 2px; }
   textarea.podc { width: 100%; box-sizing: border-box; font: inherit; font-size: 13px; padding: 6px 8px; border: 1px solid #bbb; resize: vertical; }
   #ck .podt { margin: 10px 0 4px; font-size: 13px; }
   .afind { display: flex; flex-direction: column; gap: 4px; min-width: 260px; flex: 1; }
@@ -2421,10 +2422,23 @@ async function checkin(day) {
   const drinks = input("drinks", "number", "110px"), weight = input("weight", "number", "110px"); weight.step = "0.1";
   const recFind = albumFinder(), podTA = {};                 // comments on episodes, kept across redraws
   const essayT = input("its title, or the link", "text"); essayT.style.flex = "1";
+  const xWhat = input("what was it? (walk w/ Jo, basketball…)", "text"), bNote = input("a line on it (optional)", "text");
+  xWhat.style.flex = "1"; bNote.style.flex = "1";
   const left = (q.pending || []).length;
   function draw() {
     slip.textContent = "";
     slip.append(el("h2", "", q.yesterday ? "YESTERDAY" : q.label.slice(0, 3)), el("div", "when", q.label + (left > 1 ? " · then " + (left - 1) + " more missed" : "")));
+    // AS PLANNED: the usual day in one click (yes to the book you're on, planned workouts done, all the readings)
+    if ((q.books || []).length || (q.workout || []).length || ((q.bible || []).length && !q.bibleDone)) {
+      const ap = el("button", "asplan", "✓ AS PLANNED"); ap.type = "button"; ap.title = "fills it in: check, then SAVE";
+      ap.onclick = () => {
+        if ((q.books || []).length && !a.read) a.read = q.books[0].t;
+        for (const w of q.workout || []) a.workout[w.slot] = "done";
+        if ((q.bible || []).length) a.bible = q.bible.map(() => true);
+        draw(); slip.querySelector(".foot button")?.focus();
+      };
+      slip.append(ap, el("span", "note asnote", " fills it in · check, then SAVE"));
+    }
     slip.append(el("h3", "", "READ?"));
     const ro = el("div", "opts");
     ro.append(opt("no", a.read === "", () => { a.read = ""; }));
@@ -2441,7 +2455,7 @@ async function checkin(day) {
     }
     if (q.loading) slip.append(el("p", "note", "Looking at your sheets…"));
     if (q.sheetError) slip.append(el("p", "note", q.sheetError));
-    if ((q.workout || []).length || (q.logged || []).length || q.extra) {
+    if ((q.workout || []).length || (q.logged || []).length || q.extra || (q.free || []).length) {
       slip.append(el("h3", "", "WORKOUT?"));
       for (const l of q.logged || []) slip.append(el("p", "note", "✓ " + l + " · in your sheet"));
       for (const w of q.workout || []) {
@@ -2450,6 +2464,15 @@ async function checkin(day) {
         const o = el("div", "opts");
         for (const v of ["done", "rest", "missed"]) o.append(opt(v, a.workout[w.slot] === v, () => { a.workout[w.slot] = v; }));
         r.append(o); slip.append(r);
+      }
+      if ((q.free || []).length) {                               // one that wasn't planned: into a free cell, green
+        const xo = el("div", "opts");
+        xo.append(opt("+ a workout that wasn't planned", !!a.xSlot, () => { a.xSlot = a.xSlot ? null : q.free[q.free.length - 1]; }));
+        slip.append(xo);
+        if (a.xSlot) {
+          const ps = el("div", "opts"); for (const sl of q.free) ps.append(opt(sl, a.xSlot === sl, () => { a.xSlot = sl; }));
+          const m = el("div", "more"); m.append(xWhat); slip.append(ps, m);
+        }
       }
       if (q.extra) {
         if (!drinks.dataset.set) { drinks.value = q.extra.drinks || ""; weight.value = q.extra.weight || ""; drinks.dataset.set = 1; }
@@ -2470,6 +2493,8 @@ async function checkin(day) {
         q.bible.forEach((b, i) => o.append(opt((b.ref || b.label) + (b.ticked ? " ·phone" : ""), a.bible[i], () => { a.bible[i] = !a.bible[i]; })));
         slip.append(o);
       }
+      if (!bNote.dataset.set && !q.loading) { bNote.value = q.bibleNote || ""; bNote.dataset.set = 1; }
+      const bm = el("div", "more"); bm.append(bNote); slip.append(bm);
     }
     slip.append(el("h3", "", "RECORDS?"));
     for (const x of q.spun || []) slip.append(el("p", "note", "✓ " + x.t + (x.a ? " · " + x.a : "") + " · " + (FMT[x.f] || "VINYL").toLowerCase()));
@@ -2548,6 +2573,8 @@ async function checkin(day) {
         if (weight.value.trim() && weight.value.trim() !== (q.extra.weight || "")) body.weight = weight.value.trim();
       }
       if (a.bible && (q.bible || []).some((b, i) => b.done !== a.bible[i])) body.bible = a.bible;
+      if ((q.bible || []).length && bNote.value.trim() !== (q.bibleNote || "")) body.bibleNote = bNote.value.trim();
+      if (a.xSlot && xWhat.value.trim()) body.extraWork = [{ slot: a.xSlot, text: xWhat.value.trim() }];
     }
     go.disabled = true; go.textContent = "SAVING…";
     try {
