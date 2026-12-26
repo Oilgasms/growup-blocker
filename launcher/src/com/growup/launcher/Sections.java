@@ -10,7 +10,8 @@ final class Sections {
     static final String[][] ALL = {
             {"#HOME", ""},
             {"overworld", "Try the map: 25 rooms round HOME, 0 for the atlas (off: the five pages)"},
-            {"checkin", "Check-in: the first time you open the phone or computer each day, did you read, work out, do the Bible yesterday"},
+            {"checkin", "Check-in: the first time you open the computer page each day, did you read, work out, do the Bible yesterday"},
+            {"checkinphone", "Check-in on the phone too (off: it's only asked on the computer)"},
             {"glance", "Weather line under the clock"},
             {"phone", "Time on the phone today"},
             {"emailbtn", "Email in the home list, under the messages (red * for unread)"},
@@ -64,7 +65,7 @@ final class Sections {
     };
 
     /** Off until you tick them. */
-    private static final java.util.Set<String> OFF = new java.util.HashSet<String>(java.util.Arrays.asList("overworld", "sabbathsunday"));
+    private static final java.util.Set<String> OFF = new java.util.HashSet<String>(java.util.Arrays.asList("overworld", "sabbathsunday", "checkinphone"));
 
     static boolean on(Context c, String key) {
         try {
