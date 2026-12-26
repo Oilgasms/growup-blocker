@@ -338,6 +338,7 @@ public class CheckinActivity extends ToolActivity {
             for (int i = 0; i < also.length(); i++) para("· " + also.optString(i), FADE, 10);
         }
 
+        syncLine();
         button(saving ? "SAVING…" : left > 1 ? "SAVE · NEXT DAY" : "SAVE", v -> save(), "save");
         row("do it on the computer", "▸", false, v -> { Checkin.toComputer(this); toast("The computer will ask"); finish(); }, "pc");
         row("skip this day", "", false, v -> skip(), "skip");
@@ -366,6 +367,14 @@ public class CheckinActivity extends ToolActivity {
     private static <T extends View> T detach(T v) {
         if (v.getParent() != null) ((ViewGroup) v.getParent()).removeView(v);
         return v;
+    }
+
+    /** Whether your sheets have it: when they last answered, what's waiting, or the relay script needs redeploying. */
+    private void syncLine() {
+        String s = Log.statusLine(this);
+        if (s.isEmpty()) return;
+        boolean warn = s.startsWith("!");
+        para(warn ? s.substring(2) : s, warn ? INK : FADE, warn ? 11 : 9);
     }
 
     private void under(View v) {
@@ -482,6 +491,7 @@ public class CheckinActivity extends ToolActivity {
     void tracker(JSONArray hs) {
         done = true;
         top("Checked in ✓", "log today, or change a day · the last four weeks below");
+        syncLine();
         label("LOG");                                                       // any day this week, by hand
         for (String d : Checkin.week()) {
             boolean has = Checkin.answered(this, d), today = d.equals(Checkin.today());

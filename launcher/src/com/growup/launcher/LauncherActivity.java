@@ -2372,7 +2372,9 @@ public class LauncherActivity extends Activity {
         tool("records", RecordsActivity.status(this), activity(RecordsActivity.class));
         if (Sections.on(this, "checkin")) {                              // log any day: first in TOOLS, outside the folders
             int missed = Checkin.pending(this).size();
-            tool("log", missed > 0 ? missed + (missed > 1 ? " days" : " day") + " to catch up" : Checkin.answered(this, Checkin.today()) ? "today ✓" : "today ▸",
+            org.json.JSONObject sync = Log.status(this);
+            if (sync != null && sync.optBoolean("old")) tool("log", "! redeploy relay script", new Runnable() { public void run() { CheckinActivity.pick(LauncherActivity.this); } });
+            else tool("log", missed > 0 ? missed + (missed > 1 ? " days" : " day") + " to catch up" : Checkin.answered(this, Checkin.today()) ? "today ✓" : "today ▸",
                     new Runnable() { public void run() { CheckinActivity.pick(LauncherActivity.this); } });
         }
         tool("tuner", "e a d g b e", activity(TunerActivity.class));

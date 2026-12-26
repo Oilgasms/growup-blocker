@@ -26,17 +26,53 @@ final class Log {
         String u = Relay.url(c);
         if (u == null) throw new IllegalStateException("norelay");
         req.put("v", "sheet").put("t", Relay.param(u, "t"));
-        return new JSONObject(Relay.post(u.substring(0, u.indexOf('?')), req.toString(), 40_000));
+        JSONObject r = new JSONObject(Relay.post(u.substring(0, u.indexOf('?')), req.toString(), 40_000));
+        if (!r.has("error") || r.has("rv"))                                    // it answered: when, and which script version
+            prefs(c).edit().putLong("okAt", System.currentTimeMillis()).putInt("rv", r.optInt("rv", 1)).apply();
+        return r;
+    }
+
+    /** The relay script this phone needs (relay.gs RELAY_VERSION): drinks, weight, finished books, notes. */
+    static final int RELAY_NEEDS = 2;
+
+    /** How the sheets stand: {okAt, waiting (days), books (unsent), old (script needs redeploying)}; null without a relay. */
+    static JSONObject status(Context c) {
+        if (Relay.url(c) == null) return null;
+        try {
+            int days = new JSONObject(prefs(c).getString("pending", "{}")).length();
+            int rv = prefs(c).getInt("rv", 0);
+            return new JSONObject().put("okAt", prefs(c).getLong("okAt", 0)).put("waiting", days)
+                    .put("books", unsentBooks(c).size()).put("old", rv > 0 && rv < RELAY_NEEDS);
+        } catch (Exception e) { return null; }
+    }
+
+    /** One line for the check-in: "✓ in your sheets 4 min ago", "2 days waiting for signal", or the redeploy warning. */
+    static String statusLine(Context c) {
+        JSONObject s = status(c);
+        if (s == null) return "";
+        String failed = prefs(c).getString("failed", "");
+        if (!failed.isEmpty()) return "! Your sheets didn't take " + failed + " · log that day again (TOOLS ▸ log) once it's fixed.";
+        if (s.optBoolean("old")) return "! Your relay script is out of date: drinks, weight and finished books won't reach the sheets. Redeploy relay.gs (Deploy ▸ Manage deployments ▸ edit ▸ New version).";
+        int w = s.optInt("waiting"), b = s.optInt("books");
+        if (w > 0 || b > 0) return (w > 0 ? w + (w > 1 ? " days" : " day") : "") + (w > 0 && b > 0 ? " and " : "")
+                + (b > 0 ? b + (b > 1 ? " finished books" : " finished book") : "") + " waiting for signal · they go when the phone can reach your sheets";
+        long at = s.optLong("okAt");
+        if (at == 0) return "";
+        long min = (System.currentTimeMillis() - at) / 60_000L;
+        return "✓ your sheets answered " + (min < 1 ? "just now" : min < 60 ? min + " min ago" : min < 1440 ? (min / 60) + " h ago" : (min / 1440) + (min < 2880 ? " day ago" : " days ago"));
     }
 
     private static boolean day(String d) { return d != null && d.matches("\\d{4}-\\d{2}-\\d{2}"); }
 
     /** GET /api/log/day?d=2026-12-24 */
-    static JSONObject get(Context c, String d) {
+    static JSONObject get(Context c, String d) { return get(c, d, true); }
+
+    /** `lifts` false: without the lift history (the check-in doesn't show it, and it's the slow part). */
+    static JSONObject get(Context c, String d, boolean lifts) {
         if (!day(d)) return Desk.err("Which day?");
         flush(c);
         try {
-            JSONObject r = ask(c, new JSONObject().put("op", "day").put("d", d));
+            JSONObject r = ask(c, new JSONObject().put("op", "day").put("d", d).put("nolifts", !lifts));
             if (r.has("error")) return Desk.err(r.optString("error"));
             keep(c, d, r);
             return mark(c, r, d);
@@ -79,11 +115,13 @@ final class Log {
             if (in.has("cells")) req.put("cells", in.getJSONObject("cells"));
             if (in.has("fills")) req.put("fills", in.getJSONObject("fills"));
             if (in.has("only")) req.put("only", in.optString("only"));
+            if (in.optBoolean("nolifts")) req.put("nolifts", true);
             streaks(c, d, req);                                                // what you logged is what counts
             try {
                 JSONObject r = ask(c, req);
                 if (r.has("error")) return Desk.err(r.optString("error"));
                 drop(c, d);
+                if (d.equals(prefs(c).getString("failedD", ""))) prefs(c).edit().remove("failed").remove("failedD").apply();   // that day went in after all
                 if (!r.has("day")) keep(c, d, r);
                 return r.put("saved", true);
             } catch (IllegalStateException e) {
@@ -147,6 +185,7 @@ final class Log {
             try {
                 JSONObject r = ask(c, all.getJSONObject(d));
                 if (!r.has("error")) { drop(c, d); if (!r.has("day")) keep(c, d, r); }
+                else { drop(c, d); prefs(c).edit().putString("failed", Checkin.label(d) + ": " + r.optString("error")).putString("failedD", d).apply(); }   // refused, not offline: say so, don't retry forever
             } catch (Exception e) { return; }                                  // still can't: try next time
         }
     }
@@ -192,6 +231,11 @@ final class Log {
 
     private static void keep(Context c, String d, JSONObject r) {
         try {
+            org.json.JSONArray lifts = r.optJSONArray("lifts");
+            if (lifts == null || lifts.length() == 0) {                         // asked without lifts: keep the ones we had
+                JSONObject had = kept(c, d);
+                if (had != null && had.optJSONArray("lifts") != null && had.optJSONArray("lifts").length() > 0) r.put("lifts", had.optJSONArray("lifts"));
+            }
             File f = file(c, d);
             f.getParentFile().mkdirs();
             try (FileOutputStream o = new FileOutputStream(f)) { o.write(r.toString().getBytes(StandardCharsets.UTF_8)); }

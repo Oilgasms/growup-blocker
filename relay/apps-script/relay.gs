@@ -145,7 +145,7 @@ function doPost(e) {
   }
   if (b.v === "mixtape") return out_(mixtapeIn_(b));
   if (b.v === "sheet") {
-    try { return out_(sheetOp_(b)); } catch (x) { return out_({ error: "The sheet said: " + (x && x.message || x) }); }
+    try { var so = sheetOp_(b); if (so && typeof so === "object" && !Array.isArray(so)) so.rv = RELAY_VERSION; return out_(so); } catch (x) { return out_({ error: "The sheet said: " + (x && x.message || x) }); }
   }
   return out_({ error: "?" });
 }
@@ -364,6 +364,9 @@ var LOG_WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "sat
 // Google's own green, yellow and red: the colours already in your sheet, and what the town reads.
 var LOG_COLOURS = { done: "#34a853", rest: "#fbbc04", missed: "#ea4335" };
 
+/** Goes up whenever the phone needs something new from this script: the phone says so when the deployed one is older. */
+var RELAY_VERSION = 2;
+
 function sheetOp_(b) {
   if (b.op === "books") return { rows: booksList_() };
   if (b.op === "book") return bookAdd_(b.row || {});
@@ -407,7 +410,8 @@ function sheetOp_(b) {
     SpreadsheetApp.flush();
   }
   var wd = workoutDay_(d);
-  return { d: d, workout: shown_(wd), bible: shown_(bibleDay_(d)), lifts: liftsBefore_(d, wd.ss), at: Date.now() };
+  // the lift history reads every Phase tab: only for the SHEETS tab, not the check-in (nolifts)
+  return { d: d, workout: shown_(wd), bible: shown_(bibleDay_(d)), lifts: b.nolifts ? [] : liftsBefore_(d, wd.ss), at: Date.now() };
 }
 
 function shown_(o) { var c = {}; for (var k in o) if (k !== "sheet" && k !== "cols" && k !== "ss" && k !== "all" && k !== "ix") c[k] = o[k]; return c; }

@@ -106,7 +106,7 @@ final class Checkin {
             List<String> pend = pending(c);
             JSONArray wk = new JSONArray();                                  // this week: which days are logged (for ✓ LOG)
             for (String w : week()) if (answered(c, w)) wk.put(w);
-            out.put("logged", wk);
+            out.put("logged", wk).put("sync", Log.statusLine(c));
             out.put("d", d).put("label", label(d)).put("open", pend.contains(d)).put("yesterday", d.equals(yesterday()))
                     .put("pending", new JSONArray(pend));
             JSONArray books = new JSONArray();
@@ -128,7 +128,7 @@ final class Checkin {
             out.put("tracker", BookTracker.setUp(c));
             int local = BibleActivity.ticks(c, cal(d));          // readings ticked in the phone's Bible that day
             if (sheet && Relay.url(c) != null) {
-                JSONObject day = Log.get(c, d);
+                JSONObject day = Log.get(c, d, false);                          // no lift history: quicker
                 if (!day.has("error")) sheetPart(c, d, day, local, out);
                 else out.put("sheetError", day.optString("error"));
             } else if (Relay.url(c) == null) out.put("sheetError", "Put your relay link on the phone (APPS ▸ texts on computer) and the workout and Bible sheets are asked about here too.");
@@ -272,6 +272,7 @@ final class Checkin {
             }
             if (in.has("bibleNote")) bib.put("notes", in.optString("bibleNote").trim());   // a line on the reading: the Notes column
             if (bib.length() > 0) { save.put("bible", bib); any = true; }
+            save.put("nolifts", true);
             JSONObject r = any ? Log.save(c, save) : Desk.ok();                   // marks the streaks too
             if (r.has("error")) return r;
             JSONObject read = in.optJSONObject("read");

@@ -117,6 +117,7 @@
   #tabs .badge { color: var(--red); font-weight: bold; }
   #tabs button.tab.on .badge { color: var(--paper); }
   #tabs .grow { flex: 1; }
+  #ck .syncwarn { color: var(--ink); font-weight: bold; border: 1.5px solid var(--ink); padding: 8px 10px; }
   #tabs #logDay { border: 0; border-left: 1px solid var(--line); padding: 0 16px; font-weight: bold; letter-spacing: .08em; box-shadow: none; }
   #tabs #logDay:hover { background: var(--ink); color: var(--paper); }
   .daypick { position: fixed; z-index: 60; background: var(--paper); border: 1.5px solid var(--ink); box-shadow: 4px 4px 0 var(--ink); display: flex; flex-direction: column; min-width: 300px; }
@@ -2543,6 +2544,7 @@ async function checkin(day, byHand) {
       slip.append(el("h3", "", "ALSO " + (q.yesterday ? "YESTERDAY" : q.label.slice(0, 3))));
       for (const x of q.also) slip.append(el("p", "note", "· " + x));
     }
+    if (q.sync) slip.append(el("p", q.sync.startsWith("!") ? "note syncwarn" : "note", q.sync.replace(/^! /, "")));   // do your sheets have it?
     const foot = el("div", "foot");
     const go = el("button", "go", left > 1 ? "SAVE · NEXT DAY" : "SAVE");
     const later = el("button", "x", "later"), skip = el("button", "x", "skip this day");
