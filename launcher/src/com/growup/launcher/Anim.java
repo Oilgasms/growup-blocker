@@ -94,4 +94,51 @@ final class Anim {
             }
         });
     }
+
+    /** A key pressed on an old typewriter: down a touch, back up, in three steps. */
+    static void press(View v) {
+        if (v == null || !on(v)) return;
+        v.setScaleX(0.93f); v.setScaleY(0.93f);
+        v.animate().scaleX(1f).scaleY(1f).setDuration(150).setInterpolator(steps(3)).start();
+    }
+
+    /**
+     * A rubber stamp: "LOGGED" and the day, inked at a tilt across the page with a thunk, held a moment, then
+     * lifted; `then` runs after. With animations off, `then` runs at once and there's no stamp.
+     */
+    static void stamp(android.app.Activity a, String day, final Runnable then) {
+        View root = a.getWindow().getDecorView();
+        if (!on(root) || !(root instanceof android.widget.FrameLayout)) { then.run(); return; }
+        final android.widget.FrameLayout frame = (android.widget.FrameLayout) root;
+        float d = a.getResources().getDisplayMetrics().density;
+        android.widget.TextView t = new android.widget.TextView(a);
+        android.text.SpannableString s = new android.text.SpannableString("LOGGED\n" + day);
+        s.setSpan(new android.text.style.RelativeSizeSpan(0.36f), 7, s.length(), 0);
+        t.setText(s);
+        t.setGravity(android.view.Gravity.CENTER);
+        t.setTextColor(0xE0111111);
+        t.setTextSize(34);
+        t.setLetterSpacing(0.22f);
+        t.setTypeface(Fonts.monoBold(a));
+        android.graphics.drawable.GradientDrawable outer = new android.graphics.drawable.GradientDrawable(), inner = new android.graphics.drawable.GradientDrawable();
+        outer.setStroke((int) (2.5f * d), 0xE0111111); outer.setColor(0xF2FFFFFF);   // paper under the ink: legible on a small screen
+        inner.setStroke((int) (1.2f * d), 0xE0111111); inner.setColor(0x00000000);
+        android.graphics.drawable.LayerDrawable ring = new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{outer, inner});
+        int g = (int) (4 * d);
+        ring.setLayerInset(1, g, g, g, g);
+        t.setBackground(ring);
+        t.setPadding((int) (22 * d), (int) (10 * d), (int) (22 * d), (int) (8 * d));
+        android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, android.view.Gravity.CENTER);
+        frame.addView(t, lp);
+        t.setRotation(-16f); t.setScaleX(2.2f); t.setScaleY(2.2f); t.setAlpha(0f);
+        final android.widget.TextView st = t;
+        t.animate().rotation(-9f).scaleX(1f).scaleY(1f).alpha(1f).setDuration(260).setInterpolator(steps(4))
+                .withEndAction(new Runnable() {
+                    public void run() {
+                        st.postDelayed(new Runnable() {
+                            public void run() { frame.removeView(st); then.run(); }
+                        }, 620);
+                    }
+                }).start();
+    }
 }

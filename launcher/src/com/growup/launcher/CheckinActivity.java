@@ -392,7 +392,7 @@ public class CheckinActivity extends ToolActivity {
 
     /** "● title ........ p.120" or "○ …": one press picks it. */
     private void choice(String left, String right, boolean on, final Runnable pick, String tag) {
-        row((on ? "● " : "○ ") + left, right, on, v -> pick.run(), tag);
+        row((on ? "● " : "○ ") + left, right, on, v -> { pick.run(); Anim.press(body.findViewWithTag(tag)); }, tag);   // a key going down
     }
 
     private void save() {
@@ -466,19 +466,23 @@ public class CheckinActivity extends ToolActivity {
             h.post(() -> {
                 saving = false;
                 if (r.has("error")) { toast(r.optString("error")); render("save"); return; }
-                if (r.optBoolean("already")) toast("Already checked in for that day (on the computer)");
-                else {
+                if (r.optBoolean("already")) { toast("Already checked in for that day (on the computer)"); after(r); return; }
                 String more = r.optBoolean("queued") ? " · the sheet gets it when there's signal" : "";
                 if (r.has("book")) more += " · " + r.optString("book");
                 toast(said + more);
-                }
+                Anim.stamp(this, Checkin.label(day), () -> { if (!isFinishing()) after(r); });   // thunk: LOGGED, then on
+            });
+        }, "checkin-save").start();
+    }
+
+    /** After a save: the next missed day, or the tracker, or done. */
+    private void after(JSONObject r) {
+                final Context app = getApplicationContext();
                 JSONArray pend = new JSONArray(Checkin.onPhone(app));                  // the next day missed, not handed to the computer
                 if (pend != null && pend.length() > 0) { picked = false; load(pend.optString(0), pend.length()); }   // the next day missed
                 else if (r.optJSONArray("habits") != null && (r.optJSONArray("habits").length() > 0
                         || r.optJSONObject("essays") != null && (r.optJSONObject("essays").optInt("month") > 0 || r.optJSONObject("essays").optInt("waiting") > 0))) { essayStats = r.optJSONObject("essays"); tracker(r.optJSONArray("habits")); }
                 else finish();
-            });
-        }, "checkin-save").start();
     }
 
     /**

@@ -117,6 +117,26 @@
   #tabs .badge { color: var(--red); font-weight: bold; }
   #tabs button.tab.on .badge { color: var(--paper); }
   #tabs .grow { flex: 1; }
+  /* little vintage motions: a rubber stamp, typewriter keys, a receipt that unrolls (only with motion allowed) */
+  .inkstamp { position: absolute; left: 50%; top: 42%; z-index: 5; pointer-events: none; transform: translate(-50%, -50%) rotate(-9deg);
+    border: 4px double var(--ink); padding: 6px 18px 4px; font-weight: bold; font-size: 30px; letter-spacing: .22em; color: var(--ink); background: transparent;
+    text-align: center; line-height: 1.1; opacity: .88; mix-blend-mode: multiply;
+    -webkit-mask: repeating-radial-gradient(circle at 30% 40%, #000 0 1.6px, rgba(0,0,0,.72) 1.7px 2.4px); mask: repeating-radial-gradient(circle at 30% 40%, #000 0 1.6px, rgba(0,0,0,.72) 1.7px 2.4px); }
+  .inkstamp small { display: block; font-size: 11px; letter-spacing: .3em; font-weight: normal; }
+  .daypick::after { content: ""; position: absolute; left: -1.5px; right: -1.5px; bottom: -9px; height: 9px;
+    background: linear-gradient(-45deg, transparent 6px, var(--paper) 0) 0 0 / 12px 9px repeat-x, linear-gradient(45deg, transparent 6px, var(--paper) 0) 0 0 / 12px 9px repeat-x; }
+  @media (prefers-reduced-motion: no-preference) {
+    .inkstamp { animation: thunk .42s cubic-bezier(.2, 1.6, .4, 1) both; }
+    #ck .slip.thud { animation: thud .22s steps(3) .12s; }
+    #ck .opts button:active, .daypick button:active { transform: translateY(2px); box-shadow: none; }
+    #ck .opts button.punch { animation: punch .24s steps(4); }
+    #ck .opts button.tick { animation: punch .2s steps(3) backwards; }
+    .daypick { animation: feed .5s steps(9, end) backwards; }
+    #ck .dots.print { animation-duration: .45s; }
+  }
+  @keyframes thunk { 0% { opacity: 0; transform: translate(-50%, -50%) rotate(-16deg) scale(2.3); } 60% { opacity: .95; transform: translate(-50%, -50%) rotate(-8deg) scale(.93); } 100% { opacity: .88; transform: translate(-50%, -50%) rotate(-9deg) scale(1); } }
+  @keyframes thud { 33% { transform: translate(1px, 2px); } 66% { transform: translate(-1px, 0); } }
+  @keyframes punch { 0% { transform: scale(.88); } 60% { transform: scale(1.06); } 100% { transform: none; } }
   #ck .syncwarn { color: var(--ink); font-weight: bold; border: 1.5px solid var(--ink); padding: 8px 10px; }
   #tabs #logDay { border: 0; border-left: 1px solid var(--line); padding: 0 16px; font-weight: bold; letter-spacing: .08em; box-shadow: none; }
   #tabs #logDay:hover { background: var(--ink); color: var(--paper); }
@@ -2377,7 +2397,15 @@ async function essayQDraw() {
   }
 }
 
-let ckShown = "";
+let ckShown = "", ckSyncShown = "";
+// a rubber stamp on the slip, then a breath before what's next (none when motion is turned down)
+function stampIt(slip, label) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return Promise.resolve();
+  const st = el("div", "inkstamp", "LOGGED"); st.append(el("small", "", (label || "").toUpperCase()));
+  slip.style.position = "relative"; slip.append(st);
+  slip.classList.remove("thud"); void slip.offsetWidth; slip.classList.add("thud");
+  return new Promise(res => setTimeout(() => { st.remove(); res(); }, 820));
+}
 // ✓ LOG: today and the six days before (before 4 am it's still the night before), any of them by hand
 function logDays() {
   const k = new Date(Date.now() - 4 * 3600e3), out = [];
@@ -2413,7 +2441,15 @@ async function checkin(day, byHand) {
   const close = () => box.remove();
   box.addEventListener("click", e => { if (e.target === box) close(); });
   document.addEventListener("keydown", function esc(e) { if (e.key === "Escape") { close(); document.removeEventListener("keydown", esc); } });
-  function opt(label, on, pick) { const b = el("button", on ? "on" : "", label); b.addEventListener("click", () => { pick(); draw(); }); return b; }
+  function opt(label, on, pick) {
+    const b = el("button", on ? "on" : "", label);
+    b.addEventListener("click", () => {                         // pressed like a typewriter key: the new choice punches in
+      pick(); draw();
+      const now = [...slip.querySelectorAll(".opts button")].find(x => x.textContent === label);
+      if (now) { now.classList.add("punch"); now.focus({ preventScroll: true }); }
+    });
+    return b;
+  }
   function input(ph, type, w) { const i = el("input"); i.type = type; i.placeholder = ph; if (w) i.style.width = w; return i; }
   const page = input("page now (optional)", "number", "170px"), title = input("the book's title", "text"); title.style.flex = "1";
   const drinks = input("drinks", "number", "110px"), weight = input("weight", "number", "110px"); weight.step = "0.1";
@@ -2435,6 +2471,7 @@ async function checkin(day, byHand) {
         for (const w of q.workout || []) a.workout[w.slot] = "done";
         if ((q.bible || []).length) a.bible = q.bible.map(() => true);
         draw(); slip.querySelector(".foot button")?.focus();
+        slip.querySelectorAll(".opts button.on").forEach((x, i) => { x.classList.add("tick"); x.style.animationDelay = (i * 55) + "ms"; });   // tick, tick, tick: the carriage runs along
       };
       slip.append(ap, el("span", "note asnote", " fills it in · check, then SAVE"));
     }
@@ -2544,7 +2581,11 @@ async function checkin(day, byHand) {
       slip.append(el("h3", "", "ALSO " + (q.yesterday ? "YESTERDAY" : q.label.slice(0, 3))));
       for (const x of q.also) slip.append(el("p", "note", "· " + x));
     }
-    if (q.sync) slip.append(el("p", q.sync.startsWith("!") ? "note syncwarn" : "note", q.sync.replace(/^! /, "")));   // do your sheets have it?
+    if (q.sync) {                                               // do your sheets have it? typed out like a ticket printer, once
+      const sl = el("p", q.sync.startsWith("!") ? "note syncwarn" : "note", ""), txt = q.sync.replace(/^! /, "");
+      slip.append(sl);
+      if (q.sync !== ckSyncShown) { ckSyncShown = q.sync; type(sl, txt, 12); } else sl.textContent = txt;
+    }
     const foot = el("div", "foot");
     const go = el("button", "go", left > 1 ? "SAVE · NEXT DAY" : "SAVE");
     const later = el("button", "x", "later"), skip = el("button", "x", "skip this day");
@@ -2589,6 +2630,7 @@ async function checkin(day, byHand) {
     go.disabled = true; go.textContent = "SAVING…";
     try {
       const r = await api("/api/checkin", body);
+      if (!r.already) await stampIt(slip, q.label);              // thunk: LOGGED, then on
       if (r.already) checkinAlready = true;                                      // saved on the phone first: nothing logged twice
       if (r.pending && r.pending.length) { close(); checkin(r.pending[0]); }   // the next day missed
       else if ((r.habits && r.habits.length) || (r.essays && (r.essays.month || r.essays.waiting))) tracker(r.habits || [], r.essays);       // caught up: the payoff
@@ -2596,6 +2638,7 @@ async function checkin(day, byHand) {
     } catch (e) { go.disabled = false; go.textContent = "SAVE"; slip.lastChild.textContent = e.message; }
   }
   function tracker(hs, es) {
+    setTimeout(() => slip.querySelectorAll(".dots").forEach((x, i) => { x.classList.add("print"); x.style.animationDelay = (i * 120) + "ms"; }), 0);   // the weeks print in, row by row
     slip.textContent = "";
     slip.append(el("h2", "", "CHECKED IN ✓"), el("div", "when", (checkinAlready ? "already done on the phone · " : "") + "the last four weeks · ● did it  ○ didn't  – rest  · not answered"));
     checkinAlready = false;

@@ -71,7 +71,7 @@ final class Checkin {
         if (!Sections.on(c, "checkin")) return out;
         long first = p(c).getLong("since", 0);
         if (first == 0) { first = System.currentTimeMillis(); p(c).edit().putLong("since", first).apply(); }
-        String from = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date(first - 86400_000L));
+        String from = dayOf(first - 86400_000L);                              // the day before it was turned on, by the same 4 am rule
         for (int i = 1; i <= BACK; i++) {
             String d = day(-i);
             if (d.compareTo(from) < 0) break;
