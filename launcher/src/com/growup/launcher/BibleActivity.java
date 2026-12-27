@@ -111,7 +111,7 @@ public class BibleActivity extends ToolActivity {
 
     /** Gets the next 14 days from your script (v=days), at most once a day; else lines the plan up. */
     static void syncIfStale(final Context c, final Runnable done) {
-        final String today = key(Calendar.getInstance());
+        final String today = key(now());
         SharedPreferences p = prefs(c);
         if (today.equals(p.getString("synced", "")) || System.currentTimeMillis() - p.getLong("tried", 0) < 30 * 60000L) return;
         p.edit().putLong("tried", System.currentTimeMillis()).apply();
@@ -176,13 +176,20 @@ public class BibleActivity extends ToolActivity {
     }
 
     static String status(Context c) {
-        Calendar now = Calendar.getInstance();
+        Calendar now = now();
         int n = Integer.bitCount(ticks(c, now)), of = readings(c, now).length;
         return n >= of && of > 0 ? "✓ read" : n > 0 ? n + " of " + of : "day " + dayNo(c, now);
     }
 
     // ---------------------------------------------------------------- pages
-    private Calendar day = Calendar.getInstance();
+    private Calendar day = now();
+
+    /** Today by the 4 am rule, like the check-in: reading at 1 am still counts for the day before. */
+    static Calendar now() {
+        Calendar k = Calendar.getInstance();
+        if (k.get(Calendar.HOUR_OF_DAY) < 4) k.add(Calendar.DAY_OF_MONTH, -1);
+        return k;
+    }
     private int screen;                                   // 0 day · 1 reading · 2 books · 3 chapters
     private int reading = -1;
     private TextView done;
@@ -253,20 +260,24 @@ public class BibleActivity extends ToolActivity {
         label("OTHER DAYS");
         row("← the day before", "", false, v -> { day.add(Calendar.DAY_OF_MONTH, -1); today(); }, "prev");
         row("the day after →", "", false, v -> { day.add(Calendar.DAY_OF_MONTH, 1); today(); }, "next");
-        if (!isToday()) row("back to today", "", true, v -> { day = Calendar.getInstance(); today(); }, "now");
+        if (!isToday()) row("back to today", "", true, v -> { day = now(); today(); }, "now");
         label("ANYWHERE");
         row("pick a book", "66 ▸", false, v -> bookList(), "books");
         para("World English Bible · read by Winfred W. Henson (eBible.org)", FADE, 9);
         if (isToday()) {                                           // today's, and the ones you missed, saved for no signal
-            String[] behind = behind(this, 14);
+            final String[] behind = behind(this, 14);
             String[] all = new String[r.length + behind.length];
             System.arraycopy(r, 0, all, 0, r.length);
             System.arraycopy(behind, 0, all, r.length, behind.length);
             BibleAudio.prefetch(this, all);
-            if (behind.length > 0) {
-                int got = BibleAudio.saved(this, behind);
-                para(behind.length + " missed reading" + (behind.length == 1 ? "" : "s") + " from the last two weeks · "
-                        + (got >= behind.length ? "all saved to listen offline" : got + " saved so far, the rest come on Wi-Fi"), FADE, 9);
+            if (behind.length > 0) {                               // how many are here: looked up off the main thread
+                final String head = behind.length + " missed reading" + (behind.length == 1 ? "" : "s") + " from the last two weeks";
+                final TextView line = para(head, FADE, 9);
+                final Context app = getApplicationContext();
+                new Thread(() -> {
+                    final int got = BibleAudio.saved(app, behind);
+                    h.post(() -> line.setText(head + " · " + (got >= behind.length ? "all saved to listen offline" : got + " saved so far, the rest come on Wi-Fi")));
+                }, "bible-saved").start();
             }
         }
         View f = first != null ? first : body.findViewWithTag("next");
@@ -276,7 +287,7 @@ public class BibleActivity extends ToolActivity {
     /** The readings not ticked off in the last n days (not today), oldest first, at most 40 chapters' worth. */
     static String[] behind(Context c, int n) {
         List<String> out = new ArrayList<>();
-        Calendar d = Calendar.getInstance();
+        Calendar d = now();
         d.add(Calendar.DAY_OF_MONTH, -n);
         for (int i = 0; i < n && out.size() < 40; i++) {
             String[] rs = readings(c, d);
@@ -287,7 +298,7 @@ public class BibleActivity extends ToolActivity {
         return out.toArray(new String[0]);
     }
 
-    private boolean isToday() { return key(day).equals(key(Calendar.getInstance())); }
+    private boolean isToday() { return key(day).equals(key(now())); }
 
     private void open(int i) {
         String[] r = readings(this, day);

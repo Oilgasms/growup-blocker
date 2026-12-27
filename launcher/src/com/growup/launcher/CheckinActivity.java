@@ -464,8 +464,7 @@ public class CheckinActivity extends ToolActivity {
         new Thread(() -> {
             final JSONObject r = Checkin.answer(app, a);
             h.post(() -> {
-                saving = false;
-                if (r.has("error")) { toast(r.optString("error")); render("save"); return; }
+                if (r.has("error")) { saving = false; toast(r.optString("error")); render("save"); return; }
                 if (r.optBoolean("already")) { toast("Already checked in for that day (on the computer)"); after(r); return; }
                 String more = r.optBoolean("queued") ? " · the sheet gets it when there's signal" : "";
                 if (r.has("book")) more += " · " + r.optString("book");
@@ -477,6 +476,7 @@ public class CheckinActivity extends ToolActivity {
 
     /** After a save: the next missed day, or the tracker, or done. */
     private void after(JSONObject r) {
+                saving = false;                                                   // only now: no second SAVE while the stamp is down
                 final Context app = getApplicationContext();
                 JSONArray pend = new JSONArray(Checkin.onPhone(app));                  // the next day missed, not handed to the computer
                 if (pend != null && pend.length() > 0) { picked = false; load(pend.optString(0), pend.length()); }   // the next day missed
