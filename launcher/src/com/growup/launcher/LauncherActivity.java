@@ -2398,7 +2398,7 @@ public class LauncherActivity extends Activity {
         tool("podcasts", "antennapod", activity(PodcastActivity.class));
         tool("passes", PassesActivity.count(this) == 0 ? "add one" : String.valueOf(PassesActivity.count(this)), activity(PassesActivity.class));
         String up = StravaUp.status(this);
-        tool("strava", !up.isEmpty() ? up : StravaUp.ready(this) ? "uploads on" : "set up ▸", activity(StravaActivity.class));
+        tool("strava", !up.isEmpty() ? up : StravaUp.hasFolder(this) ? "runs ▸" : "set up ▸", activity(StravaActivity.class));
         appTool("wealthsimple", "wealthsimple");
         appTool("signal", "signal");
         appTool("camera", "camera");
@@ -4083,11 +4083,11 @@ public class LauncherActivity extends Activity {
         final Intent ot = getPackageManager().getLaunchIntentForPackage(StravaUp.OPENTRACKS);
         final Intent app = ot != null ? ot : getPackageManager().getLaunchIntentForPackage("com.strava");
         String said = StravaUp.status(this);
-        String right = !said.isEmpty() ? said : ot != null && !StravaUp.ready(this) ? "set up uploads ▸" : app != null ? "record ↗" : "set up ▸";
+        String right = !said.isEmpty() ? said : ot != null && !StravaUp.hasFolder(this) ? "set up ▸" : app != null ? "record ↗" : "set up ▸";
         LinearLayout head = lineHead("strava", "STRAVA ▸", right, null);
         head.setOnClickListener(new View.OnClickListener() {
             public void onClick(View x) {
-                if (app != null && (ot == null || StravaUp.ready(LauncherActivity.this))) go(app);
+                if (app != null && (ot == null || StravaUp.hasFolder(LauncherActivity.this))) go(app);
                 else go(new Intent(LauncherActivity.this, StravaActivity.class));
             }
         });

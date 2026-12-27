@@ -174,6 +174,12 @@ final class StravaUp {
 
     /** For the home screen: "✓ on Strava · Sat", "1 run waiting for signal", "! …", or "" when there's nothing to say. */
     static String status(Context c) {
+        if (hasFolder(c) && !connected(c)) {                         // the free way: uploaded by hand from the computer page
+            JSONObject seen = seen(c);
+            int n = 0;
+            for (Gpx g : files(c)) if (!seen.has(g.name)) n++;
+            return n == 0 ? "" : n + " run" + (n == 1 ? "" : "s") + " for Strava · on the computer";
+        }
         if (!ready(c)) return "";
         int w = waiting(c);
         if (w > 0) return w + " run" + (w == 1 ? "" : "s") + " to upload";
@@ -187,6 +193,94 @@ final class StravaUp {
         if (best == null || System.currentTimeMillis() - at > 3 * 86400_000L) return "";
         if ("err".equals(best)) return "! Strava refused a run";
         return "✓ on Strava · " + new java.text.SimpleDateFormat("EEE", Locale.US).format(new java.util.Date(at));
+    }
+
+    // ---------------------------------------------------------------- the computer page: download, upload by hand
+    /** GET /api/runs: the newest runs in the folder, with distance and time; POST {n, done}: marked as on Strava or not. */
+    static JSONObject runs(Context c, JSONObject in, boolean post) throws Exception {
+        JSONObject seen = seen(c);
+        if (post) {
+            String n = in.optString("n");
+            if (in.optBoolean("done")) put(seen, n, "pc", "uploaded from the computer", 0, 0);
+            else seen.remove(n);
+            save(c, seen);
+        }
+        JSONObject out = new JSONObject().put("folder", hasFolder(c)).put("auto", connected(c)).put("ot", c.getPackageManager().getLaunchIntentForPackage(OPENTRACKS) != null);
+        List<Gpx> fs = files(c);
+        java.util.Collections.sort(fs, (a, b) -> Long.compare(b.at, a.at));
+        JSONObject cache;
+        try { cache = new JSONObject(p(c).getString("sum", "{}")); } catch (Exception e) { cache = new JSONObject(); }
+        JSONObject keepCache = new JSONObject();
+        JSONArray a = new JSONArray();
+        for (int i = 0; i < Math.min(20, fs.size()); i++) {
+            Gpx g = fs.get(i);
+            String key = g.name + "|" + g.size;
+            JSONObject sum = cache.optJSONObject(key);
+            if (sum == null) sum = summary(read(c.getContentResolver(), g.uri));
+            keepCache.put(key, sum);
+            JSONObject st = seen.optJSONObject(g.name);
+            a.put(new JSONObject(sum.toString()).put("n", g.name).put("at", g.at).put("size", g.size)
+                    .put("done", st != null && !"up".equals(st.optString("st")) && !"err".equals(st.optString("st")))
+                    .put("how", st == null ? "" : st.optString("st")));
+        }
+        p(c).edit().putString("sum", keepCache.toString()).apply();
+        return out.put("runs", a);
+    }
+
+    /** The file itself, for GET /api/run?n=…: only a file that's in the folder. */
+    static byte[] file(Context c, String name) {
+        if (name == null) return null;
+        for (Gpx g : files(c)) if (g.name.equals(name)) return read(c.getContentResolver(), g.uri);
+        return null;
+    }
+
+    /** Distance, time, climb and start, worked out from the GPX points. */
+    static JSONObject summary(byte[] gpx) {
+        JSONObject o = new JSONObject();
+        try {
+            if (gpx == null) return o;
+            String t = new String(gpx, java.nio.charset.StandardCharsets.UTF_8);
+            String sp = sport(gpx);
+            if (sp != null) o.put("sport", sp);
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("<trkpt[^>]*?lat=\"([-0-9.]+)\"[^>]*?lon=\"([-0-9.]+)\"[^>]*>(.*?)</trkpt>", java.util.regex.Pattern.DOTALL).matcher(t);
+            java.util.regex.Matcher m2 = java.util.regex.Pattern.compile("<trkpt[^>]*?lon=\"([-0-9.]+)\"[^>]*?lat=\"([-0-9.]+)\"[^>]*>(.*?)</trkpt>", java.util.regex.Pattern.DOTALL).matcher(t);
+            boolean latFirst = t.indexOf("lat=") >= 0 && (t.indexOf("lon=") < 0 || t.indexOf("lat=", t.indexOf("<trkpt")) < t.indexOf("lon=", t.indexOf("<trkpt")));
+            java.util.regex.Matcher mm = latFirst ? m : m2;
+            double km = 0, climb = 0, lastLat = Double.NaN, lastLon = 0, lastEle = Double.NaN;
+            String first = null, last = null;
+            java.util.regex.Pattern ELE = java.util.regex.Pattern.compile("<ele>([-0-9.]+)</ele>"), TIME = java.util.regex.Pattern.compile("<time>([^<]+)</time>");
+            while (mm.find()) {
+                double lat = Double.parseDouble(latFirst ? mm.group(1) : mm.group(2)), lon = Double.parseDouble(latFirst ? mm.group(2) : mm.group(1));
+                if (!Double.isNaN(lastLat)) km += dist(lastLat, lastLon, lat, lon);
+                lastLat = lat; lastLon = lon;
+                java.util.regex.Matcher e = ELE.matcher(mm.group(3));
+                if (e.find()) {
+                    double ele = Double.parseDouble(e.group(1));
+                    if (!Double.isNaN(lastEle) && ele - lastEle > 0) climb += ele - lastEle;
+                    lastEle = ele;
+                }
+                java.util.regex.Matcher tm = TIME.matcher(mm.group(3));
+                if (tm.find()) { if (first == null) first = tm.group(1); last = tm.group(1); }
+            }
+            o.put("km", Math.round(km * 100) / 100.0).put("climb", Math.round(climb));
+            if (first != null && last != null) {
+                long a = iso(first), b = iso(last);
+                if (a > 0 && b >= a) o.put("secs", (b - a) / 1000).put("start", a);
+            }
+        } catch (Exception ignored) {}
+        return o;
+    }
+
+    private static double dist(double la1, double lo1, double la2, double lo2) {
+        double r = 6371.0088, dLa = Math.toRadians(la2 - la1), dLo = Math.toRadians(lo2 - lo1);
+        double h = Math.sin(dLa / 2) * Math.sin(dLa / 2) + Math.cos(Math.toRadians(la1)) * Math.cos(Math.toRadians(la2)) * Math.sin(dLo / 2) * Math.sin(dLo / 2);
+        return 2 * r * Math.asin(Math.min(1, Math.sqrt(h)));
+    }
+
+    private static long iso(String s) {
+        String[] f = {"yyyy-MM-dd'T'HH:mm:ss.SSSXXX", "yyyy-MM-dd'T'HH:mm:ssXXX"};
+        for (String x : f) try { return new java.text.SimpleDateFormat(x, Locale.US).parse(s.trim()).getTime(); } catch (Exception ignored) {}
+        return 0;
     }
 
     // ---------------------------------------------------------------- uploading

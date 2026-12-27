@@ -143,6 +143,11 @@
   .daypick { position: fixed; z-index: 60; background: var(--paper); border: 1.5px solid var(--ink); box-shadow: 4px 4px 0 var(--ink); display: flex; flex-direction: column; min-width: 300px; }
   .daypick button { border: 0; border-bottom: 1px dashed var(--line); text-align: left; padding: 10px 14px; box-shadow: none; letter-spacing: .06em; }
   .daypick button:hover, .daypick button:focus { background: var(--ink); color: var(--paper); }
+  .run { display: flex; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px dashed var(--line); flex-wrap: wrap; }
+  .run .what { flex: 1; min-width: 260px; }
+  .run .what b { letter-spacing: .04em; }
+  .run.done .what { color: var(--fade); }
+  .run .btn, .run button { padding: 4px 10px; font-size: 12px; }
   .subtabs { display: flex; gap: 0; justify-content: center; margin: 14px auto 0; }
   .subtabs button { border: 1.5px solid var(--ink); margin-left: -1.5px; padding: 6px 16px; letter-spacing: .08em; background: var(--paper); box-shadow: none; }
   .subtabs button.on { background: var(--ink); color: var(--paper); }
@@ -701,6 +706,8 @@
 </div></section>
 
 <section id="fromView" class="view hidden"><div class="page">
+  <h2>RUNS</h2>
+  <div id="runs"></div>
   <h2>LISTS AS TEXT</h2>
   <div class="row"><a class="btn" href="/api/export?what=notes">all notes</a><a class="btn" href="/api/export?what=words">saved words</a><a class="btn" href="/api/export?what=books">reading list</a></div>
   <h2>BACKUP</h2>
@@ -1013,7 +1020,7 @@ function show(v) {
   for (const b of document.querySelectorAll("#tabs .tab")) b.classList.toggle("on", b.dataset.v === tab);
   for (const id of ["app", "dropView", "notesView", "listsView", "readView", "frView", "logView", "diaryView", "fromView"]) $(id).classList.toggle("hidden", id !== v);
   for (const s of document.querySelectorAll(".subtabs button")) s.classList.toggle("on", s.dataset.v === v);
-  ({ dropView: loadDrops, notesView: loadNotes, listsView: loadLists, readView: () => { loadBooks(); loadWatch(); loadLb(); }, frView: loadFrench, logView: loadLog, diaryView: loadDiary, fromView: loadFrom })[v]?.();
+  ({ dropView: loadDrops, notesView: loadNotes, listsView: loadLists, readView: () => { loadBooks(); loadWatch(); loadLb(); }, frView: loadFrench, logView: () => loadSheetDay(), diaryView: loadDiary, fromView: loadFrom })[v]?.();
   if (v === "app") $("text").focus();
   const pg = document.querySelector("#" + v + " .page");      // the page feeds out like a receipt
   if (pg) reprint(pg, "feed");
@@ -2180,7 +2187,44 @@ function drawWatch(list) {
 
 // ---- from the phone
 let photoAt = 0;
-async function loadFrom() { photoAt = 0; $("grid").textContent = ""; morePhotos(); loadMemos(); }
+async function loadFrom() { photoAt = 0; $("grid").textContent = ""; loadRuns(); morePhotos(); loadMemos(); }
+// ---------------------------------------------------------------- runs from OpenTracks, to Strava by hand (free)
+const STRAVA_UPLOAD = "https://www.strava.com/upload/select";
+async function loadRuns(j) {
+  const box = $("runs");
+  if (!j) { try { j = await api("/api/runs"); } catch (e) { box.textContent = ""; box.append(el("p", "note", e.message)); return; } }
+  box.textContent = "";
+  if (!j.folder) { box.append(el("p", "note", j.ot ? "On the phone: TOOLS ▸ strava ▸ choose the folder OpenTracks saves runs into." : "Record runs with OpenTracks on the phone (TOOLS ▸ strava shows how), and they'll show up here to take to Strava.")); return; }
+  if (!j.runs.length) { box.append(el("p", "note", "No runs in the folder yet. In OpenTracks, turn on Instant post-workout export (GPX) into the same folder.")); return; }
+  const waiting = j.runs.filter(r => !r.done).length;
+  box.append(el("p", "note", j.auto ? "These go up to Strava by themselves from the phone." :
+    waiting ? "Two clicks each: ⤓ the file, then STRAVA ↗ and drop it on the upload page. It's marked done when you open Strava." : "All caught up ✓"));
+  for (const r of j.runs) {
+    const row = el("div", "run" + (r.done ? " done" : ""));
+    const t = r.start || r.at, mins = r.secs ? Math.floor(r.secs / 60) : 0;
+    const bits = [new Date(t).toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }).toUpperCase(),
+      (r.sport || "activity").replace(/([a-z])([A-Z])/g, "$1 $2").toUpperCase()];
+    if (r.km) bits.push(r.km.toFixed(2) + " km");
+    if (r.secs) bits.push((mins >= 60 ? Math.floor(mins / 60) + ":" + String(mins % 60).padStart(2, "0") : mins) + ":" + String(r.secs % 60).padStart(2, "0"));
+    if (r.km && r.secs && /Run|Walk|Hike/.test(r.sport || "Run")) { const pk = r.secs / r.km; bits.push(Math.floor(pk / 60) + ":" + String(Math.round(pk % 60)).padStart(2, "0") + "/km"); }
+    if (r.climb) bits.push("↑" + r.climb + " m");
+    const what = el("div", "what"); what.append(el("b", "", bits.slice(0, 2).join(" · ")), document.createTextNode(" · " + bits.slice(2).join(" · ")));
+    const dl = el("a", "btn", "⤓ GPX"); dl.href = "/api/run?n=" + encodeURIComponent(r.n); dl.setAttribute("download", r.n);
+    row.append(what, dl);
+    if (j.auto) row.append(el("span", "fade", r.done ? "✓ on Strava" : r.how === "err" ? "! refused" : "waiting"));
+    else if (!r.done) {
+      const go = el("a", "btn", "STRAVA ↗"); go.href = STRAVA_UPLOAD; go.target = "_blank"; go.rel = "noopener";
+      go.addEventListener("click", () => mark(r.n, true));
+      row.append(go);
+    } else {
+      const un = el("button", "", "✓ on Strava · undo"); un.title = "Not uploaded after all: put it back";
+      un.addEventListener("click", () => mark(r.n, false));
+      row.append(un);
+    }
+    box.append(row);
+  }
+  async function mark(n, done) { try { loadRuns(await api("/api/runs", { n, done })); } catch (e) { box.append(el("p", "note", e.message)); } }
+}
 async function morePhotos() {
   let j; try { j = await api("/api/photos?offset=" + photoAt); } catch (e) { say("photoMsg", e.message, true); return; }
   for (const p of j.photos) {

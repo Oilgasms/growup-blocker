@@ -448,6 +448,12 @@ public class TextsServer extends Service implements Relay.Answerer {
                         : "Cache-Control: private, max-age=86400\r\n");
                 return;
             }
+            case "/api/run": {                                               // one OpenTracks run, as its GPX file
+                byte[] b = StravaUp.file(c, p.get("n"));
+                if (b == null) { send(s, 404, "text/plain", new byte[0], null); return; }
+                send(s, 200, "application/gpx+xml", b, "Content-Disposition: attachment; filename=\"" + safe(p.get("n")) + "\"\r\nCache-Control: no-store\r\n");
+                return;
+            }
             case "/api/memo": {
                 java.io.File f = Desk.memo(c, p.get("id"));
                 if (f == null) { send(s, 404, "text/plain", new byte[0], null); return; }

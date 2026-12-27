@@ -54,50 +54,48 @@ public class StravaActivity extends ToolActivity {
         if (getIntent() == null || getIntent().getData() == null) render();
     }
 
+    private boolean showAuto;
+
     private void render() {
-        top("Strava", StravaUp.ready(this) ? "runs from OpenTracks go up by themselves" : "set up once, then runs go up by themselves");
+        boolean auto = StravaUp.ready(this), folder = StravaUp.hasFolder(this);
+        top("Strava", auto ? "runs from OpenTracks go up by themselves" : folder ? "runs from OpenTracks, taken to Strava from the computer" : "record with OpenTracks, then on to Strava");
         if (problem != null) para("! " + problem, INK, 11);
         boolean ot = getPackageManager().getLaunchIntentForPackage(StravaUp.OPENTRACKS) != null;
 
-        if (StravaUp.ready(this)) {
+        if (folder && ot) {
             label("RUNS");
-            row(ot ? "record a run" : "get OpenTracks", ot ? "OpenTracks ↗" : "F-Droid ↗", true, v -> openTracks(), "ot");
-            int w = StravaUp.waiting(this);
-            row(w > 0 ? "upload now" : "look for new runs", w > 0 ? w + " waiting ▸" : "▸", false, v -> uploadNow(), "now");
-            JSONObject seen = StravaUp.seen(this);
-            java.util.List<JSONObject> list = new java.util.ArrayList<>();
-            java.util.List<String> names = new java.util.ArrayList<>();
-            for (Iterator<String> it = seen.keys(); it.hasNext(); ) {
-                String n = it.next();
-                JSONObject s = seen.optJSONObject(n);
-                if (s != null && !"old".equals(s.optString("st"))) { list.add(s); names.add(n); }
+            row("record a run", "OpenTracks ↗", true, v -> openTracks(), "ot");
+            if (auto) {
+                int w = StravaUp.waiting(this);
+                row(w > 0 ? "upload now" : "look for new runs", w > 0 ? w + " waiting ▸" : "▸", false, v -> uploadNow(), "now");
+                uploads();
+            } else {
+                String st = StravaUp.status(this);
+                para((st.isEmpty() ? "Nothing waiting. " : st.replace(" · on the computer", "") + ". ")
+                        + "On the computer page: SEND ▸ FROM THE PHONE ▸ RUNS. Download the run, then drop it on Strava's upload page. Free.", INK, 10);
             }
-            Integer[] order = new Integer[list.size()];
-            for (int i = 0; i < order.length; i++) order[i] = i;
-            final java.util.List<JSONObject> L = list;
-            java.util.Arrays.sort(order, (a, b) -> Long.compare(L.get(b).optLong("at"), L.get(a).optLong("at")));
-            for (int k = 0; k < Math.min(8, order.length); k++) {
-                JSONObject s = list.get(order[k]);
-                String st = s.optString("st");
-                String when = new java.text.SimpleDateFormat("EEE d MMM", java.util.Locale.US).format(new java.util.Date(s.optLong("at")));
-                String right = "ok".equals(st) ? "✓ " + s.optString("msg") : "err".equals(st) ? "! " + s.optString("msg") : "processing…";
-                final long act = s.optLong("act");
-                row(when, right, false, act > 0 ? v -> go("https://www.strava.com/activities/" + act) : null, "run" + k);
-            }
-            if (order.length == 0) para("Nothing uploaded yet. Record a run in OpenTracks and come back to the home screen.", FADE, 10);
-            label("SETTINGS");
-            row("signed in", StravaUp.p(this).getString("who", "yes"), false, null, "who");
-            row("OpenTracks folder", "change ▸", false, v -> pickFolder(), "folder");
-            row("sign out of Strava", "", false, v -> { StravaUp.forget(this); render(); }, "out");
-            return;
+        } else {
+            label("1 · OPENTRACKS");
+            para("OpenTracks records the run with the phone's GPS, offline, with no account and no watch. It comes from F-Droid "
+                    + "(f-droid.org), not the Play Store.", INK, 10);
+            row(ot ? "OpenTracks is installed" : "get OpenTracks", ot ? "✓" : "F-Droid ↗", !ot, v -> openTracks(), "ot");
         }
 
-        label("1 · OPENTRACKS");
-        para("OpenTracks records the run with GPS, offline, with no account. It comes from F-Droid (f-droid.org), "
-                + "not the Play Store.", INK, 10);
-        row(ot ? "OpenTracks is installed" : "get OpenTracks", ot ? "✓" : "F-Droid ↗", !ot, v -> openTracks(), "ot");
+        label(folder ? "THE FOLDER" : "2 · THE FOLDER");
+        if (!folder) para("Make a folder for runs (Downloads/Runs is fine) and pick it here. Then in OpenTracks: Settings ▸ Import/Export ▸ "
+                + "Export format GPX, Instant post-workout export ON, Track export directory: the same folder.", INK, 10);
+        row(folder ? "OpenTracks folder" : "choose the folder", folder ? "✓ change ▸" : "▸", !folder, v -> pickFolder(), "folder");
 
-        label("2 · YOUR STRAVA API APP");
+        label("UPLOADING BY THEMSELVES");
+        if (auto) {
+            row("signed in", StravaUp.p(this).getString("who", "yes"), false, null, "who");
+            row("sign out of Strava", "back to the computer way", false, v -> { StravaUp.forget(this); render(); }, "out");
+            return;
+        }
+        para("Optional. Since June 2026 Strava only lets people with a paid subscription use its API. With one, runs "
+                + "can go up from the phone by themselves.", FADE, 9.5f);
+        if (!showAuto && !StravaUp.hasKeys(this)) { row("set it up", "needs Strava subscription ▸", false, v -> { showAuto = true; render(); }, "auto"); return; }
+
         para("On any browser, sign in at strava.com/settings/api and create an app:\n"
                 + "  Application Name: anything (GrowUp)\n  Category: Other\n  Website: http://localhost\n"
                 + "  Authorization Callback Domain: localhost\n"
@@ -115,16 +113,27 @@ public class StravaActivity extends ToolActivity {
             toast(StravaUp.hasKeys(this) ? "Saved" : "Both are needed");
             render();
         }, "save");
+        if (StravaUp.hasKeys(this)) row("sign in to Strava", "browser ↗", true, v -> go(StravaUp.signInUrl(this).toString()), "signin");
+    }
 
-        label("3 · SIGN IN");
-        if (StravaUp.connected(this)) row("signed in", "✓ " + StravaUp.p(this).getString("who", ""), false, null, "who");
-        else if (StravaUp.hasKeys(this)) row("sign in to Strava", "browser ↗", true, v -> go(StravaUp.signInUrl(this).toString()), "signin");
-        else para("After step 2.", FADE, 10);
-
-        label("4 · THE FOLDER");
-        para("Make a folder for runs (Downloads/Runs is fine). Pick it here, then in OpenTracks: Settings ▸ Import/Export ▸ "
-                + "Export format GPX, Instant post-workout export ON, Track export directory: the same folder.", INK, 10);
-        row(StravaUp.hasFolder(this) ? "folder chosen" : "choose the folder", StravaUp.hasFolder(this) ? "✓ change ▸" : "▸", !StravaUp.hasFolder(this), v -> pickFolder(), "folder");
+    /** The last few uploads and how they went. */
+    private void uploads() {
+        JSONObject seen = StravaUp.seen(this);
+        java.util.List<JSONObject> list = new java.util.ArrayList<>();
+        for (Iterator<String> it = seen.keys(); it.hasNext(); ) {
+            JSONObject s = seen.optJSONObject(it.next());
+            if (s != null && !"old".equals(s.optString("st"))) list.add(s);
+        }
+        java.util.Collections.sort(list, (a, b) -> Long.compare(b.optLong("at"), a.optLong("at")));
+        for (int k = 0; k < Math.min(8, list.size()); k++) {
+            JSONObject s = list.get(k);
+            String st = s.optString("st");
+            String when = new java.text.SimpleDateFormat("EEE d MMM", java.util.Locale.US).format(new java.util.Date(s.optLong("at")));
+            String right = "ok".equals(st) || "pc".equals(st) ? "✓ " + s.optString("msg") : "err".equals(st) ? "! " + s.optString("msg") : "processing…";
+            final long act = s.optLong("act");
+            row(when, right, false, act > 0 ? v -> go("https://www.strava.com/activities/" + act) : null, "run" + k);
+        }
+        if (list.isEmpty()) para("Nothing uploaded yet. Record a run in OpenTracks and come back to the home screen.", FADE, 10);
     }
 
     private EditText field(String hint, int type, String tag) {

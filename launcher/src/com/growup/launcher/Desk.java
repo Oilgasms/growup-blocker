@@ -44,6 +44,7 @@ final class Desk {
         switch (path) {
             // ---- sent to the phone
             // ---- the log: a day of the workout sheet and the M'Cheyne plan, through the relay
+            case "/api/runs": return StravaUp.runs(c, in, post);              // OpenTracks runs, to take to Strava by hand
             case "/api/diary": return Diary.month(c, p.get("month"));
             case "/api/diary/entry": if (post) return Diary.entry(c, in); break;
             case "/api/log/day": return Log.get(c, p.get("d"));
