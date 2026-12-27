@@ -219,6 +219,9 @@ final class Mixtape {
                     org.json.JSONArray weeks = new org.json.JSONArray();
                     weeks.put(weekJson(c, thisWeek - 7 * DAY, thisWeek, false));
                     weeks.put(weekJson(c, thisWeek, now, true));
+                    boolean any = false;                                          // a phone with no songs (a side phone) never blanks the town's
+                    for (int i = 0; i < weeks.length(); i++) if (weeks.getJSONObject(i).optJSONArray("tracks") != null && weeks.getJSONObject(i).optJSONArray("tracks").length() > 0) any = true;
+                    if (!any) return;
                     String base = u.substring(0, u.indexOf('?'));
                     String r = Relay.post(base, new org.json.JSONObject().put("v", "mixtape").put("t", Relay.param(u, "t"))
                             .put("at", now).put("weeks", weeks).toString(), 30_000);

@@ -342,17 +342,31 @@ final class StravaUp {
 
     private static long townTry;
 
+    /**
+     * The relay link runs go through: the launcher's own (texts on computer), or one set on the Strava page only
+     * for runs. The second is for a side phone that records runs: it sends runs and nothing else, and never
+     * answers the computer page.
+     */
+    static String link(Context c) {
+        String own = Relay.url(c);
+        if (own != null) return own;
+        String u = p(c).getString("link", "").trim();
+        return Relay.looksLikeOne(u) ? u : null;
+    }
+
+    static boolean ownLink(Context c) { return Relay.url(c) == null && !p(c).getString("link", "").trim().isEmpty(); }
+
     /** From the home screen: new runs in the folder go to your relay for the town, at most every 10 minutes. */
     static void toTown(Context c) {
         final Context app = c.getApplicationContext();
-        if (!hasFolder(app) || Relay.url(app) == null || busy || System.currentTimeMillis() - townTry < 10 * 60_000L) return;
+        if (!hasFolder(app) || link(app) == null || busy || System.currentTimeMillis() - townTry < 10 * 60_000L) return;
         townTry = System.currentTimeMillis();
         new Thread(() -> sendTown(app), "town-runs").start();
     }
 
     /** Blocking. How many runs the relay took. */
     static synchronized int sendTown(Context c) {
-        String u = Relay.url(c);
+        String u = link(c);
         if (u == null || !hasFolder(c)) return 0;
         JSONObject sent;
         try { sent = new JSONObject(p(c).getString("town", "{}")); } catch (Exception e) { sent = new JSONObject(); }
@@ -379,7 +393,7 @@ final class StravaUp {
 
     /** "3 runs in the town · Sun", or the redeploy line, for the Strava page. */
     static String townLine(Context c) {
-        if (Relay.url(c) == null) return "Runs reach the Yukon town through your relay link: set it in the launcher's settings.";
+        if (link(c) == null) return "Add your relay link below, and runs go to the Yukon town by themselves.";
         if (p(c).getBoolean("townOld", false)) return "! Your relay script is too old for runs: redeploy relay.gs (Deploy ▸ Manage deployments ▸ edit ▸ New version).";
         int n = 0;
         try { JSONObject s = new JSONObject(p(c).getString("town", "{}")); for (Iterator<String> i = s.keys(); i.hasNext(); ) if (s.optLong(i.next()) > 0) n++; } catch (Exception ignored) {}

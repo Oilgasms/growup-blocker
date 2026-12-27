@@ -81,7 +81,11 @@ public class StravaActivity extends ToolActivity {
             row(ot ? "OpenTracks is installed" : "get OpenTracks", ot ? "✓" : "F-Droid ↗", !ot, v -> openTracks(), "ot");
         }
 
-        if (folder) para(StravaUp.townLine(this), FADE, 9.5f);
+        if (folder) {
+            para(StravaUp.townLine(this), FADE, 9.5f);
+            if (Relay.url(this) == null)                                     // a side phone: a link only for runs
+                row(StravaUp.ownLink(this) ? "relay link for runs" : "add your relay link", StravaUp.ownLink(this) ? "✓ change ▸" : "▸", !StravaUp.ownLink(this), v -> linkDialog(), "link");
+        }
         label(folder ? "THE FOLDER" : "2 · THE FOLDER");
         if (!folder) para("Make a folder for runs (Downloads/Runs is fine) and pick it here. Then in OpenTracks: Settings ▸ Import/Export ▸ "
                 + "Export format GPX, Instant post-workout export ON, Track export directory: the same folder.", INK, 10);
@@ -177,6 +181,25 @@ public class StravaActivity extends ToolActivity {
             toast(old > 0 ? "Folder chosen · the " + old + " run" + (old == 1 ? "" : "s") + " already there are left alone" : "Folder chosen");
         } catch (Exception e) { toast("Couldn't use that folder"); }
         render();
+    }
+
+    /** The relay link, kept here for runs only: this phone sends runs and nothing else through it. */
+    private void linkDialog() {
+        final EditText e = new EditText(this);
+        e.setHint("https://script.google.com/…/exec?t=…");
+        e.setTypeface(Fonts.mono(this));
+        e.setText(StravaUp.p(this).getString("link", ""));
+        new android.app.AlertDialog.Builder(this).setTitle("Relay link, for runs")
+                .setMessage("The same link as on your main phone. Here it only sends runs to the Yukon town: this phone won't answer the computer page or send its music.")
+                .setView(e)
+                .setPositiveButton("Save", (dl, w) -> {
+                    String t = e.getText().toString().trim();
+                    if (!t.isEmpty() && !Relay.looksLikeOne(t)) { toast("That isn't a relay link. It starts https://script.google.com/ and has ?t= in it."); return; }
+                    StravaUp.p(this).edit().putString("link", t).apply();
+                    render();
+                    if (!t.isEmpty()) { final android.content.Context app = getApplicationContext(); new Thread(() -> { int n = StravaUp.sendTown(app); h.post(() -> { if (n > 0) toast(n + " run" + (n == 1 ? "" : "s") + " sent to the town"); render(); }); }, "town-now").start(); }
+                })
+                .setNegativeButton("Cancel", null).show();
     }
 
     private void uploadNow() {
