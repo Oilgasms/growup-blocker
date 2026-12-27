@@ -321,7 +321,8 @@ final class StravaUp {
                 if (!Double.isNaN(ele)) prof.put(Math.round(ele));
             }
             String sport = sport(gpx);
-            if (sport == null) sport = "Run";
+            if ("".equals(sport)) return null;                         // a drive, a ferry, a flight: not for the town
+            if (sport == null) sport = "Run";                            // no type chosen: most likely a run
             String head = t.substring(0, Math.min(t.length(), 4000));
             java.util.regex.Matcher nm = java.util.regex.Pattern.compile("<trk>\\s*<name>(?:<!\\[CDATA\\[)?(.*?)(?:\\]\\]>)?</name>", java.util.regex.Pattern.DOTALL).matcher(head);
             String name = nm.find() ? nm.group(1).trim() : "";
@@ -473,7 +474,7 @@ final class StravaUp {
                     long act = j.optLong("activity_id");
                     if (act > 0) {
                         String sport = sport(data);
-                        if (sport != null) send("PUT", API + "/activities/" + act, "application/json",
+                        if (sport != null && !sport.isEmpty()) send("PUT", API + "/activities/" + act, "application/json",
                                 ("{\"sport_type\":\"" + sport + "\"}").getBytes("UTF-8"), token);
                         put(seen, g.name, "ok", sport == null ? "uploaded" : sport, id, act);
                         break;
@@ -486,21 +487,37 @@ final class StravaUp {
         return changed;
     }
 
-    /** OpenTracks writes the activity in <type>: running, cycling, walking… */
+    /** OpenTracks' activity types (ActivityType ids) to Strava's sport types; anything with a motor gets "" (not a workout). */
+    private static final String[][] SPORTS = {
+            {"trail running", "TrailRun"}, {"running", "Run"}, {"street running", "Run"}, {"track running", "Run"},
+            {"mountain biking", "MountainBikeRide"}, {"biking", "Ride"}, {"cycling", "Ride"}, {"road biking", "Ride"}, {"track cycling", "Ride"},
+            {"hiking", "Hike"}, {"trail hiking", "Hike"}, {"off trail hiking", "Hike"}, {"walking", "Walk"}, {"speed walking", "Walk"},
+            {"snow shoeing", "Snowshoe"}, {"cross-country skiing", "NordicSki"}, {"skiing", "AlpineSki"}, {"snowboarding", "Snowboard"},
+            {"roller skiing", "RollerSki"}, {"kayaking", "Kayaking"}, {"paddling", "Canoeing"}, {"rowing", "Rowing"},
+            {"inline skating", "InlineSkate"}, {"skating", "IceSkate"}, {"skateboarding", "Skateboard"}, {"climbing", "RockClimbing"},
+            {"swimming", "Swim"}, {"swimming in open water", "Swim"}, {"surfing", "Surfing"}, {"kite surfing", "Kitesurf"},
+            {"wind surfing", "Windsurf"}, {"sailing", "Sail"}, {"ice sailing", "Sail"}, {"workout", "Workout"},
+            {"airplane", ""}, {"atv", ""}, {"blimp", ""}, {"boat", ""}, {"commercial airplane", ""}, {"dirt bike", ""}, {"driving", ""},
+            {"driving bus", ""}, {"driving car", ""}, {"escooter", ""}, {"ferry", ""}, {"helicopter", ""}, {"hot air balloon", ""},
+            {"motor bike", ""}, {"motor boating", ""}, {"rc airplane", ""}, {"rc boat", ""}, {"rc helicopter", ""}, {"seaplane", ""},
+            {"train", ""}, {"riding", ""}, {"sled", ""},
+    };
+
+    /**
+     * The track's activity, from the <type> OpenTracks writes inside <trk> (markers have a <type> too, earlier on:
+     * those are skipped). "Run", "Ride", "MountainBikeRide"…; "" for a drive or a flight; null when it doesn't say
+     * (no type, "unknown", "other", "mixed type").
+     */
     static String sport(byte[] gpx) {
         if (gpx == null) return null;
-        String head = new String(gpx, 0, Math.min(gpx.length, 8192), java.nio.charset.StandardCharsets.UTF_8).toLowerCase(Locale.US);
-        int a = head.indexOf("<type>"), b = head.indexOf("</type>");
-        if (a < 0 || b < a) return null;
-        String t = head.substring(a + 6, b);
-        if (t.contains("trail")) return "TrailRun";
-        if (t.contains("run") || t.contains("jog")) return "Run";
-        if (t.contains("mountain")) return "MountainBikeRide";
-        if (t.contains("bik") || t.contains("cycl") || t.contains("ride")) return "Ride";
-        if (t.contains("hik")) return "Hike";
-        if (t.contains("walk")) return "Walk";
-        if (t.contains("ski")) return t.contains("cross") || t.contains("nordic") ? "NordicSki" : "AlpineSki";
-        if (t.contains("swim")) return "Swim";
+        String t = new String(gpx, 0, Math.min(gpx.length, 200_000), java.nio.charset.StandardCharsets.UTF_8);
+        int trk = t.indexOf("<trk>");
+        if (trk < 0) trk = t.indexOf("<trk ");
+        if (trk < 0) return null;
+        int a = t.indexOf("<type>", trk), seg = t.indexOf("<trkseg", trk), b = a < 0 ? -1 : t.indexOf("</type>", a);
+        if (a < 0 || b < a || (seg >= 0 && a > seg)) return null;
+        String v = t.substring(a + 6, b).replace("<![CDATA[", "").replace("]]>", "").trim().toLowerCase(Locale.US);
+        for (String[] s : SPORTS) if (s[0].equals(v)) return s[1];
         return null;
     }
 
