@@ -2398,6 +2398,10 @@ public class LauncherActivity extends Activity {
         tool("spotify", SpotifyApi.connected(this) ? "open" : "set up ▸", activity(SpotifyActivity.class));
         tool("podcasts", "antennapod", activity(PodcastActivity.class));
         tool("passes", PassesActivity.count(this) == 0 ? "add one" : String.valueOf(PassesActivity.count(this)), activity(PassesActivity.class));
+        final Intent otApp = getPackageManager().getLaunchIntentForPackage(StravaUp.OPENTRACKS);   // record a run: one press
+        tool("opentracks", otApp != null ? "record ↗" : "get it ↗", new Runnable() {
+            public void run() { go(otApp != null ? otApp : new Intent(Intent.ACTION_VIEW, Uri.parse("https://f-droid.org/packages/" + StravaUp.OPENTRACKS + "/"))); }
+        });
         String up = StravaUp.status(this);
         tool("strava", !up.isEmpty() ? up : StravaUp.hasFolder(this) ? "runs ▸" : "set up ▸", activity(StravaActivity.class));
         appTool("wealthsimple", "wealthsimple");
@@ -2441,7 +2445,7 @@ public class LauncherActivity extends Activity {
             {"follow", "read & watch", "films", "f1", "hockey"},
             {"plan", "to do", "groceries", "calendar", "notes", "passes", "calculator", "wealthsimple"},
             {"people", "contacts", "texts on computer", "from computer", "signal"},
-            {"outside", "mount sima", "natureboy", "almanac", "strava", "camera", "photos"},
+            {"outside", "opentracks", "strava", "mount sima", "natureboy", "almanac", "camera", "photos"},
     };
     private String focusTool;
 
@@ -4085,7 +4089,7 @@ public class LauncherActivity extends Activity {
         final Intent app = ot != null ? ot : getPackageManager().getLaunchIntentForPackage("com.strava");
         String said = StravaUp.status(this);
         String right = !said.isEmpty() ? said : ot != null && !StravaUp.hasFolder(this) ? "set up ▸" : app != null ? "record ↗" : "set up ▸";
-        LinearLayout head = lineHead("strava", "STRAVA ▸", right, null);
+        LinearLayout head = lineHead("strava", ot != null ? "RUN ▸" : "STRAVA ▸", right, null);
         head.setOnClickListener(new View.OnClickListener() {
             public void onClick(View x) {
                 if (app != null && (ot == null || StravaUp.hasFolder(LauncherActivity.this))) go(app);

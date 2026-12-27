@@ -20,7 +20,7 @@ final class Sections {
             {"anim", "Animations: pictures print in, cards come out line by line"},
             {"#TODAY PAGE", ""},
             {"streaks", "DONE stamp on workout / bible"},
-            {"strava", "Strava: one press into the app, under workout"},
+            {"strava", "Run: one press into OpenTracks (or Strava), under workout"},
             {"blurbs", "What's in each: passages · sets"},
             {"mixtape", "Sunday mixtape: the week's top 10 songs"},
             {"todo", "To do (folds open)"},
