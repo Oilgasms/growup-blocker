@@ -97,6 +97,19 @@
             android:theme="@android:style/Theme.NoTitleBar" />
 
         <activity
+            android:name=".StravaActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize|stateHidden">
+            <!-- Strava's sign-in page sends the browser back here: growup://localhost/strava?code=… -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="growup" android:host="localhost" android:pathPrefix="/strava" />
+            </intent-filter>
+        </activity>
+        <activity
             android:name=".SpotifyActivity"
             android:exported="true"
             android:launchMode="singleTask"

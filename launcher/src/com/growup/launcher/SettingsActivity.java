@@ -347,7 +347,7 @@ public class SettingsActivity extends Activity {
     private void renderKeep() {
         if (keepBox == null) return;
         keepBox.removeAllViews();
-        String[][] apps = {{"AntennaPod", Podcasts.PKG}, {"Spotify", Spotify.PKG}, {"Strava", "com.strava"}};   // Strava: GPS keeps recording with the screen off
+        String[][] apps = {{"AntennaPod", Podcasts.PKG}, {"Spotify", Spotify.PKG}, {"Strava", "com.strava"}, {"OpenTracks", StravaUp.OPENTRACKS}};   // Strava: GPS keeps recording with the screen off
         android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
         float d = getResources().getDisplayMetrics().density;
         for (final String[] a : apps) {

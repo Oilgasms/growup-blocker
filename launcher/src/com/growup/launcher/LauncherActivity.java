@@ -243,6 +243,7 @@ public class LauncherActivity extends Activity {
         super.onResume();
         if (Sections.on(this, "overworld") != (world != null)) { recreate(); return; }   // the map ticked on or off in setup
         Log.flushSoon(this);                 // (a log save that couldn't get through earlier)
+        StravaUp.soon(this, this::renderStrava);   // a run OpenTracks saved: up to Strava
         SkyWatch.arm(this);                  // (the aurora knock: on or off with its setup tick)
         Sabbath.arm(this);                   // (the sabbath bell, and a note if it began while away)
         Sabbath.greet(this);
@@ -2396,10 +2397,8 @@ public class LauncherActivity extends Activity {
         tool("spotify", SpotifyApi.connected(this) ? "open" : "set up ▸", activity(SpotifyActivity.class));
         tool("podcasts", "antennapod", activity(PodcastActivity.class));
         tool("passes", PassesActivity.count(this) == 0 ? "add one" : String.valueOf(PassesActivity.count(this)), activity(PassesActivity.class));
-        final Intent strava = getPackageManager().getLaunchIntentForPackage("com.strava");
-        tool("strava", strava != null ? "open ↗" : "get it ↗", new Runnable() {
-            public void run() { go(strava != null ? strava : new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=com.strava"))); }
-        });
+        String up = StravaUp.status(this);
+        tool("strava", !up.isEmpty() ? up : StravaUp.ready(this) ? "uploads on" : "set up ▸", activity(StravaActivity.class));
         appTool("wealthsimple", "wealthsimple");
         appTool("signal", "signal");
         appTool("camera", "camera");
@@ -4080,13 +4079,20 @@ public class LauncherActivity extends Activity {
         Object focusTag = focusedTag();
         stravaBox.removeAllViews();
         if (!Sections.on(this, "strava")) return;
-        final Intent app = getPackageManager().getLaunchIntentForPackage("com.strava");
-        LinearLayout head = lineHead("strava", "STRAVA ▸", app != null ? "open ↗" : "get the app ↗", null);
+        // a run: OpenTracks when it's set up to upload (or installed), else the Strava app
+        final Intent ot = getPackageManager().getLaunchIntentForPackage(StravaUp.OPENTRACKS);
+        final Intent app = ot != null ? ot : getPackageManager().getLaunchIntentForPackage("com.strava");
+        String said = StravaUp.status(this);
+        String right = !said.isEmpty() ? said : ot != null && !StravaUp.ready(this) ? "set up uploads ▸" : app != null ? "record ↗" : "set up ▸";
+        LinearLayout head = lineHead("strava", "STRAVA ▸", right, null);
         head.setOnClickListener(new View.OnClickListener() {
             public void onClick(View x) {
-                if (app != null) go(app);
-                else go(new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=com.strava")));
+                if (app != null && (ot == null || StravaUp.ready(LauncherActivity.this))) go(app);
+                else go(new Intent(LauncherActivity.this, StravaActivity.class));
             }
+        });
+        head.setOnLongClickListener(new View.OnLongClickListener() {          // hold: the Strava page (uploads, setup)
+            public boolean onLongClick(View x) { go(new Intent(LauncherActivity.this, StravaActivity.class)); return true; }
         });
         stravaBox.addView(dpad(head, INK, "strava:fold"));
         restoreFocus(focusTag);

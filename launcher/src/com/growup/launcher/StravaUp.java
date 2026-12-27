@@ -1,0 +1,345 @@
+package com.growup.launcher;
+
+import android.content.ContentResolver;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.database.Cursor;
+import android.net.Uri;
+import android.provider.DocumentsContract;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.net.URLEncoder;
+import java.security.SecureRandom;
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Runs recorded in OpenTracks go up to Strava by themselves. OpenTracks saves a GPX file into a folder when a
+ * run finishes ("Instant post-workout export"); the launcher looks in that folder when you come back to the
+ * home screen and uploads anything new through Strava's own upload API, with your own API app (client id and
+ * secret typed on the phone, kept on the phone). No signal: it waits, and tries again next time.
+ */
+final class StravaUp {
+    private StravaUp() {}
+
+    static final String REDIRECT = "growup://localhost/strava";     // Strava always allows localhost
+    static final String OPENTRACKS = "de.dennisguse.opentracks";
+    private static final String API = "https://www.strava.com/api/v3";
+
+    static SharedPreferences p(Context c) { return c.getSharedPreferences("stravaup", Context.MODE_PRIVATE); }
+
+    static boolean hasKeys(Context c) { return !p(c).getString("id", "").isEmpty() && !p(c).getString("secret", "").isEmpty(); }
+    static boolean connected(Context c) { return !p(c).getString("refresh", "").isEmpty(); }
+    static boolean hasFolder(Context c) { return !p(c).getString("folder", "").isEmpty(); }
+    static boolean ready(Context c) { return hasKeys(c) && connected(c) && hasFolder(c); }
+
+    // ---------------------------------------------------------------- signing in, once
+    static Uri signInUrl(Context c) {
+        byte[] b = new byte[12];
+        new SecureRandom().nextBytes(b);
+        StringBuilder s = new StringBuilder();
+        for (byte x : b) s.append(String.format(Locale.US, "%02x", x));
+        p(c).edit().putString("state", s.toString()).apply();
+        return Uri.parse("https://www.strava.com/oauth/authorize").buildUpon()       // the website, not the Strava app
+                .appendQueryParameter("client_id", p(c).getString("id", ""))
+                .appendQueryParameter("response_type", "code")
+                .appendQueryParameter("redirect_uri", REDIRECT)
+                .appendQueryParameter("approval_prompt", "auto")
+                .appendQueryParameter("scope", "activity:write")
+                .appendQueryParameter("state", s.toString())
+                .build();
+    }
+
+    /** The browser came back with growup://localhost/strava?code=…: trade it for tokens. Null when it worked. */
+    static String finishSignIn(Context c, Uri back) {
+        if (back.getQueryParameter("error") != null) return "Strava said no (" + back.getQueryParameter("error") + "). Try signing in again.";
+        String state = back.getQueryParameter("state");
+        if (state == null || !state.equals(p(c).getString("state", ""))) return "That sign-in didn't start here. Press sign in again.";
+        String scope = back.getQueryParameter("scope");
+        if (scope == null || !scope.contains("activity:write")) return "Leave \"Upload your activities\" ticked on Strava's page, then sign in again.";
+        String code = back.getQueryParameter("code");
+        if (code == null) return "Strava didn't send a code back. Try again.";
+        return token(c, "grant_type=authorization_code&code=" + enc(code));
+    }
+
+    private static String token(Context c, String grant) {
+        try {
+            String body = "client_id=" + enc(p(c).getString("id", "")) + "&client_secret=" + enc(p(c).getString("secret", "")) + "&" + grant;
+            Res r = send("POST", "https://www.strava.com/oauth/token", "application/x-www-form-urlencoded", body.getBytes("UTF-8"), null);
+            if (r.code == 0) return "No signal. Try again with Wi-Fi or data.";
+            JSONObject j = new JSONObject(r.body.isEmpty() ? "{}" : r.body);
+            if (r.code != 200 || j.optString("access_token").isEmpty())
+                return r.code == 400 || r.code == 401 ? "Strava didn't accept the client ID or secret. Check them against strava.com/settings/api." : "Strava answered " + r.code + ".";
+            SharedPreferences.Editor e = p(c).edit()
+                    .putString("access", j.optString("access_token"))
+                    .putLong("expires", j.optLong("expires_at") * 1000L);
+            if (!j.optString("refresh_token").isEmpty()) e.putString("refresh", j.optString("refresh_token"));
+            JSONObject who = j.optJSONObject("athlete");
+            if (who != null) e.putString("who", (who.optString("firstname") + " " + who.optString("lastname")).trim());
+            e.apply();
+            return null;
+        } catch (Exception ex) {
+            return "Couldn't reach Strava (" + ex.getClass().getSimpleName() + ").";
+        }
+    }
+
+    private static String access(Context c) {
+        if (System.currentTimeMillis() > p(c).getLong("expires", 0) - 5 * 60_000L) {
+            String err = token(c, "grant_type=refresh_token&refresh_token=" + enc(p(c).getString("refresh", "")));
+            if (err != null) return null;
+        }
+        return p(c).getString("access", "");
+    }
+
+    static void forget(Context c) { p(c).edit().remove("access").remove("refresh").remove("expires").remove("who").apply(); }
+
+    // ---------------------------------------------------------------- the folder OpenTracks writes into
+    static final class Gpx { String id, name; long size, at; Uri uri; }
+
+    static List<Gpx> files(Context c) {
+        List<Gpx> out = new ArrayList<>();
+        String f = p(c).getString("folder", "");
+        if (f.isEmpty()) return out;
+        Uri tree = Uri.parse(f);
+        Uri kids = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
+        String[] cols = {DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_SIZE, DocumentsContract.Document.COLUMN_LAST_MODIFIED};
+        try (Cursor cur = c.getContentResolver().query(kids, cols, null, null, null)) {
+            while (cur != null && cur.moveToNext()) {
+                String name = cur.getString(1);
+                if (name == null || !name.toLowerCase(Locale.US).endsWith(".gpx")) continue;
+                Gpx g = new Gpx();
+                g.id = cur.getString(0);
+                g.name = name;
+                g.size = cur.getLong(2);
+                g.at = cur.getLong(3);
+                g.uri = DocumentsContract.buildDocumentUriUsingTree(tree, g.id);
+                out.add(g);
+            }
+        } catch (Exception ignored) {}                                   // folder gone, or the permission was taken back
+        return out;
+    }
+
+    /** A new folder: what's in it already counts as done, so old runs aren't sent up again. */
+    static int chose(Context c, Uri tree) {
+        c.getContentResolver().takePersistableUriPermission(tree, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        p(c).edit().putString("folder", tree.toString()).apply();
+        JSONObject seen = seen(c);
+        int n = 0;
+        for (Gpx g : files(c)) if (!seen.has(g.name)) { put(seen, g.name, "old", "", 0, 0); n++; }
+        save(c, seen);
+        return n;
+    }
+
+    static JSONObject seen(Context c) {
+        try { return new JSONObject(p(c).getString("seen", "{}")); } catch (Exception e) { return new JSONObject(); }
+    }
+
+    private static void save(Context c, JSONObject seen) {
+        if (seen.length() > 300) {                                        // keep it small: forget the oldest
+            List<String> keys = new ArrayList<>();
+            for (Iterator<String> i = seen.keys(); i.hasNext(); ) keys.add(i.next());
+            java.util.Collections.sort(keys, (a, b) -> Long.compare(seen.optJSONObject(a).optLong("at"), seen.optJSONObject(b).optLong("at")));
+            for (int i = 0; i < keys.size() - 300; i++) seen.remove(keys.get(i));
+        }
+        p(c).edit().putString("seen", seen.toString()).apply();
+    }
+
+    private static void put(JSONObject seen, String name, String st, String msg, long upload, long act) {
+        try {
+            seen.put(name, new JSONObject().put("st", st).put("msg", msg).put("up", upload).put("act", act).put("at", System.currentTimeMillis()));
+        } catch (Exception ignored) {}
+    }
+
+    /** Runs in the folder not yet on Strava (a refused one doesn't count: it won't go by trying again). */
+    static int waiting(Context c) {
+        if (!ready(c)) return 0;
+        JSONObject seen = seen(c);
+        int n = 0;
+        for (Gpx g : files(c)) {
+            JSONObject s = seen.optJSONObject(g.name);
+            if (s == null || "up".equals(s.optString("st"))) n++;
+        }
+        return n;
+    }
+
+    /** For the home screen: "✓ on Strava · Sat", "1 run waiting for signal", "! …", or "" when there's nothing to say. */
+    static String status(Context c) {
+        if (!ready(c)) return "";
+        int w = waiting(c);
+        if (w > 0) return w + " run" + (w == 1 ? "" : "s") + " to upload";
+        JSONObject seen = seen(c);
+        String best = null;
+        long at = 0;
+        for (Iterator<String> i = seen.keys(); i.hasNext(); ) {
+            JSONObject s = seen.optJSONObject(i.next());
+            if (s != null && !"old".equals(s.optString("st")) && s.optLong("at") > at) { at = s.optLong("at"); best = s.optString("st"); }
+        }
+        if (best == null || System.currentTimeMillis() - at > 3 * 86400_000L) return "";
+        if ("err".equals(best)) return "! Strava refused a run";
+        return "✓ on Strava · " + new java.text.SimpleDateFormat("EEE", Locale.US).format(new java.util.Date(at));
+    }
+
+    // ---------------------------------------------------------------- uploading
+    private static long lastTry;
+    private static volatile boolean busy;
+
+    /** From the home screen: look for new runs at most once a minute, off the main thread. */
+    static void soon(Context c, final Runnable after) {
+        final Context app = c.getApplicationContext();
+        if (!ready(app) || busy || System.currentTimeMillis() - lastTry < 60_000L) return;
+        lastTry = System.currentTimeMillis();
+        busy = true;
+        new Thread(() -> {
+            try { if (upload(app) > 0 && after != null) new android.os.Handler(android.os.Looper.getMainLooper()).post(after); }
+            finally { busy = false; }
+        }, "strava-up").start();
+    }
+
+    /** Sends up whatever's new; returns how many runs changed state. Blocking. */
+    static synchronized int upload(Context c) {
+        if (!ready(c)) return 0;
+        JSONObject seen = seen(c);
+        int changed = 0;
+        String token = null;
+        for (Gpx g : files(c)) {
+            JSONObject s = seen.optJSONObject(g.name);
+            if (s != null && !"up".equals(s.optString("st"))) continue;         // done, old or refused
+            if (token == null) token = access(c);
+            if (token == null || token.isEmpty()) break;                         // no signal, or signed out
+            try {
+                long id = s != null ? s.optLong("up") : 0;
+                byte[] data = read(c.getContentResolver(), g.uri);
+                if (id == 0) {
+                    if (data == null || data.length < 200) continue;              // still being written
+                    Res r = multipart(token, g.name, data);
+                    if (r.code == 0) break;                                       // no signal: next time
+                    JSONObject j = new JSONObject(r.body.isEmpty() ? "{}" : r.body);
+                    if (r.code == 201 || r.code == 200) id = j.optLong("id");
+                    else {
+                        put(seen, g.name, "err", j.optString("message", "Strava answered " + r.code), 0, 0);
+                        changed++;
+                        continue;
+                    }
+                    put(seen, g.name, "up", "processing", id, 0);
+                    changed++;
+                }
+                // Strava takes a few seconds to turn the file into a run
+                for (int k = 0; k < 6; k++) {
+                    Thread.sleep(2500);
+                    Res r = send("GET", API + "/uploads/" + id, null, null, token);
+                    if (r.code == 0) break;
+                    JSONObject j = new JSONObject(r.body.isEmpty() ? "{}" : r.body);
+                    String err = j.optString("error", "");
+                    if (!err.isEmpty() && !"null".equals(err)) {
+                        boolean dup = err.toLowerCase(Locale.US).contains("duplicate");
+                        put(seen, g.name, dup ? "ok" : "err", dup ? "already on Strava" : err, id, 0);
+                        break;
+                    }
+                    long act = j.optLong("activity_id");
+                    if (act > 0) {
+                        String sport = sport(data);
+                        if (sport != null) send("PUT", API + "/activities/" + act, "application/json",
+                                ("{\"sport_type\":\"" + sport + "\"}").getBytes("UTF-8"), token);
+                        put(seen, g.name, "ok", sport == null ? "uploaded" : sport, id, act);
+                        break;
+                    }
+                }
+            } catch (Exception ignored) {}
+            save(c, seen);
+        }
+        save(c, seen);
+        return changed;
+    }
+
+    /** OpenTracks writes the activity in <type>: running, cycling, walking… */
+    static String sport(byte[] gpx) {
+        if (gpx == null) return null;
+        String head = new String(gpx, 0, Math.min(gpx.length, 8192), java.nio.charset.StandardCharsets.UTF_8).toLowerCase(Locale.US);
+        int a = head.indexOf("<type>"), b = head.indexOf("</type>");
+        if (a < 0 || b < a) return null;
+        String t = head.substring(a + 6, b);
+        if (t.contains("trail")) return "TrailRun";
+        if (t.contains("run") || t.contains("jog")) return "Run";
+        if (t.contains("mountain")) return "MountainBikeRide";
+        if (t.contains("bik") || t.contains("cycl") || t.contains("ride")) return "Ride";
+        if (t.contains("hik")) return "Hike";
+        if (t.contains("walk")) return "Walk";
+        if (t.contains("ski")) return t.contains("cross") || t.contains("nordic") ? "NordicSki" : "AlpineSki";
+        if (t.contains("swim")) return "Swim";
+        return null;
+    }
+
+    // ---------------------------------------------------------------- http
+    static final class Res { int code; String body = ""; }
+
+    private static byte[] read(ContentResolver cr, Uri u) {
+        try (InputStream in = cr.openInputStream(u)) {
+            if (in == null) return null;
+            ByteArrayOutputStream o = new ByteArrayOutputStream();
+            byte[] buf = new byte[16384];
+            int n;
+            while ((n = in.read(buf)) > 0) { o.write(buf, 0, n); if (o.size() > 25_000_000) return null; }
+            return o.toByteArray();
+        } catch (Exception e) { return null; }
+    }
+
+    private static Res multipart(String token, String name, byte[] file) throws Exception {
+        String b = "----growup" + Long.toHexString(System.nanoTime());
+        ByteArrayOutputStream o = new ByteArrayOutputStream();
+        String safe = name.replaceAll("[\"\\r\\n]", "_");
+        o.write(("--" + b + "\r\nContent-Disposition: form-data; name=\"data_type\"\r\n\r\ngpx\r\n").getBytes("UTF-8"));
+        o.write(("--" + b + "\r\nContent-Disposition: form-data; name=\"external_id\"\r\n\r\n" + safe + "\r\n").getBytes("UTF-8"));
+        o.write(("--" + b + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"" + safe + "\"\r\nContent-Type: application/gpx+xml\r\n\r\n").getBytes("UTF-8"));
+        o.write(file);
+        o.write(("\r\n--" + b + "--\r\n").getBytes("UTF-8"));
+        return send("POST", API + "/uploads", "multipart/form-data; boundary=" + b, o.toByteArray(), token);
+    }
+
+    private static Res send(String method, String url, String type, byte[] body, String token) {
+        Res r = new Res();
+        HttpURLConnection h = null;
+        try {
+            h = (HttpURLConnection) new URL(url).openConnection();
+            h.setRequestMethod(method);
+            h.setConnectTimeout(15000);
+            h.setReadTimeout(30000);
+            h.setInstanceFollowRedirects(false);
+            if (token != null) h.setRequestProperty("Authorization", "Bearer " + token);
+            if (body != null) {
+                h.setDoOutput(true);
+                h.setRequestProperty("Content-Type", type);
+                h.setFixedLengthStreamingMode(body.length);
+                try (OutputStream o = h.getOutputStream()) { o.write(body); }
+            }
+            r.code = h.getResponseCode();
+            InputStream in = r.code >= 400 ? h.getErrorStream() : h.getInputStream();
+            if (in != null) {
+                ByteArrayOutputStream o = new ByteArrayOutputStream();
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) > 0 && o.size() < 200_000) o.write(buf, 0, n);
+                in.close();
+                r.body = o.toString("UTF-8");
+            }
+        } catch (Exception e) {
+            r.code = 0;                                                         // no signal
+        } finally {
+            if (h != null) h.disconnect();
+        }
+        return r;
+    }
+
+    private static String enc(String s) {
+        try { return URLEncoder.encode(s, "UTF-8"); } catch (Exception e) { return s; }
+    }
+}
