@@ -194,12 +194,26 @@ public class BibleAudio extends Service {
         ConnectivityManager cm = (ConnectivityManager) c.getSystemService(CONNECTIVITY_SERVICE);
         final Context app = c.getApplicationContext();
         fetcher.execute(() -> {
+            java.util.Set<String> keep = new java.util.HashSet<>();          // what's still to be heard stays, however old
+            List<Seg> want = new ArrayList<>();
+            for (String r : refs) for (Seg s : segments(app, r)) { want.add(s); keep.add(s.name); }
             File[] old = dir(app).listFiles();
             long cutoff = System.currentTimeMillis() - 4 * 86400_000L;
-            if (old != null) for (File f : old) if (f.lastModified() < cutoff) f.delete();
+            if (old != null) for (File f : old) if (f.lastModified() < cutoff && !keep.contains(f.getName())) f.delete();
             if (cm == null || cm.isActiveNetworkMetered()) return;
-            for (String r : refs) for (Seg s : segments(app, r)) fetch(app, s);
+            for (Seg s : want) fetch(app, s);
         });
+    }
+
+    /** How many of these readings are on the phone already, ready with no signal. */
+    static int saved(Context c, String[] refs) {
+        int n = 0;
+        for (String r : refs) {
+            boolean all = true;
+            for (Seg s : segments(c, r)) { File f = file(c, s); if (!f.exists() || f.length() <= 10000) all = false; }
+            if (all) n++;
+        }
+        return n;
     }
 
     // ---------------------------------------------------------------- the controls the pages use

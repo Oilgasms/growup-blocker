@@ -170,6 +170,11 @@ public class BibleActivity extends ToolActivity {
 
     static int ticks(Context c, Calendar d) { return prefs(c).getInt(key(d), 0); }
 
+    /** Readings ticked somewhere else (the check-in): ticked here too, so nothing read shows as missed. */
+    static void markRead(Context c, Calendar d, int bits) {
+        if (bits != 0) prefs(c).edit().putInt(key(d), ticks(c, d) | bits).apply();
+    }
+
     static String status(Context c) {
         Calendar now = Calendar.getInstance();
         int n = Integer.bitCount(ticks(c, now)), of = readings(c, now).length;
@@ -252,9 +257,34 @@ public class BibleActivity extends ToolActivity {
         label("ANYWHERE");
         row("pick a book", "66 ▸", false, v -> bookList(), "books");
         para("World English Bible · read by Winfred W. Henson (eBible.org)", FADE, 9);
-        if (isToday()) BibleAudio.prefetch(this, r);
+        if (isToday()) {                                           // today's, and the ones you missed, saved for no signal
+            String[] behind = behind(this, 14);
+            String[] all = new String[r.length + behind.length];
+            System.arraycopy(r, 0, all, 0, r.length);
+            System.arraycopy(behind, 0, all, r.length, behind.length);
+            BibleAudio.prefetch(this, all);
+            if (behind.length > 0) {
+                int got = BibleAudio.saved(this, behind);
+                para(behind.length + " missed reading" + (behind.length == 1 ? "" : "s") + " from the last two weeks · "
+                        + (got >= behind.length ? "all saved to listen offline" : got + " saved so far, the rest come on Wi-Fi"), FADE, 9);
+            }
+        }
         View f = first != null ? first : body.findViewWithTag("next");
         if (f != null) f.requestFocus();
+    }
+
+    /** The readings not ticked off in the last n days (not today), oldest first, at most 40 chapters' worth. */
+    static String[] behind(Context c, int n) {
+        List<String> out = new ArrayList<>();
+        Calendar d = Calendar.getInstance();
+        d.add(Calendar.DAY_OF_MONTH, -n);
+        for (int i = 0; i < n && out.size() < 40; i++) {
+            String[] rs = readings(c, d);
+            int t = ticks(c, d);
+            for (int k = 0; k < rs.length && out.size() < 40; k++) if ((t & (1 << k)) == 0 && !rs[k].trim().isEmpty()) out.add(rs[k]);
+            d.add(Calendar.DAY_OF_MONTH, 1);
+        }
+        return out.toArray(new String[0]);
     }
 
     private boolean isToday() { return key(day).equals(key(Calendar.getInstance())); }

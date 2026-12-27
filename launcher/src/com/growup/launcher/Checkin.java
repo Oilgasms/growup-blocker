@@ -266,7 +266,9 @@ final class Checkin {
             if (b != null && b.length() > 0) {
                 JSONArray done = new JSONArray();
                 int yes = 0;
-                for (int i = 0; i < b.length(); i++) { done.put(b.optBoolean(i)); if (b.optBoolean(i)) yes++; }
+                int bits = 0;
+                for (int i = 0; i < b.length(); i++) { done.put(b.optBoolean(i)); if (b.optBoolean(i)) { yes++; bits |= 1 << i; } }
+                BibleActivity.markRead(c, cal(d), bits);                         // the Bible tool knows too: no catch-up audio for these
                 Habits.said(c, d, "bible", yes == b.length() ? "y" : yes > 0 ? "p" : "n");
                 bib.put("done", done);
             }
