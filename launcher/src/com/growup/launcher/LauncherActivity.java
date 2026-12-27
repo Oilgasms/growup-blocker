@@ -3648,7 +3648,7 @@ public class LauncherActivity extends Activity {
     /** The season of the church year, its colour as a dot; great days in ink. */
     private void renderChurch() {
         if (churchView == null) return;
-        String rest = Sabbath.now(this) ? Sabbath.line(this) + "\n" : "";
+        String rest = "";                                      // (the Sabbath line is gone from the home screen: room for the rest)
         if (!Sections.on(this, "churchyear")) {
             churchView.setText(rest.trim());
             churchView.setVisibility(rest.isEmpty() ? View.GONE : View.VISIBLE);
