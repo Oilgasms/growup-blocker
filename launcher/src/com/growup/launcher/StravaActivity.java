@@ -81,15 +81,16 @@ public class StravaActivity extends ToolActivity {
             row(ot ? "OpenTracks is installed" : "get OpenTracks", ot ? "✓" : "F-Droid ↗", !ot, v -> openTracks(), "ot");
         }
 
-        if (folder) {
-            para(StravaUp.townLine(this), FADE, 9.5f);
-            if (Relay.url(this) == null)                                     // a side phone: a link only for runs
-                row(StravaUp.ownLink(this) ? "relay link for runs" : "add your relay link", StravaUp.ownLink(this) ? "✓ change ▸" : "▸", !StravaUp.ownLink(this), v -> linkDialog(), "link");
-        }
         label(folder ? "THE FOLDER" : "2 · THE FOLDER");
         if (!folder) para("Make a folder for runs (Downloads/Runs is fine) and pick it here. Then in OpenTracks: Settings ▸ Import/Export ▸ "
                 + "Export format GPX, Instant post-workout export ON, Track export directory: the same folder.", INK, 10);
         row(folder ? "OpenTracks folder" : "choose the folder", folder ? "✓ change ▸" : "▸", !folder, v -> pickFolder(), "folder");
+
+        label(folder ? "THE YUKON TOWN" : "3 · THE YUKON TOWN");
+        para(StravaUp.townLine(this), FADE, 9.5f);
+        if (Relay.url(this) == null)                                         // a side phone: a link only for runs
+            row(StravaUp.ownLink(this) ? "relay link for runs" : "add your relay link", StravaUp.ownLink(this) ? "✓ change ▸" : "▸", !StravaUp.ownLink(this), v -> linkDialog(), "link");
+        else row("relay link", "✓ the launcher's own", false, null, "link");
 
         label("UPLOADING BY THEMSELVES");
         if (auto) {
