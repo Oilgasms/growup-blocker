@@ -227,10 +227,10 @@
   .lift.said input { grid-column: 2; }
   .lift.said input { color: var(--fade); border-color: var(--line); }
   #logWork textarea { width: 100%; min-height: 16em; }
-  .reading { display: flex; gap: 10px; align-items: center; padding: 6px 0; border-bottom: 1px dashed var(--line); cursor: pointer; }
-  .reading input { width: 18px; height: 18px; }
-  .reading.on span { text-decoration: line-through; }
-  .reading small { color: var(--fade); width: 9ch; }
+  .rdrow { display: flex; gap: 10px; align-items: center; padding: 6px 0; border-bottom: 1px dashed var(--line); cursor: pointer; }
+  .rdrow input { width: 18px; height: 18px; }
+  .rdrow.on span { text-decoration: line-through; }
+  .rdrow small { color: var(--fade); width: 9ch; }
   .logbar { margin-top: 18px; }
   .dirty #logSave { background: var(--ink); color: var(--paper); }
   /* books: covers and the one-line log */
@@ -654,7 +654,7 @@
   </div>
 
   <div class="lp hidden" data-p="bible">
-    <h1 class="sect">M'CHEYNE <span class="note" id="logDay"></span></h1>
+    <h1 class="sect">M'CHEYNE <span class="note" id="mcDay"></span></h1>
     <div id="logBible"></div>
     <p class="note" id="bibleNote">Ticks save on their own.</p>
   </div>
@@ -1126,12 +1126,12 @@ function renderLog(r) {
     work.append(el("div", "row", ""), raw); work.lastChild.previousSibling.append(tog);
   }
   const B = r.bible || {}, bb = $("logBible"); bb.innerHTML = "";
-  $("logDay").textContent = B.day ? "· day " + B.day : "";
+  $("mcDay").textContent = B.day ? "· day " + B.day : "";
   if (B.error) bb.append(el("p", "msg bad", B.error));
   else if (!B.row) bb.append(el("p", "note", "No readings on the plan for this day."));
   else {
     for (const x of B.readings) {
-      const lab = el("label", "reading" + (x.done ? " on" : "")), c = el("input"); c.type = "checkbox"; c.checked = x.done; c.className = "rd";
+      const lab = el("label", "rdrow" + (x.done ? " on" : "")), c = el("input"); c.type = "checkbox"; c.checked = x.done; c.className = "rd";
       c.onchange = () => { lab.classList.toggle("on", c.checked); logDirty(true); saveLog(); };
       lab.append(c, el("small", null, String(x.label).toLowerCase()), el("span", null, x.ref)); bb.append(lab);
     }
@@ -1154,7 +1154,7 @@ $("logBookForm").addEventListener("submit", async e => {
     drawBooks(r.books); $("lbkTitle").value = ""; $("lbkAuthor").value = ""; $("lbkTitle").focus();
   } catch (err) { say("logBookMsg", err.message, true); }
 });
-async function loadLog(d) {
+async function loadSheetDay(d) {
   logD = d || logD || isoDay(new Date());
   if (logPane === "words") { wordsDraw(); wordsDay(logD); }
   if (!d) loadBooks();
@@ -1194,7 +1194,7 @@ $("logNext").addEventListener("click", () => logGo(1));
 $("logToday").addEventListener("click", () => logGo(0));
 function logGo(n) {
   if ($("logView").classList.contains("dirty") && !confirm("This day has changes you haven't saved. Leave them?")) return;
-  loadLog(n ? logShift(n) : isoDay(new Date()));
+  loadSheetDay(n ? logShift(n) : isoDay(new Date()));
 }
 document.addEventListener("keydown", (e) => {
   if (view !== "logView") return;
@@ -1240,7 +1240,7 @@ function drawSheet() {
     const tr = el("tr", (day.row ? "" : "none") + (day.d === logD ? " on" : "") + (day.d === today ? " today" : ""));
     const dd = new Date(day.d + "T12:00:00"), rh = el("td", "rh", dd.toLocaleDateString([], { weekday: "short" }).toUpperCase() + " " + dd.getDate());
     rh.title = day.row ? "open this day below" : "no row for this day in the sheet";
-    rh.onclick = () => { if ($("logView").classList.contains("dirty") && !confirm("The day below has changes you haven't saved. Leave them?")) return; loadLog(day.d); };
+    rh.onclick = () => { if ($("logView").classList.contains("dirty") && !confirm("The day below has changes you haven't saved. Leave them?")) return; loadSheetDay(day.d); };
     tr.append(rh);
     H.forEach((h, c) => {
       const td = el("td", /^notes?$/i.test(h) ? "wide" : null); td.dataset.r = r; td.dataset.c = c;
@@ -1306,7 +1306,7 @@ async function shSave(r, part, cols, text) {
     if (res.queued) for (const c of cols) { const td = shCell(r, c); if (td) { td.classList.remove("saving"); td.classList.add("queued"); td.title = "waiting on the phone: goes when the relay answers"; } }
     else {
       if (res.day && shGot.days[r].d === res.day.d) { shGot.days[r] = res.day; const keep = shCur, a = shAnchor; drawSheet(); shCur = keep; shAnchor = a; shMark(); }
-      if (day.d === logD && !$("logView").classList.contains("dirty")) loadLog(logD);
+      if (day.d === logD && !$("logView").classList.contains("dirty")) loadSheetDay(logD);
     }
   } catch (e) {
     for (const c of cols) { const td = shCell(r, c); if (td) { td.classList.remove("saving"); td.classList.add("bad"); td.title = e.message; } }
