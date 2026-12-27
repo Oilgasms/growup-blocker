@@ -244,6 +244,7 @@ public class LauncherActivity extends Activity {
         if (Sections.on(this, "overworld") != (world != null)) { recreate(); return; }   // the map ticked on or off in setup
         Log.flushSoon(this);                 // (a log save that couldn't get through earlier)
         StravaUp.soon(this, this::renderStrava);   // a run OpenTracks saved: up to Strava
+        StravaUp.toTown(this);                     // ...and to the Yukon town, through the relay
         SkyWatch.arm(this);                  // (the aurora knock: on or off with its setup tick)
         Sabbath.arm(this);                   // (the sabbath bell, and a note if it began while away)
         Sabbath.greet(this);

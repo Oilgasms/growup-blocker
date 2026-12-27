@@ -271,6 +271,123 @@ final class StravaUp {
         return o;
     }
 
+    // ---------------------------------------------------------------- the Yukon town: runs straight from the phone
+    /**
+     * One run in the shape the town reads from Strava (data/strava.json): name, sport_type, start_date_local
+     * ("2026-12-27T09:12:00Z", local time), distance (m), total_elevation_gain (m), moving_time (s, pauses left
+     * out), commute, and an elevation profile of 18 heights. No map points leave the phone.
+     */
+    static JSONObject townRun(byte[] gpx, String file) {
+        try {
+            if (gpx == null) return null;
+            String t = new String(gpx, java.nio.charset.StandardCharsets.UTF_8);
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("<trkpt([^>]*)>(.*?)</trkpt>", java.util.regex.Pattern.DOTALL).matcher(t);
+            java.util.regex.Pattern LAT = java.util.regex.Pattern.compile("lat=\"([-0-9.]+)\""), LON = java.util.regex.Pattern.compile("lon=\"([-0-9.]+)\""),
+                    ELE = java.util.regex.Pattern.compile("<ele>([-0-9.]+)</ele>"), TIME = java.util.regex.Pattern.compile("<time>([^<]+)</time>");
+            List<double[]> pts = new ArrayList<>();                     // {km so far, ele or NaN, time ms}
+            double km = 0, climb = 0, lastEle = Double.NaN, la0 = Double.NaN, lo0 = 0;
+            long moving = 0, lastT = 0, first = 0;
+            while (m.find()) {
+                java.util.regex.Matcher a1 = LAT.matcher(m.group(1)), a2 = LON.matcher(m.group(1));
+                if (!a1.find() || !a2.find()) continue;
+                double la = Double.parseDouble(a1.group(1)), lo = Double.parseDouble(a2.group(1)), step = 0;
+                if (!Double.isNaN(la0)) step = dist(la0, lo0, la, lo);
+                java.util.regex.Matcher tm = TIME.matcher(m.group(2));
+                long at = tm.find() ? iso(tm.group(1)) : 0;
+                if (at > 0) {
+                    if (first == 0) first = at;
+                    long dt = lastT > 0 ? at - lastT : 0;
+                    if (dt > 0 && dt <= 60_000 && step * 1000 / (dt / 1000.0) > 0.4) moving += dt;   // moving, not paused or stood
+                    lastT = at;
+                }
+                km += step;
+                la0 = la; lo0 = lo;
+                java.util.regex.Matcher e = ELE.matcher(m.group(2));
+                double ele = e.find() ? Double.parseDouble(e.group(1)) : Double.NaN;
+                if (!Double.isNaN(ele)) {
+                    if (!Double.isNaN(lastEle) && ele - lastEle > 0) climb += ele - lastEle;
+                    lastEle = ele;
+                }
+                pts.add(new double[]{km, ele, at});
+            }
+            if (pts.size() < 2 || first == 0 || km < 0.05) return null;
+            JSONArray prof = new JSONArray();                          // 18 heights, evenly along the way
+            int j = 0;
+            for (int i = 0; i < 18; i++) {
+                double want = km * i / 17;
+                while (j < pts.size() - 1 && pts.get(j)[0] < want) j++;
+                double ele = pts.get(j)[1];
+                for (int k = j; Double.isNaN(ele) && k >= 0; k--) ele = pts.get(k)[1];
+                if (!Double.isNaN(ele)) prof.put(Math.round(ele));
+            }
+            String sport = sport(gpx);
+            if (sport == null) sport = "Run";
+            String head = t.substring(0, Math.min(t.length(), 4000));
+            java.util.regex.Matcher nm = java.util.regex.Pattern.compile("<trk>\\s*<name>(?:<!\\[CDATA\\[)?(.*?)(?:\\]\\]>)?</name>", java.util.regex.Pattern.DOTALL).matcher(head);
+            String name = nm.find() ? nm.group(1).trim() : "";
+            java.util.Calendar k = java.util.Calendar.getInstance();
+            k.setTimeInMillis(first);
+            int hr = k.get(java.util.Calendar.HOUR_OF_DAY);
+            String part = hr < 5 ? "Night" : hr < 12 ? "Morning" : hr < 14 ? "Lunch" : hr < 18 ? "Afternoon" : hr < 22 ? "Evening" : "Night";
+            String what = sport.replaceAll("([a-z])([A-Z])", "$1 $2");
+            if (!name.matches(".*[A-Za-z]{3,}.*") || name.matches("(?i)^(track|run|ride|walk|hike)?[ 0-9:._T-]*$")) name = part + " " + what;
+            boolean commute = (name + " " + head).toLowerCase(Locale.US).contains("commute");
+            java.text.SimpleDateFormat local = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US);   // Strava's "local, written with a Z"
+            return new JSONObject().put("id", "phone-" + first).put("name", name).put("sport_type", sport)
+                    .put("start_date_local", local.format(new java.util.Date(first)))
+                    .put("distance", Math.round(km * 10000) / 10.0).put("total_elevation_gain", Math.round(climb * 10) / 10.0)
+                    .put("moving_time", moving / 1000).put("commute", commute).put("profile", prof).put("source", "phone");
+        } catch (Exception e) { return null; }
+    }
+
+    private static long townTry;
+
+    /** From the home screen: new runs in the folder go to your relay for the town, at most every 10 minutes. */
+    static void toTown(Context c) {
+        final Context app = c.getApplicationContext();
+        if (!hasFolder(app) || Relay.url(app) == null || busy || System.currentTimeMillis() - townTry < 10 * 60_000L) return;
+        townTry = System.currentTimeMillis();
+        new Thread(() -> sendTown(app), "town-runs").start();
+    }
+
+    /** Blocking. How many runs the relay took. */
+    static synchronized int sendTown(Context c) {
+        String u = Relay.url(c);
+        if (u == null || !hasFolder(c)) return 0;
+        JSONObject sent;
+        try { sent = new JSONObject(p(c).getString("town", "{}")); } catch (Exception e) { sent = new JSONObject(); }
+        JSONArray batch = new JSONArray();
+        List<String> names = new ArrayList<>();
+        for (Gpx g : files(c)) {
+            if (sent.has(g.name) || batch.length() >= 15) continue;
+            JSONObject r = townRun(read(c.getContentResolver(), g.uri), g.name);
+            if (r == null) { try { sent.put(g.name, -1); } catch (Exception ignored) {} continue; }   // not a run we can read: skip it for good
+            batch.put(r);
+            names.add(g.name);
+        }
+        int took = 0;
+        if (batch.length() > 0) try {
+            String body = Relay.post(u.substring(0, u.indexOf('?')), new JSONObject().put("v", "runs").put("t", Relay.param(u, "t")).put("runs", batch).toString(), 30_000);
+            JSONObject r = new JSONObject(body);
+            if (r.optBoolean("ok")) { for (String n : names) sent.put(n, System.currentTimeMillis()); took = names.size(); }
+            else if ("?".equals(r.optString("error"))) p(c).edit().putBoolean("townOld", true).apply();   // the relay script is too old for runs
+            if (r.optBoolean("ok")) p(c).edit().putBoolean("townOld", false).putLong("townAt", System.currentTimeMillis()).apply();
+        } catch (Exception ignored) {}                                   // no signal: next time
+        p(c).edit().putString("town", sent.toString()).apply();
+        return took;
+    }
+
+    /** "3 runs in the town · Sun", or the redeploy line, for the Strava page. */
+    static String townLine(Context c) {
+        if (Relay.url(c) == null) return "Runs reach the Yukon town through your relay link: set it in the launcher's settings.";
+        if (p(c).getBoolean("townOld", false)) return "! Your relay script is too old for runs: redeploy relay.gs (Deploy ▸ Manage deployments ▸ edit ▸ New version).";
+        int n = 0;
+        try { JSONObject s = new JSONObject(p(c).getString("town", "{}")); for (Iterator<String> i = s.keys(); i.hasNext(); ) if (s.optLong(i.next()) > 0) n++; } catch (Exception ignored) {}
+        long at = p(c).getLong("townAt", 0);
+        return n == 0 ? "Runs go to the Yukon town by themselves through your relay." : n + " run" + (n == 1 ? "" : "s") + " sent to the Yukon town"
+                + (at > 0 ? " · last " + new java.text.SimpleDateFormat("EEE", Locale.US).format(new java.util.Date(at)) : "") + ".";
+    }
+
     private static double dist(double la1, double lo1, double la2, double lo2) {
         double r = 6371.0088, dLa = Math.toRadians(la2 - la1), dLo = Math.toRadians(lo2 - lo1);
         double h = Math.sin(dLa / 2) * Math.sin(dLa / 2) + Math.cos(Math.toRadians(la1)) * Math.cos(Math.toRadians(la2)) * Math.sin(dLo / 2) * Math.sin(dLo / 2);

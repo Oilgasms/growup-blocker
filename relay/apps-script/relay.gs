@@ -80,7 +80,7 @@ function queue_(fn) {
 /** The page: a small loader that fetches the phone's own page through the relay. */
 function doGet(e) {
   var p = (e && e.parameter) || {};
-  if (p.mix) return mixtapeOut_(p.mix);
+  if (p.mix) return p.runs ? runsOut_(p.mix) : mixtapeOut_(p.mix);
   if (!relayOk_(p.t)) {
     return HtmlService.createHtmlOutput("<p style='font-family:monospace;padding:30px'>This link isn't valid. Use the link setupRelay logged.</p>");
   }
@@ -144,6 +144,7 @@ function doPost(e) {
     return out_({ ok: true });
   }
   if (b.v === "mixtape") return out_(mixtapeIn_(b));
+  if (b.v === "runs") return out_(runsIn_(b));
   if (b.v === "sheet") {
     try { var so = sheetOp_(b); if (so && typeof so === "object" && !Array.isArray(so)) so.rv = RELAY_VERSION; return out_(so); } catch (x) { return out_({ error: "The sheet said: " + (x && x.message || x) }); }
   }
@@ -195,6 +196,50 @@ function mixtapeOut_(key) {
     try { weeks.push(JSON.parse(s)); } catch (x) {}
   }
   return out_({ at: Number(props.getProperty("MIX_AT") || 0), weeks: weeks });
+}
+
+// ---- runs from OpenTracks on the phone, for the town: in Strava's shape (no map points), kept in Script
+// Properties in pieces, and read with the mixtape's link plus &runs=1. Every run is kept, up to 600.
+var RUN_PIECE = 8000, RUN_MAX = 600;
+
+function runsAll_(props) {
+  var n = Number(props.getProperty("RUNS") || 0), s = "";
+  for (var k = 0; k < n; k++) s += props.getProperty("RUNS_" + k) || "";
+  try { return s ? JSON.parse(s) : []; } catch (x) { return []; }
+}
+
+function runsIn_(b) {
+  var props = PropertiesService.getScriptProperties(), got = b.runs || [];
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var all = runsAll_(props), at = {};
+    for (var i = 0; i < all.length; i++) at[all[i].id] = i;
+    for (var j = 0; j < got.length; j++) {
+      var r = got[j];
+      if (!r || !/^phone-\d+$/.test(String(r.id)) || !/^\d{4}-\d{2}-\d{2}T/.test(String(r.start_date_local))) continue;
+      var keep = { id: String(r.id), name: String(r.name || "").slice(0, 80), sport_type: String(r.sport_type || "Run").slice(0, 30),
+        start_date_local: String(r.start_date_local).slice(0, 20), distance: Number(r.distance) || 0, total_elevation_gain: Number(r.total_elevation_gain) || 0,
+        moving_time: Number(r.moving_time) || 0, commute: !!r.commute, profile: (r.profile || []).slice(0, 30).map(Number), source: "phone" };
+      if (at[keep.id] != null) all[at[keep.id]] = keep; else { at[keep.id] = all.length; all.push(keep); }
+    }
+    all.sort(function (a, c) { return a.start_date_local < c.start_date_local ? -1 : 1; });
+    if (all.length > RUN_MAX) all = all.slice(all.length - RUN_MAX);
+    var str = JSON.stringify(all), n = Math.ceil(str.length / RUN_PIECE), old = Number(props.getProperty("RUNS") || 0), o = {};
+    for (var k = 0; k < n; k++) o["RUNS_" + k] = str.substr(k * RUN_PIECE, RUN_PIECE);
+    o.RUNS = String(n);
+    props.setProperties(o);
+    for (var d = n; d < old; d++) props.deleteProperty("RUNS_" + d);
+  } finally {
+    lock.releaseLock();
+  }
+  return { ok: true };
+}
+
+function runsOut_(key) {
+  var props = PropertiesService.getScriptProperties(), want = props.getProperty("MIXTAPE_KEY");
+  if (!want || key !== want) return out_({ error: "This link isn't valid." });
+  return out_({ runs: runsAll_(props) });
 }
 
 /** Run once from the editor: logs a read-only link to your mixtape (for the town). Run again for a new one. */
@@ -365,7 +410,7 @@ var LOG_WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "sat
 var LOG_COLOURS = { done: "#34a853", rest: "#fbbc04", missed: "#ea4335" };
 
 /** Goes up whenever the phone needs something new from this script: the phone says so when the deployed one is older. */
-var RELAY_VERSION = 2;
+var RELAY_VERSION = 3;
 
 function sheetOp_(b) {
   if (b.op === "books") return { rows: booksList_() };
