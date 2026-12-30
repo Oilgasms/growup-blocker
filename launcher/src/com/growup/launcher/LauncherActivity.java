@@ -246,7 +246,8 @@ public class LauncherActivity extends Activity {
         StravaUp.soon(this, this::renderStrava);   // a run OpenTracks saved: up to Strava
         StravaUp.toTown(this);                     // ...and to the Yukon town, through the relay
         SkyWatch.arm(this);                  // (the aurora knock: on or off with its setup tick)
-        Sabbath.arm(this);                   // (the sabbath bell, and a note if it began while away)
+        Sabbath.arm(this);
+        Walk.arm(this);                      // (the 2 pm walk note, work days)                   // (the sabbath bell, and a note if it began while away)
         Sabbath.greet(this);
         if (Checkin.popUp(this) && !checkinAsked.equals(Checkin.yesterday())) {   // first open of the day: yesterday?
             checkinAsked = Checkin.yesterday();

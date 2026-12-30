@@ -388,6 +388,7 @@
             android:exported="false" />
         <receiver android:name=".Focus" android:exported="false" />
         <receiver android:name=".Sabbath$Bell" android:exported="false" />
+        <receiver android:name=".Walk" android:exported="false" />
         <receiver android:name=".Clock$Boot" android:exported="true" android:directBootAware="true">
             <intent-filter>
                 <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />

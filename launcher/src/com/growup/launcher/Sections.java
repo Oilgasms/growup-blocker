@@ -39,6 +39,7 @@ final class Sections {
             {"drawing", "Drawing: asked in the check-in, kept as a habit"},
             {"essaynudge", "Home: on weekends, an essay you saved (only if you haven't read one that week)"},
             {"sabbath", "Sabbath: Saturday sunset to Sunday sunset only messages come through; the rest waits till after"},
+            {"walk", "Walk: a plain note at 2 pm on work days, with the temperature and when it gets dark"},
             {"sabbathsunday", "Sabbath: all of Sunday instead (midnight to midnight)"},
             {"birthdays", "Home: birthdays from your contacts, this week"},
             {"onthisday", "Today: a line from the diary a year ago (films, books, your notes)"},
