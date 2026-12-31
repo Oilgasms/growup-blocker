@@ -3,7 +3,7 @@ package com.growup.launcher;
 import android.service.dreams.DreamService;
 
 /**
- * The screen saver ("Grow Up clock"), for when the phone is charging: the ClockFace.
+ * The screen saver ("phonesmart clock"), for when the phone is charging: the ClockFace.
  * Pick it in Settings > Display > Screen saver (or APPS > setup > Open Screen saver settings).
  * Phones without screen savers get the same face from the launcher itself (Nightstand).
  */

@@ -69,7 +69,7 @@ final class Backup {
     static JSONObject restore(Context c, String json) throws Exception {
         JSONObject b;
         try { b = new JSONObject(json); } catch (Exception e) { return Desk.err("That isn't a backup file."); }
-        if (!"GrowUpLauncher".equals(b.optString("app"))) return Desk.err("That isn't a Grow Up backup file.");
+        if (!"GrowUpLauncher".equals(b.optString("app"))) return Desk.err("That isn't a phonesmart backup file.");
         JSONObject prefs = b.optJSONObject("prefs"), notes = b.optJSONObject("notes");
         int files = 0, keys = 0, wrote = 0;
         if (prefs != null) for (Iterator<String> it = prefs.keys(); it.hasNext(); ) {

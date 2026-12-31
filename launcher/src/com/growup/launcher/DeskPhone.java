@@ -385,7 +385,7 @@ final class DeskPhone {
         return t;
     }
 
-    /** The phone's name plate: "GROW UP · TEL-90" and the line lamp. */
+    /** The phone's name plate: "PHONESMART · TEL-90" and the line lamp. */
     static TextView[] plate(Context c, LinearLayout into, String left, String right) {
         float d = dp(c);
         LinearLayout r = new LinearLayout(c);

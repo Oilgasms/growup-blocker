@@ -58,7 +58,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Grow Up launcher: a receipt / vintage home screen.
+ * phonesmart (formerly Grow Up): a receipt / vintage home screen.
  *   Home (centre): the time (tap it for the clock app) and your message apps (red * when unread).
  *   Under them   : NOW PLAYING (Spotify / AntennaPod): big replay / pause / skip, no unlock needed.
  *   Little extras : battery in the date line (red when low), next alarm under the clock,
@@ -3724,7 +3724,7 @@ public class LauncherActivity extends Activity {
         return boxRow("FOCUS · NO PINGS · MIN", Config.FOCUS, new IntAction() {
             public void run(int min) {
                 if (!Focus.allowed(LauncherActivity.this)) {
-                    Toast.makeText(LauncherActivity.this, "Allow Grow Up Launcher, then tap again", Toast.LENGTH_LONG).show();
+                    Toast.makeText(LauncherActivity.this, "Allow phonesmart, then tap again", Toast.LENGTH_LONG).show();
                     go(new Intent(android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS));
                     return;
                 }
@@ -3901,7 +3901,7 @@ public class LauncherActivity extends Activity {
         Intent i = new Intent(AlarmClock.ACTION_SET_ALARM)
                 .putExtra(AlarmClock.EXTRA_HOUR, h)
                 .putExtra(AlarmClock.EXTRA_MINUTES, m)
-                .putExtra(AlarmClock.EXTRA_MESSAGE, "Grow Up")
+                .putExtra(AlarmClock.EXTRA_MESSAGE, "phonesmart")
                 .putExtra(AlarmClock.EXTRA_VIBRATE, true)
                 .putExtra(AlarmClock.EXTRA_SKIP_UI, true);
         try {
@@ -4675,7 +4675,7 @@ public class LauncherActivity extends Activity {
     }
 
     // ---------------------------------------------------------------- lock screen
-    /** Show the Grow Up home screen on top of the lock screen, so waking the phone shows our clock. */
+    /** Show the phonesmart home screen on top of the lock screen, so waking the phone shows our clock. */
     private void applyOverLock() {
         boolean on = getSharedPreferences(ReaderActivity.PREFS, MODE_PRIVATE).getBoolean(PREF_OVER_LOCK, true);
         if (Build.VERSION.SDK_INT >= 27) {

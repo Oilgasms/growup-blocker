@@ -191,7 +191,7 @@ public class SettingsActivity extends Activity {
 
         col.addView(gap());
         CheckBox overLock = new CheckBox(this);
-        overLock.setText("Show Grow Up instead of Android's lock screen clock");
+        overLock.setText("Show phonesmart instead of Android's lock screen clock");
         overLock.setTextColor(0xFF111111);
         overLock.setTypeface(Typeface.MONOSPACE);
         overLock.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
@@ -203,7 +203,7 @@ public class SettingsActivity extends Activity {
             }
         });
         col.addView(overLock);
-        col.addView(note("Waking the phone shows the Grow Up home screen. Opening anything still unlocks first (with your PIN if you have one)."));
+        col.addView(note("Waking the phone shows the phonesmart home screen. Opening anything still unlocks first (with your PIN if you have one)."));
 
         col.addView(gap());
         col.addView(note("Side keys: teach the launcher the keypad's keys. The one under the phone key goes back a screen, the one under the hang-up key goes home."));
@@ -215,7 +215,7 @@ public class SettingsActivity extends Activity {
 
         col.addView(gap());
         col.addView(note("Wallpaper: the launcher's clock look, behind your lock screen."));
-        Button wall = button("Set Grow Up wallpaper");
+        Button wall = button("Set phonesmart wallpaper");
         wall.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 try {
@@ -254,7 +254,7 @@ public class SettingsActivity extends Activity {
             public void onClick(View v) { Nightstand.open(SettingsActivity.this); }
         });
         col.addView(now);
-        col.addView(note("On the charger, the launcher shows it by itself after 20 seconds with nothing pressed (or type \"clock\" in search). If your phone has screen savers, you can also pick \"Grow Up clock\" there:"));
+        col.addView(note("On the charger, the launcher shows it by itself after 20 seconds with nothing pressed (or type \"clock\" in search). If your phone has screen savers, you can also pick \"phonesmart clock\" there:"));
         Button dream = button("Open Screen saver settings");
         dream.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {

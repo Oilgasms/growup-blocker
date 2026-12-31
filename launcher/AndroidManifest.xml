@@ -335,7 +335,7 @@
         <!-- Screen saver: the launcher's clock, shown while charging. Pick it in Settings > Display > Screen saver. -->
         <service
             android:name=".ClockDream"
-            android:label="Grow Up clock"
+            android:label="phonesmart clock"
             android:permission="android.permission.BIND_DREAM_SERVICE"
             android:exported="true">
             <intent-filter>
@@ -347,7 +347,7 @@
         <!-- Live wallpaper: the same clock look, behind the lock screen. Set it from APPS > setup. -->
         <service
             android:name=".ClockWallpaper"
-            android:label="Grow Up clock"
+            android:label="phonesmart clock"
             android:permission="android.permission.BIND_WALLPAPER"
             android:exported="true">
             <intent-filter>

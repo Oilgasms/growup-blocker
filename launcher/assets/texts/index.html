@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Phone</title>
+<title>phonesmart</title>
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <style>
   :root { --ink: #111; --fade: #777; --line: #d0d0d0; --paper: #fff; --red: #111; --blue: #111; --blush: #ef9a9a; }
@@ -960,7 +960,7 @@ $("restoreFile").addEventListener("change", async () => {
   if (!f) return;
   let b;
   try { b = JSON.parse(await f.text()); } catch (e) { say("restoreMsg", "That isn't a backup file.", true); return; }
-  if (!b || b.app !== "GrowUpLauncher") { say("restoreMsg", "That isn't a Grow Up backup file.", true); return; }
+  if (!b || b.app !== "GrowUpLauncher") { say("restoreMsg", "That isn't a phonesmart backup file.", true); return; }
   const when = b.at ? new Date(b.at).toLocaleString() : "an unknown day";
   if (!confirm("Put back the backup from " + when + "?\n\nThe phone's settings, lists and French progress become what's in the file. Notes in it are added. The launcher restarts.")) return;
   say("restoreMsg", "Restoring…");

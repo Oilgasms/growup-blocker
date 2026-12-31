@@ -23,10 +23,10 @@ import java.util.Date;
 import java.util.Locale;
 
 /**
- * Live wallpaper ("Grow Up clock"): the launcher's look behind your lock screen.
+ * Live wallpaper ("phonesmart clock"): the launcher's look behind your lock screen.
  * Date, big League Spartan time, red rule, weather, moon, what's playing, and a red * line for unread.
  * Sits in the lower part of the screen, below Android's own lock screen clock. Redraws every minute while it's on screen, and follows the phone's dark mode.
- * Set it from APPS > setup > Set Grow Up wallpaper.
+ * Set it from APPS > setup > Set phonesmart wallpaper.
  */
 public class ClockWallpaper extends WallpaperService {
 

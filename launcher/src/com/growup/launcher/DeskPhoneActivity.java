@@ -218,7 +218,7 @@ public class DeskPhoneActivity extends Activity {
     private void main() {
         List<DeskPhone.Entry> l = DeskPhone.log(this, 60);
         int fresh = DeskPhone.fresh(l);
-        DeskPhone.plate(this, body, "GROW UP · TEL-90", "LINE 1 ●");
+        DeskPhone.plate(this, body, "PHONESMART · TEL-90", "LINE 1 ●");
 
         LinearLayout lcd = DeskPhone.lcd(this);
         final TextView[] top = DeskPhone.lcdRow(this, lcd, 20);
