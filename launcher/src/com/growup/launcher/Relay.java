@@ -22,7 +22,7 @@ import java.util.concurrent.Executors;
 
 /**
  * The computer page from anywhere: while the computer page is on, the phone checks in with your relay script
- * (google/Relay.gs, in your Google account), picks up what a computer asked for, and answers it with
+ * (relay/apps-script/relay.gs, in your Google account), picks up what a computer asked for, and answers it with
  * the same code the Wi-Fi page uses. While a computer is using it the phone waits on the line, so answers come in
  * a second or two. When nobody is using it the phone sleeps between check-ins (an alarm wakes it): every 30
  * seconds for a quarter of an hour after a computer last used it, then every 2 minutes, then every 5 after

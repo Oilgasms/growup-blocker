@@ -1,5 +1,3 @@
-// Workout.gs — the workout page and the launcher's TODAY line. Part of the one phonesmart Google script: see Main.gs.
-
 /**
  * Workout web app — STANDALONE, vintage-receipt design (matches the launcher).
  * Self-contained: it does NOT need your workout email project.
@@ -23,7 +21,7 @@ const W_MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 
 
 /* ============================ WEB APP ============================ */
 
-function workoutGet_(e) {
+function doGet(e) {
   var props = PropertiesService.getScriptProperties();
   var p = (e && e.parameter) || {};
   var tok = props.getProperty("WORKOUT_LISTEN_TOKEN");
@@ -161,6 +159,9 @@ function workoutBrief_(row) {
 
 function moveHtml_(t) {
   return esc_(t).replace(/\s@\s*(.+)$/, ' <span style="color:var(--mut);font-style:italic">@ $1</span>');
+}
+function esc_(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
 /* ============================ SHEET READING (self-contained) ============================ */

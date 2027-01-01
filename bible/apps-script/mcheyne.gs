@@ -1,7 +1,11 @@
 /**
- * Bible.gs — M'Cheyne daily email: full Bible text + D. A. Carson "For the Love of God"
- * (Vol. 1 & 2) + real human-narrated audio. Part of the one phonesmart Google script:
- * see Main.gs for how the files fit together and how to set it up.
+ * M'Cheyne daily email: full Bible text + D. A. Carson "For the Love of God" (Vol. 1 & 2)
+ * + real human-narrated audio. Replaces ALL code in your M'Cheyne Apps Script project
+ * (the one attached to the BIBLE TRACKER sheet). It includes the launcher's Reading page,
+ * so you don't need a separate "reading" file.
+ *
+ * WHAT CHANGED (Jan 2027)
+ *  - Readers come from the BIBLE TRACKER's Readers tab now, not from the code.
  *
  * WHAT CHANGED (Dec 2026)
  *  - The old NLT API (api.nlt.to) shuts down on Jan 1, 2027. The NLT now comes from API.Bible
@@ -799,7 +803,7 @@ function toParagraphs_(lines) {
  * day's chapters one after another, read by real narrators, with Carson's entry below to read along.
  * The launcher's Bible "Reading" page shares this same front door: add &v=read to the link.
  */
-function bibleGet_(e) {
+function doGet(e) {
   const props = PropertiesService.getScriptProperties();
   const p = (e && e.parameter) || {};
   const tok = props.getProperty("LISTEN_TOKEN");

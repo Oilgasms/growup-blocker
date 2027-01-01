@@ -1,5 +1,3 @@
-// Books.gs — the book tracker sheet. Part of the one phonesmart Google script: see Main.gs.
-
 /**
  * Book tracker link for the Grow Up launcher: adds a row to your BOOK TRACKER sheet when you finish a book
  * on the phone (or on the computer page), and lets the launcher read the rows you already have.
@@ -33,7 +31,7 @@ function booksJson_(o) {
 }
 
 /** GET ?t=…&v=list : every row, for the phone's READ list. */
-function booksGet_(e) {
+function doGet(e) {
   var p = (e && e.parameter) || {};
   if (!booksOk_(p)) return booksJson_({ error: "This link isn't valid. Use the link setupBooks logged." });
   var sh = booksSheet_();
@@ -52,7 +50,7 @@ function booksGet_(e) {
 
 /** POST ?t=… with JSON {date: "yyyy-MM-dd", title, author, pages, rating: 4.5, cover, review}: adds the row.
  *  The same title on the same date isn't added twice (so sending again is safe). */
-function booksPost_(e) {
+function doPost(e) {
   var p = (e && e.parameter) || {};
   if (!booksOk_(p)) return booksJson_({ error: "This link isn't valid. Use the link setupBooks logged." });
   var b = {};

@@ -93,7 +93,7 @@ public class SettingsActivity extends Activity {
         col.addView(label("Book tracker link"));
         books = field(p.getString(BookTracker.PREF_URL, ""));
         col.addView(books);
-        col.addView(note("From the book tracker Apps Script (google/Books.gs) after you deploy it and run setupBooks. "
+        col.addView(note("From the book tracker Apps Script (books/apps-script/books.gs) after you deploy it and run setupBooks. "
                 + "Finished books on the reading list go into your BOOK TRACKER sheet, and the sheet's books come into READ."));
 
         Button save = button("Save");

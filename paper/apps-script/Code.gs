@@ -1,5 +1,3 @@
-// Paper.gs — the Morning Paper. Part of the one phonesmart Google script: see Main.gs.
-
 /**
  * THE MORNING PAPER (Google Apps Script version)
  * One finite email a day instead of endless feeds. Runs inside your own Google account,
@@ -178,7 +176,7 @@ function previewPaper() {
  * as {"lines":[...]} for the launcher's TODAY page. Uses the paper saved when it was sent;
  * if today's hasn't gone out yet, builds one (without marking anything as used).
  */
-function paperGet_(e) {
+function doGet(e) {
   const p = (e && e.parameter) || {};
   const token = PropertiesService.getScriptProperties().getProperty('TOKEN');
   if (token && p.token !== token) return HtmlService.createHtmlOutput('Not this one.');
