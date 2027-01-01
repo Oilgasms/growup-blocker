@@ -154,6 +154,17 @@ final class Books {
         return e;
     }
 
+    /** Every book read on day d: [{t, a, from, to, did?}], in the order they were logged. */
+    static JSONArray readsOn(Context c, String d) {
+        JSONArray out = new JSONArray();
+        JSONObject day = reads(c).optJSONObject(d);
+        for (java.util.Iterator<String> it = day == null ? null : day.keys(); it != null && it.hasNext(); ) {
+            JSONObject e = day.optJSONObject(it.next());
+            if (e != null) out.put(e);
+        }
+        return out;
+    }
+
     /**
      * The check-in's "yes, I read this on day d", with the page you're on now if you know it (0: don't know).
      * A book you only wanted to read becomes one you're reading, started that day.

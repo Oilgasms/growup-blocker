@@ -115,6 +115,7 @@ final class Checkin {
             out.put("books", books);
             JSONObject read = Books.readOn(c, d);
             if (read != null) out.put("read", read);
+            out.put("readAll", Books.readsOn(c, d));                          // every book logged that day
             out.put("also", also(c, d)).put("pods", Diary.podsOn(c, d));
             JSONArray shelf = Records.shelf(c), few = new JSONArray(), spun = Records.on(c, d);
             for (int i = 0; i < shelf.length() && few.length() < 4; i++) few.put(shelf.getJSONObject(i));
@@ -277,26 +278,32 @@ final class Checkin {
             save.put("nolifts", true);
             JSONObject r = any ? Log.save(c, save) : Desk.ok();                   // marks the streaks too
             if (r.has("error")) return r;
-            JSONObject read = in.optJSONObject("read");
-            if (read != null) Habits.said(c, d, "read", read.optBoolean("none") ? "n" : "y");
-            if (read != null && !read.optBoolean("none")) {
-                String t = read.optString("t").trim();
-                if (!t.isEmpty()) {
-                    if (Books.find(c, t) == null) Books.add(c, t, read.optString("a").trim(), 0, null);
-                    Books.readOnDay(c, t, d, read.optInt("page", 0));
-                    Streaks.markOn(c, "book", d);
-                    if (read.optBoolean("finished")) {
-                        JSONObject ch = new JSONObject().put("s", Books.DONE).put("fin", cal(d).getTimeInMillis() + 20 * 3600_000L);
-                        if (read.optDouble("stars", 0) > 0) ch.put("r", read.optDouble("stars"));
-                        Books.update(c, t, ch);
-                    }
-                    JSONObject bk = Books.find(c, t);
-                    if (bk != null && Books.DONE.equals(bk.optString("s")) && bk.optLong("sheet") == 0 && BookTracker.setUp(c)) {
-                        String why = BookTracker.send(c, t);                     // into your book tracker
-                        out.put("book", why == null ? "in your book tracker" : why);
-                    }
+            JSONObject read = in.optJSONObject("read");                       // one book, or {none}
+            JSONArray reads = in.optJSONArray("reads");                       // or several: a chapter of each
+            if (reads == null && read != null && !read.optBoolean("none")) reads = new JSONArray().put(read);
+            if (read != null && read.optBoolean("none")) Habits.said(c, d, "read", "n");
+            else if (reads != null && reads.length() > 0) Habits.said(c, d, "read", "y");
+            JSONArray sent = new JSONArray();
+            for (int i = 0; reads != null && i < reads.length(); i++) {
+                JSONObject r1 = reads.optJSONObject(i);
+                String t = r1 == null ? "" : r1.optString("t").trim();
+                if (t.isEmpty()) continue;
+                if (Books.find(c, t) == null) Books.add(c, t, r1.optString("a").trim(), 0, null);
+                Books.readOnDay(c, t, d, r1.optInt("page", 0));
+                Streaks.markOn(c, "book", d);
+                if (r1.optBoolean("finished")) {
+                    JSONObject ch = new JSONObject().put("s", Books.DONE).put("fin", cal(d).getTimeInMillis() + 20 * 3600_000L);
+                    if (r1.optDouble("stars", 0) > 0) ch.put("r", r1.optDouble("stars"));
+                    Books.update(c, t, ch);
+                }
+                JSONObject bk = Books.find(c, t);
+                if (bk != null && Books.DONE.equals(bk.optString("s")) && bk.optLong("sheet") == 0 && BookTracker.setUp(c)) {
+                    String why = BookTracker.send(c, t);                     // into your book tracker
+                    sent.put(why == null ? t + ": in your book tracker" : why);
                 }
             }
+            if (sent.length() == 1) out.put("book", sent.optString(0).replaceFirst("^.*: (in your book tracker)$", "$1"));
+            else if (sent.length() > 1) out.put("book", android.text.TextUtils.join(" · ", toList(sent)));
             JSONArray recs = in.optJSONArray("records");                     // vinyl, CDs, tapes put on that day
             for (int i = 0; recs != null && i < recs.length(); i++) {
                 JSONObject x = recs.optJSONObject(i);
@@ -334,5 +341,11 @@ final class Checkin {
         for (String k : p(c).getAll().keySet())                     // forget days over a month old
             if ((k.startsWith("a_") || k.startsWith("later_") || k.startsWith("pc_")) && k.substring(k.indexOf('_') + 1).compareTo(old) < 0) e.remove(k);
         e.apply();
+    }
+
+    private static java.util.List<String> toList(JSONArray a) {
+        java.util.List<String> l = new java.util.ArrayList<>();
+        for (int i = 0; i < a.length(); i++) l.add(a.optString(i));
+        return l;
     }
 }

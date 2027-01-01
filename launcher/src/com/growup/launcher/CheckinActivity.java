@@ -22,7 +22,7 @@ import java.util.Map;
 
 /**
  * CHECK IN, on the phone: everything you track by hand, about yesterday (then any day you missed, up to a week).
- * READ? (no / a book you're reading / a new one; the page you're on; finished it, and stars), WORKOUT? (each slot
+ * READ? (no / every book you read that day, and a new one; each with the page you're on, finished it, and stars), WORKOUT? (each slot
  * planned in your sheet and not yet marked: done, rest, missed; drinks and weight), BIBLE? (the readings not yet
  * ticked in the sheet; ones read in the phone's Bible come ticked). What's in your sheets already shows as done,
  * and ALSO lists what the phone kept by itself. SAVE, and on to the next day missed, if any.
@@ -33,12 +33,14 @@ public class CheckinActivity extends ToolActivity {
     private JSONObject q = new JSONObject();
     private boolean sheetLoading = true;
 
-    private String read;                                   // null: not answered · "" no · a title · "+" a new one
-    private boolean finished;
-    private int stars;
+    private boolean readNone, readTouched;                 // "no" · you picked something yourself
+    private final java.util.LinkedHashSet<String> reads = new java.util.LinkedHashSet<>();   // titles read that day; "+" a new one
+    private final Map<String, EditText> pages = new java.util.HashMap<>();   // title → the page you're on now
+    private final java.util.Set<String> fin = new java.util.HashSet<>();     // finished that day
+    private final Map<String, Integer> starsOf = new java.util.HashMap<>();
     private final Map<String, String> slots = new LinkedHashMap<>();   // slot → done|rest|missed
     private boolean[] bible;
-    private EditText page, title, drinks, weight, extraWhat, bibleNote;
+    private EditText title, drinks, weight, extraWhat, bibleNote;
     private String extraSlot;                                               // a workout that wasn't planned: which cell
     private RecordFinder recFind;
     private final Map<String, EditText> podNotes = new LinkedHashMap<>();   // episode title → your comment
@@ -66,7 +68,6 @@ public class CheckinActivity extends ToolActivity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        page = field("page you're on now (optional)", InputType.TYPE_CLASS_NUMBER, "page");
         title = field("the book's title", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS, "title");
         drinks = field("drinks", InputType.TYPE_CLASS_NUMBER, "drinks");
         weight = field("weight", InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL, "weight");
@@ -95,9 +96,9 @@ public class CheckinActivity extends ToolActivity {
     private void load(String d, int n) {
         day = d;
         left = n;
-        read = null; finished = false; stars = 0; slots.clear(); bible = null; sheetLoading = true;
+        readNone = false; readTouched = false; reads.clear(); pages.clear(); fin.clear(); starsOf.clear(); slots.clear(); bible = null; sheetLoading = true;
         recs.clear(); newRec = false; essays.clear(); newEssay = false; drew = null; extras = false;
-        for (EditText e : new EditText[]{page, title, drinks, weight, essayT, extraWhat, bibleNote}) e.setText("");
+        for (EditText e : new EditText[]{title, drinks, weight, essayT, extraWhat, bibleNote}) e.setText("");
         extraSlot = null;
         recFind.clear();
         moreRecs.clear();
@@ -158,27 +159,31 @@ public class CheckinActivity extends ToolActivity {
         JSONArray bks = q.optJSONArray("books"), plan = q.optJSONArray("workout"), bibs = q.optJSONArray("bible");
         boolean canFill = (bks != null && bks.length() > 0) || (plan != null && plan.length() > 0) || (bibs != null && bibs.length() > 0 && !q.optBoolean("bibleDone"));
         if (canFill) row("✓ AS PLANNED", "fills it in: check, then SAVE", true, v -> {
-            if (bks != null && bks.length() > 0 && (read == null || read.isEmpty())) read = bks.optJSONObject(0).optString("t");
+            if (bks != null && bks.length() > 0 && reads.isEmpty()) { readNone = false; reads.add(bks.optJSONObject(0).optString("t")); }
             for (int i = 0; plan != null && i < plan.length(); i++) slots.put(plan.optJSONObject(i).optString("slot"), "done");
             if (bibs != null && bibs.length() > 0) { bible = new boolean[bibs.length()]; java.util.Arrays.fill(bible, true); }
             render("save");
         }, "plan");
 
         // READ?
-        label("READ?");
-        JSONObject had = q.optJSONObject("read");
-        if (had != null && read == null) read = had.optString("t");
-        choice("no", "", "".equals(read), () -> { read = ""; render("read:"); }, "read:");
         JSONArray books = q.optJSONArray("books");
+        label(books != null && books.length() > 1 ? "READ? · every book you read" : "READ?");
+        JSONArray had = q.optJSONArray("readAll");                          // already logged for that day
+        if (!readTouched && reads.isEmpty() && !readNone && had != null)
+            for (int i = 0; i < had.length(); i++) reads.add(had.optJSONObject(i).optString("t"));
+        choice("no", "", readNone, () -> { readTouched = true; readNone = true; reads.clear(); render("read:"); }, "read:");
+        java.util.Set<String> listed = new java.util.HashSet<>();
         for (int i = 0; books != null && i < books.length(); i++) {
             final JSONObject bk = books.optJSONObject(i);
             final String t = bk.optString("t");
+            listed.add(t);
             String at = bk.optInt("p") > 0 ? "p." + bk.optInt("p") + (bk.optInt("n") > 0 ? " of " + bk.optInt("n") : "") : "";
-            choice(t, at, t.equals(read), () -> { read = t; render("read:" + t); }, "read:" + t);
-            if (t.equals(read)) bookMore();
+            bookChoice(t, at);
         }
-        choice("+ a new book", "", "+".equals(read), () -> { read = "+"; render("read:+"); }, "read:+");
-        if ("+".equals(read)) { add(title); bookMore(); }
+        for (String t : new java.util.ArrayList<>(reads))                   // logged that day, but not on the reading list now
+            if (!"+".equals(t) && !listed.contains(t)) bookChoice(t, "");
+        choice("+ a new book", "", reads.contains("+"), () -> { toggleRead("+"); render("read:+"); }, "read:+");
+        if (reads.contains("+")) { add(title); bookMore("+"); }
 
         // WORKOUT?
         JSONArray w = q.optJSONArray("workout"), logged = q.optJSONArray("logged");
@@ -347,16 +352,36 @@ public class CheckinActivity extends ToolActivity {
         else if (body.findViewWithTag("read:") != null) body.findViewWithTag("read:").requestFocus();
     }
 
-    /** Under the book picked: the page now, finished it?, and stars once finished. */
-    private void bookMore() {
-        add(page);
-        choice("finished it", "", finished, () -> { finished = !finished; render("fin"); }, "fin");
+    private void toggleRead(String t) {
+        readTouched = true;
+        readNone = false;
+        if (!reads.remove(t)) reads.add(t);
+    }
+
+    /** One book: a press ticks it (or unticks it); ticked, its page and finished it? come up under it. */
+    private void bookChoice(final String t, String at) {
+        choice(t, at, reads.contains(t), () -> { toggleRead(t); render("read:" + t); }, "read:" + t);
+        if (reads.contains(t)) bookMore(t);
+    }
+
+    private EditText pageOf(String t) {
+        EditText e = pages.get(t);
+        if (e == null) pages.put(t, e = field("page you're on now (optional)", InputType.TYPE_CLASS_NUMBER, "page:" + t));
+        return e;
+    }
+
+    /** Under a book picked: the page now, finished it?, and stars once finished. */
+    private void bookMore(final String t) {
+        add(pageOf(t));
+        final boolean done = fin.contains(t);
+        choice("finished it", "", done, () -> { if (!fin.remove(t)) fin.add(t); render("fin:" + t); }, "fin:" + t);
         under(body.getChildAt(body.getChildCount() - 1));                     // it belongs to the book above
-        if (finished) {
+        if (done) {
             LinearLayout five = new LinearLayout(this);
+            int stars = starsOf.containsKey(t) ? starsOf.get(t) : 0;
             for (int i = 1; i <= 5; i++) {
                 final int n = i;
-                five.addView(pill(i <= stars ? "★" : "☆", i <= stars, () -> { stars = n; render("star:" + n); }, "star:" + i));
+                five.addView(pill(i <= stars ? "★" : "☆", i <= stars, () -> { starsOf.put(t, n); render("star:" + t + ":" + n); }, "star:" + t + ":" + i));
             }
             body.addView(five);
             under(five);
@@ -400,15 +425,18 @@ public class CheckinActivity extends ToolActivity {
         try {
             JSONObject a = new JSONObject().put("d", day);
             if (picked) a.put("again", true);                                  // chosen by hand: a redo saves
-            if (read != null) {
-                if (read.isEmpty()) a.put("read", new JSONObject().put("none", true));
-                else {
-                    String t = "+".equals(read) ? title.getText().toString().trim() : read;
-                    if ("+".equals(read) && t.isEmpty()) { toast("Type the book's title first"); title.requestFocus(); return; }
+            if (readNone) a.put("read", new JSONObject().put("none", true));
+            else if (!reads.isEmpty()) {
+                JSONArray rs = new JSONArray();
+                for (String k : reads) {
+                    String t = "+".equals(k) ? title.getText().toString().trim() : k;
+                    if ("+".equals(k) && t.isEmpty()) { toast("Type the book's title first"); title.requestFocus(); return; }
                     int pg = 0;
-                    try { pg = Integer.parseInt(page.getText().toString().trim()); } catch (Exception ignored) {}
-                    a.put("read", new JSONObject().put("t", t).put("page", pg).put("finished", finished).put("stars", stars));
+                    try { pg = Integer.parseInt(pageOf(k).getText().toString().trim()); } catch (Exception ignored) {}
+                    rs.put(new JSONObject().put("t", t).put("page", pg).put("finished", fin.contains(k))
+                            .put("stars", starsOf.containsKey(k) ? starsOf.get(k) : 0));
                 }
+                a.put("reads", rs);
             }
             if (!slots.isEmpty()) a.put("workout", new JSONObject(slots));
             JSONArray rs = new JSONArray(), shelf = q.optJSONArray("shelf");

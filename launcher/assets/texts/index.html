@@ -2477,7 +2477,7 @@ async function checkin(day, byHand) {
   let q; try { q = await api("/api/checkin?sheet=0" + (day ? "&d=" + day : "")); } catch (e) { return; }
   if (!day) { if (!q.pending || !q.pending.length || ckShown === q.pending[0]) return; day = q.pending[0]; ckShown = day;
     try { q = await api("/api/checkin?sheet=0&d=" + day); } catch (e) { return; } }
-  const a = { read: q.read ? q.read.t : null, workout: {}, bible: null, finished: false, stars: 0, recs: new Set(), newRec: false, more: [], fmt: "vinyl", ess: new Set(), newEss: false, drew: q.draw && q.draw.did ? true : null };
+  const a = { none: false, reads: new Set((q.readAll || (q.read ? [q.read] : [])).map(x => x.t)), fin: new Set(), stars: {}, workout: {}, bible: null, recs: new Set(), newRec: false, more: [], fmt: "vinyl", ess: new Set(), newEss: false, drew: q.draw && q.draw.did ? true : null };
   const box = el("div"); box.id = "ck";
   const slip = el("div", "slip"); box.append(slip);
   document.querySelectorAll("#ck").forEach(x => x.remove());
@@ -2495,7 +2495,9 @@ async function checkin(day, byHand) {
     return b;
   }
   function input(ph, type, w) { const i = el("input"); i.type = type; i.placeholder = ph; if (w) i.style.width = w; return i; }
-  const page = input("page now (optional)", "number", "170px"), title = input("the book's title", "text"); title.style.flex = "1";
+  const pages = {}, title = input("the book's title", "text"); title.style.flex = "1";   // each book's "page now", kept across redraws
+  const pageOf = t => pages[t] || (pages[t] = input("page now (optional)", "number", "170px"));
+  const toggleRead = t => { a.none = false; if (!a.reads.delete(t)) a.reads.add(t); };
   const drinks = input("drinks", "number", "110px"), weight = input("weight", "number", "110px"); weight.step = "0.1";
   const recFind = albumFinder(), podTA = {};                 // comments on episodes, kept across redraws
   const essayT = input("its title, or the link", "text"); essayT.style.flex = "1";
@@ -2511,7 +2513,7 @@ async function checkin(day, byHand) {
     if ((q.books || []).length || (q.workout || []).length || ((q.bible || []).length && !q.bibleDone)) {
       const ap = el("button", "asplan", "✓ AS PLANNED"); ap.type = "button"; ap.title = "fills it in: check, then SAVE";
       ap.onclick = () => {
-        if ((q.books || []).length && !a.read) a.read = q.books[0].t;
+        if ((q.books || []).length && !a.reads.size) { a.none = false; a.reads.add(q.books[0].t); }
         for (const w of q.workout || []) a.workout[w.slot] = "done";
         if ((q.bible || []).length) a.bible = q.bible.map(() => true);
         draw(); slip.querySelector(".foot button")?.focus();
@@ -2519,19 +2521,25 @@ async function checkin(day, byHand) {
       };
       slip.append(ap, el("span", "note asnote", " fills it in · check, then SAVE"));
     }
-    slip.append(el("h3", "", "READ?"));
+    slip.append(el("h3", "", (q.books || []).length > 1 ? "READ? · every book you read" : "READ?"));
     const ro = el("div", "opts");
-    ro.append(opt("no", a.read === "", () => { a.read = ""; }));
-    for (const b of q.books || []) ro.append(opt(b.t + (b.p ? " · p." + b.p : ""), a.read === b.t, () => { a.read = b.t; }));
-    ro.append(opt("+ a new book", a.read === "+", () => { a.read = "+"; }));
+    ro.append(opt("no", a.none, () => { a.none = true; a.reads.clear(); }));
+    const listed = (q.books || []).map(b => b.t);
+    for (const b of q.books || []) ro.append(opt(b.t + (b.p ? " · p." + b.p : ""), a.reads.has(b.t), () => toggleRead(b.t)));
+    for (const t of a.reads) if (t !== "+" && !listed.includes(t)) ro.append(opt(t, true, () => toggleRead(t)));   // logged that day, not on the list now
+    ro.append(opt("+ a new book", a.reads.has("+"), () => toggleRead("+")));
     slip.append(ro);
-    if (a.read) {
-      const m = el("div", "more"); if (a.read === "+") m.append(title); m.append(page); slip.append(m);
+    for (const t of a.reads) {                                      // each book ticked: its page, finished it?, stars
+      const m = el("div", "more");
+      m.append(el("span", "note", t === "+" ? "new book" : t));
+      if (t === "+") m.append(title);
+      m.append(pageOf(t)); slip.append(m);
       const f = el("div", "opts"); f.style.marginTop = "6px";
-      f.append(opt("finished it", a.finished, () => { a.finished = !a.finished; }));
-      if (a.finished) for (let i = 1; i <= 5; i++) f.append(opt(i <= a.stars ? "★" : "☆", i <= a.stars, () => { a.stars = i; }));
+      const done = a.fin.has(t), st = a.stars[t] || 0;
+      f.append(opt("finished it" + (a.reads.size > 1 ? " · " + (t === "+" ? "new book" : t) : ""), done, () => { if (!a.fin.delete(t)) a.fin.add(t); }));
+      if (done) for (let i = 1; i <= 5; i++) f.append(opt(i <= st ? "★" : "☆", i <= st, () => { a.stars[t] = i; }));
       slip.append(f);
-      if (a.finished && q.tracker) slip.append(el("p", "note", "goes into your book tracker"));
+      if (done && q.tracker) slip.append(el("p", "note", "goes into your book tracker"));
     }
     if (q.loading) slip.append(el("p", "note", "Looking at your sheets…"));
     if (q.sheetError) slip.append(el("p", "note", q.sheetError));
@@ -2644,11 +2652,14 @@ async function checkin(day, byHand) {
     const body = { d: q.d };
     if (skipIt) body.skip = true;
     else {
-      if (a.read === "") body.read = { none: true };
-      else if (a.read) {
-        const t = a.read === "+" ? title.value.trim() : a.read;
-        if (!t) { title.focus(); return; }
-        body.read = { t, page: parseInt(page.value, 10) || 0, finished: a.finished, stars: a.stars };
+      if (a.none) body.read = { none: true };
+      else if (a.reads.size) {
+        body.reads = [];
+        for (const k of a.reads) {
+          const t = k === "+" ? title.value.trim() : k;
+          if (!t) { title.focus(); return; }
+          body.reads.push({ t, page: parseInt(pageOf(k).value, 10) || 0, finished: a.fin.has(k), stars: a.stars[k] || 0 });
+        }
       }
       if (Object.keys(a.workout).length) body.workout = a.workout;
       const recs = [...a.recs].map(i => q.shelf[i]).map(x => ({ t: x.t, a: x.a, f: x.f }));
