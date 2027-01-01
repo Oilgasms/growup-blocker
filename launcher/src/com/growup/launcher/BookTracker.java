@@ -17,7 +17,7 @@ import java.util.Date;
 import java.util.Locale;
 
 /**
- * Your BOOK TRACKER sheet, through its Apps Script link (books/apps-script/books.gs, pasted in setup):
+ * Your BOOK TRACKER sheet, through its Apps Script link (google/Books.gs, pasted in setup):
  * a finished book goes in as a row (date, title, author, pages, rating, cover, review), and the rows already
  * there come into the reading list's READ. Network: call off the main thread.
  */

@@ -1,3 +1,5 @@
+// Relay.gs — texts on the computer, the log, mixtape and runs. Part of the one phonesmart Google script: see Main.gs.
+
 /**
  * Relay for the Grow Up launcher's computer page: lets a computer use the phone when the two aren't on the
  * same Wi-Fi (school, work, the phone on mobile data). Both talk to this script in your own Google account:
@@ -78,7 +80,7 @@ function queue_(fn) {
 }
 
 /** The page: a small loader that fetches the phone's own page through the relay. */
-function doGet(e) {
+function relayGet_(e) {
   var p = (e && e.parameter) || {};
   if (p.mix) return p.runs ? runsOut_(p.mix) : mixtapeOut_(p.mix);
   if (!relayOk_(p.t)) {
@@ -113,7 +115,7 @@ function call(t, reqJson) {
 }
 
 /** From the phone: v=poll (waits up to `wait` seconds for requests), v=answer (answers to them). */
-function doPost(e) {
+function relayPost_(e) {
   var b = {};
   try { b = JSON.parse((e && e.postData && e.postData.contents) || "{}"); } catch (x) {}
   if (!relayOk_(b.t)) return out_({ error: "This link isn't valid. Use the link setupRelay logged." });

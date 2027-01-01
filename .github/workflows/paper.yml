@@ -1,12 +1,12 @@
 name: Morning Paper
 
 on:
-  # Daily sending now happens in Google Apps Script (paper/apps-script/Code.gs).
+  # Daily sending now happens in Google Apps Script (google/Paper.gs, part of the one phonesmart Google script).
   # To send from GitHub instead, add the secrets and put this back:
   # schedule:
   #   - cron: '43 14 * * *'   # 7:43am Whitehorse (UTC-7 all year); GitHub often starts late, so it lands ~8:00
   push:
-    paths: ['paper/**', '.github/workflows/paper.yml']   # test runs: build it, don't email it
+    paths: ['paper/**', 'google/**', '.github/workflows/paper.yml']   # test runs: build it, don't email it
   workflow_dispatch:
     inputs:
       send:
@@ -55,4 +55,4 @@ jobs:
         with:
           node-version: '22'
       - run: npm install --no-save @xmldom/xmldom@0.9
-      - run: node paper/apps-script/test-harness.js
+      - run: node google/paper-test.js

@@ -1,4 +1,4 @@
-// Runs Code.gs outside Google with small stand-ins for Google's services,
+// Runs Paper.gs outside Google with small stand-ins for Google's services,
 // so mistakes show up here instead of in the user's first real run.
 // Real network calls via curl; nothing is emailed.
 const fs = require('fs');
@@ -100,7 +100,7 @@ const ctx = {
   },
 };
 vm.createContext(ctx);
-vm.runInContext(fs.readFileSync(__dirname + '/Code.gs', 'utf8'), ctx);
+vm.runInContext(fs.readFileSync(__dirname + '/Paper.gs', 'utf8'), ctx);
 vm.runInContext('previewPaper()', ctx);
 const ed1 = vm.runInContext('toText(buildPaper())', ctx);
 const nl = (ed1.split('Newsletters')[1] || '').split(/\nReddit\n/)[0];  // just the Newsletters section
