@@ -2501,6 +2501,8 @@ async function checkin(day, byHand) {
   const drinks = input("drinks", "number", "110px"), weight = input("weight", "number", "110px"); weight.step = "0.1";
   const recFind = albumFinder(), podTA = {};                 // comments on episodes, kept across redraws
   const essayT = input("its title, or the link", "text"); essayT.style.flex = "1";
+  const podT = input("the episode", "text"), podS = input("the show (optional)", "text"), podN = el("textarea", "podc");   // one the phone missed
+  podT.style.flex = "1"; podN.rows = 2; podN.placeholder = "what did you think? (optional)";
   const xWhat = input("what was it? (walk w/ Jo, basketball…)", "text"), bNote = input("a line on it (optional)", "text");
   xWhat.style.flex = "1"; bNote.style.flex = "1";
   const left = (q.pending || []).length;
@@ -2528,6 +2530,16 @@ async function checkin(day, byHand) {
     for (const b of q.books || []) ro.append(opt(b.t + (b.p ? " · p." + b.p : ""), a.reads.has(b.t), () => toggleRead(b.t)));
     for (const t of a.reads) if (t !== "+" && !listed.includes(t)) ro.append(opt(t, true, () => toggleRead(t)));   // logged that day, not on the list now
     ro.append(opt("+ a new book", a.reads.has("+"), () => toggleRead("+")));
+    if (a.reads.has("+")) ro.append(opt("+ another new book", false, () => {   // this one becomes its own; a fresh box
+      const nt = title.value.trim();
+      if (!nt) { title.focus(); return; }
+      const order = [...a.reads]; a.reads.clear();
+      for (const x of order) a.reads.add(x === "+" ? nt : x);
+      pageOf(nt).value = pageOf("+").value; pageOf("+").value = "";
+      if (a.fin.delete("+")) a.fin.add(nt);
+      if (a.stars["+"]) { a.stars[nt] = a.stars["+"]; delete a.stars["+"]; }
+      title.value = ""; a.reads.add("+");
+    }));
     slip.append(ro);
     for (const t of a.reads) {                                      // each book ticked: its page, finished it?, stars
       const m = el("div", "more");
@@ -2622,13 +2634,15 @@ async function checkin(day, byHand) {
     if (a.newEss) { const m = el("div", "more"); m.append(essayT); slip.append(m); }
     else if (!q.essayWeek && (q.essays || []).length && !a.ess.size) slip.append(el("p", "note", "none this week yet · no rush: “" + q.essays[0].t + "” will keep"));
     }
-    if ((q.pods || []).length) {
-      slip.append(el("h3", "", "PODCASTS"));
-      for (const p of q.pods) {
-        if (!podTA[p.t]) { const ta = el("textarea", "podc"); ta.rows = 2; ta.placeholder = "what did you think? (optional)"; ta.value = p.c || ""; podTA[p.t] = ta; }
-        slip.append(el("p", "podt", p.t + (p.a ? " · " + p.a : "")), podTA[p.t]);
-      }
+    slip.append(el("h3", "", "PODCASTS"));
+    for (const p of q.pods || []) {
+      if (!podTA[p.t]) { const ta = el("textarea", "podc"); ta.rows = 2; ta.placeholder = "what did you think? (optional)"; ta.value = p.c || ""; podTA[p.t] = ta; }
+      slip.append(el("p", "podt", p.t + (p.a ? " · " + p.a : "")), podTA[p.t]);
     }
+    const po = el("div", "opts");
+    po.append(opt((q.pods || []).length ? "+ another I heard" : "+ a podcast I heard", a.newPod, () => { a.newPod = !a.newPod; }));
+    slip.append(po);
+    if (a.newPod) { const m = el("div", "more"); m.append(podT, podS); slip.append(m, podN); }
     if ((q.also || []).length) {
       slip.append(el("h3", "", "ALSO " + (q.yesterday ? "YESTERDAY" : q.label.slice(0, 3))));
       for (const x of q.also) slip.append(el("p", "note", "· " + x));
@@ -2672,6 +2686,10 @@ async function checkin(day, byHand) {
       if (ess.length) body.essays = ess;
       if (a.drew !== null && q.draw) body.draw = { yes: a.drew };
       const pc = (q.pods || []).filter(p => podTA[p.t] && podTA[p.t].value.trim() !== (p.c || "")).map(p => ({ t: p.t, c: podTA[p.t].value.trim() }));
+      if (a.newPod) {
+        if (!podT.value.trim()) { podT.focus(); return; }
+        pc.push({ new: true, t: podT.value.trim(), show: podS.value.trim(), c: podN.value.trim() });
+      }
       if (pc.length) body.pods = pc;
       if (q.extra) {
         if (drinks.value.trim() && drinks.value.trim() !== (q.extra.drinks || "")) body.drinks = drinks.value.trim();

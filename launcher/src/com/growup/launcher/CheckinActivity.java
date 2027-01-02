@@ -44,6 +44,8 @@ public class CheckinActivity extends ToolActivity {
     private String extraSlot;                                               // a workout that wasn't planned: which cell
     private RecordFinder recFind;
     private final Map<String, EditText> podNotes = new LinkedHashMap<>();   // episode title → your comment
+    private boolean newPod;                                                 // one the phone didn't catch
+    private EditText podT, podShow, podNote;
     private final java.util.List<JSONObject> moreRecs = new java.util.ArrayList<>();   // new records added so far that day
     private final java.util.Set<Integer> recs = new java.util.TreeSet<>();   // shelf records put on that day
     private boolean newRec, newEssay;
@@ -75,6 +77,11 @@ public class CheckinActivity extends ToolActivity {
         extraWhat = field("what was it? (walk w/ Jo, basketball…)", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, "xw:what");
         bibleNote = field("a line on it (optional)", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, "b:note");
         recFind = new RecordFinder(this, "rf", this::render);
+        podT = field("the episode", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, "podT");
+        podShow = field("the show (optional)", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS, "podShow");
+        podNote = field("what did you think? (optional)", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_TEXT_FLAG_MULTI_LINE, "podNote");
+        podNote.setSingleLine(false);
+        podNote.setMaxLines(6);
         essayT = field("its title, or the link", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, "essayT");
         List<String> pend = Checkin.onPhone(this);
         if (pend.isEmpty()) {                                    // all caught up: the tracker instead
@@ -98,7 +105,8 @@ public class CheckinActivity extends ToolActivity {
         day = d;
         left = n;
         readNone = false; readTouched = false; reads.clear(); pages.clear(); fin.clear(); starsOf.clear(); slots.clear(); bible = null; sheetLoading = true;
-        recs.clear(); newRec = false; essays.clear(); essayNotes.clear(); newEssay = false; drew = null; extras = false;
+        recs.clear(); newRec = false; essays.clear(); essayNotes.clear(); newEssay = false; newPod = false;
+        for (EditText e : new EditText[]{podT, podShow, podNote}) e.setText(""); drew = null; extras = false;
         for (EditText e : new EditText[]{title, drinks, weight, essayT, extraWhat, bibleNote}) e.setText("");
         extraSlot = null;
         recFind.clear();
@@ -184,7 +192,24 @@ public class CheckinActivity extends ToolActivity {
         for (String t : new java.util.ArrayList<>(reads))                   // logged that day, but not on the reading list now
             if (!"+".equals(t) && !listed.contains(t)) bookChoice(t, "");
         choice("+ a new book", "", reads.contains("+"), () -> { toggleRead("+"); render("read:+"); }, "read:+");
-        if (reads.contains("+")) { add(title); bookMore("+"); }
+        if (reads.contains("+")) {
+            add(title);
+            bookMore("+");
+            choice("+ another new book", "", false, () -> {                   // this one becomes its own, and a fresh box opens
+                String nt = title.getText().toString().trim();
+                if (nt.isEmpty()) { toast("Type this one's title first"); title.requestFocus(); return; }
+                java.util.List<String> order = new java.util.ArrayList<>(reads);
+                reads.clear();
+                for (String x : order) reads.add("+".equals(x) ? nt : x);
+                pageOf(nt).setText(pageOf("+").getText());
+                pageOf("+").setText("");
+                if (fin.remove("+")) fin.add(nt);
+                if (starsOf.containsKey("+")) starsOf.put(nt, starsOf.remove("+"));
+                title.setText("");
+                reads.add("+");
+                render("read:+");
+            }, "read:another");
+        }
 
         // WORKOUT?
         JSONArray w = q.optJSONArray("workout"), logged = q.optJSONArray("logged");
@@ -331,8 +356,8 @@ public class CheckinActivity extends ToolActivity {
 
         // PODCASTS: what you heard (70% or more), and a line on each if you like
         JSONArray pods = q.optJSONArray("pods");
+        label("PODCASTS");
         if (pods != null && pods.length() > 0) {
-            label("PODCASTS");
             for (int i = 0; i < pods.length(); i++) {
                 JSONObject p = pods.optJSONObject(i);
                 String t = p.optString("t");
@@ -348,6 +373,8 @@ public class CheckinActivity extends ToolActivity {
                 add(e);
             }
         }
+        choice(pods != null && pods.length() > 0 ? "+ another I heard" : "+ a podcast I heard", "", newPod, () -> { newPod = !newPod; render("pod:+"); }, "pod:+");
+        if (newPod) { add(podT); add(podShow); add(podNote); }
 
         // ALSO: what the phone kept by itself
         JSONArray also = q.optJSONArray("also");
@@ -469,6 +496,12 @@ public class CheckinActivity extends ToolActivity {
                 EditText e = podNotes.get(p.optString("t"));
                 String now = e == null ? p.optString("c") : e.getText().toString().trim();
                 if (!now.equals(p.optString("c"))) pc.put(new JSONObject().put("t", p.optString("t")).put("c", now));
+            }
+            if (newPod) {
+                String pt = podT.getText().toString().trim();
+                if (pt.isEmpty()) { toast("Type the episode's title first"); podT.requestFocus(); return; }
+                pc.put(new JSONObject().put("new", true).put("t", pt).put("show", podShow.getText().toString().trim())
+                        .put("c", podNote.getText().toString().trim()));
             }
             if (pc.length() > 0) a.put("pods", pc);
             if (drew != null) {

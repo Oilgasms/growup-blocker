@@ -100,6 +100,19 @@ final class PodRecent {
         } catch (Exception ignored) {}
     }
 
+    /**
+     * A sweep for ones that slipped by (the phone was busy, or the player went quiet without saying so): anything
+     * in the recent list heard to 70% goes in the diary on the day it was last heard. Cheap; run it often.
+     */
+    static void sweep(Context c) {
+        JSONArray l = all(c);
+        for (int i = 0; i < l.length(); i++) {
+            JSONObject x = l.optJSONObject(i);
+            if (x == null || x.optLong("dur") <= 0 || x.optLong("pos") < COUNTS * x.optLong("dur")) continue;
+            Diary.heardPodcast(c, x.optString("t"), x.optString("show"), Checkin.dayOf(x.optLong("at", System.currentTimeMillis())));
+        }
+    }
+
     static void forget(Context c, String t, String show) {
         JSONArray l = all(c), out = new JSONArray();
         String k = key(t, show);

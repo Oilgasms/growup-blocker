@@ -242,9 +242,13 @@ final class Diary {
     }
 
     /** Heard 70% of it: into the diary today, unless it's in already (any day). */
-    static synchronized void heardPodcast(Context c, String t, String show) {
+    static void heardPodcast(Context c, String t, String show) { heardPodcast(c, t, show, Checkin.dayOf(System.currentTimeMillis())); }
+
+    /** …on day d (yyyy-MM-dd): the day it was last heard, or the day you said in the check-in. */
+    static synchronized void heardPodcast(Context c, String t, String show, String d) {
+        if (t == null || t.trim().isEmpty()) return;
+        if (show == null) show = "";
         try {
-            String d = Checkin.dayOf(System.currentTimeMillis());               // at 1 am: still last night
             JSONObject all = new JSONObject(prefs(c).getString("pods", "{}"));
             String art = podArt(t, show);
             boolean haveArt = new File(new File(c.getFilesDir(), "mixtape"), art).exists();

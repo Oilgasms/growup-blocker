@@ -116,6 +116,7 @@ final class Checkin {
             JSONObject read = Books.readOn(c, d);
             if (read != null) out.put("read", read);
             out.put("readAll", Books.readsOn(c, d));                          // every book logged that day
+            PodRecent.sweep(c);                                                // any that slipped by, before they're shown
             out.put("also", also(c, d)).put("pods", Diary.podsOn(c, d));
             JSONArray shelf = Records.shelf(c), few = new JSONArray(), spun = Records.on(c, d);
             for (int i = 0; i < shelf.length() && few.length() < 4; i++) few.put(shelf.getJSONObject(i));
@@ -317,7 +318,9 @@ final class Checkin {
             JSONArray pc = in.optJSONArray("pods");                            // what you thought of an episode
             for (int i = 0; pc != null && i < pc.length(); i++) {
                 JSONObject x = pc.optJSONObject(i);
-                if (x != null) Diary.podComment(c, d, x.optString("t"), x.optString("c"));
+                if (x == null) continue;
+                if (x.optBoolean("new")) Diary.heardPodcast(c, x.optString("t"), x.optString("show"), d);   // one the phone missed
+                Diary.podComment(c, d, x.optString("t"), x.optString("c"));
             }
             JSONArray es = in.optJSONArray("essays");                          // essays read that day: off the list, into the diary
             for (int i = 0; es != null && i < es.length(); i++) {

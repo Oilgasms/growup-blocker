@@ -638,7 +638,7 @@ final class Rooms {
                 String s = o.optString("s");
                 if (Books.WANT.equals(s)) want++;
                 if (Books.DONE.equals(s)) read++;
-                if (!Books.READING.equals(s) || shown >= 2) continue;
+                if (!Books.READING.equals(s)) continue;
                 shown++;
                 LinearLayout box = new LinearLayout(c);
                 box.setOrientation(LinearLayout.VERTICAL);

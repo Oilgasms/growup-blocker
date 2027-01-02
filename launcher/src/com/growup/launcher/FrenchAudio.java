@@ -196,6 +196,7 @@ public class FrenchAudio extends Service {
             mp.setOnCompletionListener(m -> {
                 if (g != gen) return;
                 FrenchActivity.prefs(this).edit().putInt("pos_" + key, 0).putBoolean("heard_" + key, true).apply();
+                Diary.heardPodcast(this, title, show);                           // a French episode counts as a podcast too
                 FrenchActivity.addSeconds(this, "s_listen", unsaved);
                 unsaved = 0;
                 pos = 0;
