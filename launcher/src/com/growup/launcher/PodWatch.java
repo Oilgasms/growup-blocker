@@ -86,7 +86,7 @@ final class PodWatch {
                 return;
             }
             if (nt.isEmpty() || st == null) return;
-            if (t == null) { t = nt; show = ns; best = 0; }
+            if (t == null) { t = nt; show = ns; best = PodRecent.posOf(app, nt, ns); }   // picks up where it had got to (the phone may have restarted)
             long d = md == null ? 0 : md.getLong(MediaMetadata.METADATA_KEY_DURATION);
             if (d > 0) dur = d;
             pos = st.getPosition();
@@ -95,6 +95,7 @@ final class PodWatch {
             playing = st.getState() == PlaybackState.STATE_PLAYING;
             best = Math.max(best, pos);
             if (!playing) PodRecent.heard(app, mc);              // paused: note the place (and count it if it's 70%)
+            PodRecent.lastHeard(app, t, show, best, dur);        // every report: the furthest yet is kept, and counted at 70%
         } catch (Exception ignored) {}
     }
 }

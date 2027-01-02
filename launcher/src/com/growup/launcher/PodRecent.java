@@ -32,7 +32,7 @@ final class PodRecent {
     private static String key(String t, String show) { return (t + "|" + show).toLowerCase(java.util.Locale.ROOT); }
 
     /** Notes where the playing (or paused) episode is. */
-    static void heard(Context c, MediaController mc) {
+    static synchronized void heard(Context c, MediaController mc) {
         try {
             MediaMetadata md = mc.getMetadata();
             PlaybackState st = mc.getPlaybackState();
@@ -83,19 +83,29 @@ final class PodRecent {
      * Where an episode got to, as it gives way to the next one (or stops): when it played to its end with the
      * screen off, this is the only place that sees it. Updates its place in the list and counts it if it's 70%.
      */
-    static void lastHeard(Context c, String t, String show, long pos, long dur) {
+    static synchronized void lastHeard(Context c, String t, String show, long pos, long dur) {
         try {
             if (t == null || t.isEmpty()) return;
+            if (show == null) show = "";
             JSONArray l = all(c);
             String k = key(t, show);
+            boolean found = false;
             for (int i = 0; i < l.length(); i++) {
                 JSONObject x = l.getJSONObject(i);
                 if (!k.equals(key(x.optString("t"), x.optString("show")))) continue;
                 if (pos > x.optLong("pos")) x.put("pos", pos);
                 if (dur > 0) x.put("dur", dur);
-                put(c, l);
+                x.put("at", System.currentTimeMillis());
+                found = true;
                 break;
             }
+            if (!found) {                                   // heard only with the screen off: on the list all the same
+                JSONArray out = new JSONArray().put(new JSONObject().put("t", t).put("show", show).put("pos", pos)
+                        .put("dur", dur).put("at", System.currentTimeMillis()));
+                for (int i = 0; i < l.length() && out.length() < KEEP; i++) out.put(l.get(i));
+                l = out;
+            }
+            put(c, l);
             counted(c, t, show, pos, dur);
         } catch (Exception ignored) {}
     }
@@ -111,6 +121,17 @@ final class PodRecent {
             if (x == null || x.optLong("dur") <= 0 || x.optLong("pos") < COUNTS * x.optLong("dur")) continue;
             Diary.heardPodcast(c, x.optString("t"), x.optString("show"), Checkin.dayOf(x.optLong("at", System.currentTimeMillis())));
         }
+    }
+
+    /** How far an episode got, as far as the list knows (0 if it isn't on it). */
+    static long posOf(Context c, String t, String show) {
+        JSONArray l = all(c);
+        String k = key(t, show == null ? "" : show);
+        for (int i = 0; i < l.length(); i++) {
+            JSONObject x = l.optJSONObject(i);
+            if (x != null && k.equals(key(x.optString("t"), x.optString("show")))) return x.optLong("pos");
+        }
+        return 0;
     }
 
     static void forget(Context c, String t, String show) {
