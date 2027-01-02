@@ -87,6 +87,23 @@ const CONFIG = {
   // Substack does, which is why the email route above exists).
   newsletters: [],
 
+  // THE FRIDAY READER: on Thursday afternoon, an email with about 20 of the week's best essays
+  // from your newsletters (long ones, not paywalled, at most 2 per writer). Press "keep" on 7.
+  // Friday late morning, those 7 arrive as one PDF to print: one essay a day, Saturday to Friday.
+  // Turn it on by running setupReader once (and after changing the days or times here).
+  reader: {
+    title: 'The Friday Reader',
+    shortlistDay: 'THURSDAY', shortlistHour: 16,
+    printDay: 'FRIDAY', printHour: 11,
+    shortlist: 20,       // how many to choose from
+    keep: 7,             // one a day
+    minWords: 1200,      // shorter posts aren't essays
+    maxWords: 12000,     // longer ones are books
+    perWriter: 2,
+    // Leave these out of the shortlist (roundups, podcasts, link posts...): words in the title.
+    skipTitles: ['links', 'roundup', 'round-up', 'podcast', 'episode', 'open thread', 'giveaway', 'announcement', 'sale', 'discount'],
+  },
+
   // Order of sections in the paper.
   sections: ['Front Page', 'The North', 'Sports', 'Opinion', 'Newsletters', 'Reddit'],
 };
@@ -180,6 +197,7 @@ function doGet(e) {
   const p = (e && e.parameter) || {};
   const token = PropertiesService.getScriptProperties().getProperty('TOKEN');
   if (token && p.token !== token) return HtmlService.createHtmlOutput('Not this one.');
+  if (p.essay || p.v === 'essays') return readerGet(p);
   if (p.v === 'brief') {
     let lines = savedHeadlines();
     if (!lines) {
@@ -801,4 +819,194 @@ function toText(page) {
       .replace(/<img [^>]*>/gi, '[image]\n')
       .replace(/<[^>]+>/g, ''))
       .replace(/\n{3,}/g, '\n\n').trim();
+}
+
+// ======================================================================= the Friday reader
+// Thursday: the week's essays from your newsletters, ranked, in one email. Friday: the 7 you kept,
+// as one PDF to print. The phone's Essays list gets them too, one for each day (v=essays).
+
+function setupReader() {
+  stopReader();
+  const r = CONFIG.reader;
+  ScriptApp.newTrigger('readerShortlist').timeBased().onWeekDay(ScriptApp.WeekDay[r.shortlistDay])
+      .atHour(r.shortlistHour).inTimezone(TZ()).create();
+  ScriptApp.newTrigger('readerPrint').timeBased().onWeekDay(ScriptApp.WeekDay[r.printDay])
+      .atHour(r.printHour).inTimezone(TZ()).create();
+  Logger.log('Shortlist every %s about %s:00, the print every %s about %s:00.', r.shortlistDay, r.shortlistHour, r.printDay, r.printHour);
+  if (!readerUrl()) Logger.log('Deploy the web app first (see the top of this file), or the keep buttons have nowhere to go.');
+}
+
+function stopReader() {
+  ScriptApp.getProjectTriggers()
+      .filter(function (t) { return /^reader(Shortlist|Print)$/.test(t.getHandlerFunction()); })
+      .forEach(function (t) { ScriptApp.deleteTrigger(t); });
+}
+
+function readerState() {
+  try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('reader') || '{}'); } catch (e) { return {}; }
+}
+function saveReaderState(st) { PropertiesService.getScriptProperties().setProperty('reader', JSON.stringify(st)); }
+
+/** The web app's link, with the token if there is one. */
+function readerUrl(params) {
+  // The web app's /exec link. If Google ever hands back the wrong one, add a Script Property WEB_URL.
+  const base = PropertiesService.getScriptProperties().getProperty('WEB_URL') || ScriptApp.getService().getUrl();
+  if (!base) return '';
+  const token = PropertiesService.getScriptProperties().getProperty('TOKEN');
+  const q = Object.assign(token ? { token: token } : {}, params || {});
+  return base + '?' + Object.keys(q).map(function (k) { return k + '=' + encodeURIComponent(q[k]); }).join('&');
+}
+
+const PAYWALL = /(this post is for paid subscribers|keep reading with a 7-day free trial|this post is for paying subscribers|upgrade to paid to read|subscribe to keep reading)/i;
+
+/** The plain words of a newsletter email, without its header and footer. */
+function essayText(html) {
+  return stripTags(simplifyEmailHtml(html).replace(/<\/(p|h4|li|blockquote)>/g, ' ')).replace(/\s+/g, ' ').trim();
+}
+
+/** This week's essays in your newsletters, best first: [{id, t, a, url, words, lead}]. */
+function readerCandidates(days) {
+  const r = CONFIG.reader;
+  const query = 'in:anywhere (' + CONFIG.emailNewsletters.search + ') newer_than:' + (days || 8) + 'd';
+  const threads = GmailApp.search(query, 0, 200);
+  const found = [], seen = {};
+  threads.forEach(function (th) {
+    const msgs = th.getMessages(), m = msgs[msgs.length - 1];
+    const from = m.getFrom().replace(/\s*<[^>]*>\s*$/, '').replace(/"/g, '').trim();
+    const subject = m.getSubject();
+    if (/^substack$/i.test(from) || r.skipTitles.some(function (w) { return new RegExp('\\b' + w + '\\b', 'i').test(subject); })) return;
+    const html = m.getBody();
+    if (PAYWALL.test(html)) return;                                           // only the teaser came
+    const words = essayText(html).split(' ').length;
+    if (words < r.minWords || words > r.maxWords) return;
+    const url = findPostLink(html);
+    const key = url || subject;
+    if (seen[key]) return;
+    seen[key] = 1;
+    found.push({ id: m.getId(), t: subject, a: from, url: url, words: words, lead: openingLine(html, subject) });
+  });
+  // Longer reads first (up to about 25 minutes), then at most `perWriter` from each writer.
+  found.sort(function (x, y) { return Math.min(y.words, 6000) - Math.min(x.words, 6000); });
+  const per = {}, out = [];
+  found.forEach(function (e) {
+    if ((per[e.a] = (per[e.a] || 0) + 1) <= r.perWriter && out.length < r.shortlist) out.push(e);
+  });
+  return out;
+}
+
+function minutes(words) { return Math.max(1, Math.round(words / 230)) + ' min'; }
+
+/** Thursday: the shortlist email. */
+function readerShortlist() {
+  const r = CONFIG.reader;
+  const items = readerCandidates(8);
+  const week = fmt(new Date(), 'yyyy-MM-dd');
+  saveReaderState({ week: week, items: items.map(function (e) { return { id: e.id, t: e.t.slice(0, 140), a: e.a.slice(0, 60), url: e.url.slice(0, 300), words: e.words }; }), kept: [] });
+  const pick = readerUrl({ essay: 'pick' });
+  const rows = items.map(function (e, i) {
+    const keep = readerUrl({ essay: 'keep', id: e.id });
+    return '<div style="padding:12px 0;border-bottom:1px solid #ddd">' +
+        kicker((i + 1) + ' · ' + e.a + ' · ' + minutes(e.words)) +
+        '<p style="margin:2px 0 6px;font-family:' + SERIF + ';font-size:20px;font-weight:bold;line-height:1.2">' +
+        (e.url ? link(e.url, e.t) : esc(e.t)) + '</p>' +
+        '<p style="margin:0 0 8px;font-family:' + SERIF + ';font-size:15px;line-height:1.45;color:#333">' + esc(e.lead) + '</p>' +
+        (keep ? '<a href="' + keep + '" style="display:inline-block;border:1px solid #111;padding:4px 12px;color:#111;text-decoration:none;font-family:' + SANS + ';font-size:13px">keep</a>' : '') +
+        '</div>';
+  }).join('');
+  const html = '<div style="max-width:640px;margin:0 auto;font-family:' + SERIF + ';color:#111">' +
+      '<h1 style="font-size:30px;margin:0">' + esc(r.title) + '</h1>' +
+      '<p style="font-family:' + SANS + ';font-size:13px;color:#555;margin:4px 0 16px">' + items.length + ' essays from this week. Keep ' + r.keep +
+      '; they come back tomorrow as one PDF to print.' + (pick ? ' ' + link(pick, 'Pick them all on one page') + '.' : '') + '</p>' +
+      (rows || quiet('No essays this week.')) + '</div>';
+  const to = CONFIG.sendTo || Session.getEffectiveUser().getEmail();
+  GmailApp.sendEmail(to, r.title + ': pick ' + r.keep + ' for next week', toText(html), { htmlBody: html, name: r.title });
+}
+
+/** The pick page: every essay with keep / kept, and how many so far. */
+function readerPickPage(st, note) {
+  const r = CONFIG.reader, kept = st.kept || [];
+  const rows = (st.items || []).map(function (e) {
+    const on = kept.indexOf(e.id) >= 0;
+    return '<div style="display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-bottom:1px solid #ddd">' +
+        '<a href="' + readerUrl({ essay: 'keep', id: e.id }) + '" target="_top" style="flex:none;min-width:64px;text-align:center;border:1px solid #111;padding:6px 8px;text-decoration:none;' +
+        (on ? 'background:#111;color:#fff' : 'color:#111') + '">' + (on ? 'kept' : 'keep') + '</a>' +
+        '<div><div style="font-size:12px;color:#666;text-transform:uppercase;letter-spacing:.06em">' + esc(e.a) + ' · ' + minutes(e.words) + '</div>' +
+        '<div style="font-size:18px;line-height:1.25">' + (e.url ? '<a href="' + e.url + '" target="_blank" style="color:#111">' + esc(e.t) + '</a>' : esc(e.t)) + '</div></div></div>';
+  }).join('');
+  const html = '<div style="max-width:640px;margin:0 auto;padding:20px;font-family:Georgia,serif;color:#111">' +
+      '<h1 style="margin:0 0 4px">' + esc(r.title) + '</h1>' +
+      '<p style="font-family:Arial,sans-serif;font-size:14px;margin:0 0 12px">' + (note ? esc(note) + ' · ' : '') + 'kept ' + kept.length + ' of ' + r.keep +
+      (kept.length > r.keep ? ' (the first ' + r.keep + ' go in the print)' : '') + '</p>' + (rows || '<p>Nothing this week yet.</p>') + '</div>';
+  return HtmlService.createHtmlOutput(html).setTitle(r.title).addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
+/** Web: ?essay=pick | ?essay=keep&id=… (keeps or un-keeps) | ?v=essays (the phone: this week's, by day). */
+function readerGet(p) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const st = readerState();
+    if (p.v === 'essays') {
+      return ContentService.createTextOutput(JSON.stringify({ week: st.print || [] })).setMimeType(ContentService.MimeType.JSON);
+    }
+    let note = '';
+    if (p.essay === 'keep' && p.id && (st.items || []).some(function (e) { return e.id === p.id; })) {
+      st.kept = st.kept || [];
+      const at = st.kept.indexOf(p.id);
+      if (at >= 0) { st.kept.splice(at, 1); note = 'taken off'; } else { st.kept.push(p.id); note = 'kept'; }
+      saveReaderState(st);
+    }
+    return readerPickPage(st, note);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Friday: the kept essays (filled up from the top of the list if fewer were kept) as one PDF. */
+function readerPrint() {
+  const r = CONFIG.reader, st = readerState();
+  const items = st.items || [];
+  if (!items.length) { Logger.log('No shortlist this week: run readerShortlist first.'); return; }
+  const byId = {};
+  items.forEach(function (e) { byId[e.id] = e; });
+  const chosen = (st.kept || []).map(function (id) { return byId[id]; }).filter(Boolean).slice(0, r.keep);
+  const filled = r.keep - chosen.length;
+  items.forEach(function (e) { if (chosen.length < r.keep && chosen.indexOf(e) < 0) chosen.push(e); });
+  // One a day, starting tomorrow.
+  const start = new Date(); start.setHours(12, 0, 0, 0);
+  const days = chosen.map(function (e, i) { return new Date(start.getTime() + (i + 1) * 86400000); });
+  const pages = chosen.map(function (e, i) {
+    let body = '';
+    try {
+      body = simplifyEmailHtml(GmailApp.getMessageById(e.id).getBody())
+          .replace(/<img\b[^>]*>/gi, '')                                   // text only: kinder to the office printer
+          .replace(/<a\b[^>]*>([\s\S]*?)<\/a>/gi, '$1')
+          .replace(/^[\s\S]{0,400}?(read in app|view in browser|open in app)[^<]*/i, '');
+    } catch (err) { body = '<p>(This one couldn\'t be read from Gmail: ' + esc(e.url) + ')</p>'; }
+    return '<div class="essay"><div class="day">' + fmt(days[i], 'EEEE · MMMM d').toUpperCase() + '</div>' +
+        '<h2>' + esc(e.t) + '</h2><div class="by">' + esc(e.a) + ' · ' + minutes(e.words) + (e.url ? ' · ' + esc(e.url.replace(/^https?:\/\//, '').replace(/[?#].*$/, '')) : '') + '</div>' +
+        '<div class="body">' + body + '</div>' +
+        '<div class="notes">Notes</div></div>';
+  }).join('');
+  const contents = chosen.map(function (e, i) {
+    return '<tr><td>' + fmt(days[i], 'EEE') + '</td><td><b>' + esc(e.t) + '</b><br><span>' + esc(e.a) + ' · ' + minutes(e.words) + '</span></td></tr>';
+  }).join('');
+  const html = '<html><head><style>' +
+      'body{font-family:Georgia,serif;color:#111;font-size:12pt;line-height:1.5;margin:0}' +
+      '.cover{text-align:center;padding-top:120px}.cover h1{font-size:40pt;margin:0}.cover p{font-family:Arial,sans-serif;font-size:10pt;color:#555}' +
+      'table{margin:40px auto;border-collapse:collapse;text-align:left;font-size:11pt}td{padding:8px 12px;border-bottom:1px solid #ccc;vertical-align:top}td span{color:#555;font-size:9pt}' +
+      '.essay{page-break-before:always}.day{font-family:Arial,sans-serif;font-size:9pt;letter-spacing:2px;color:#555}' +
+      'h2{font-size:22pt;line-height:1.15;margin:6px 0}.by{font-family:Arial,sans-serif;font-size:9pt;color:#555;margin-bottom:18px;border-bottom:1px solid #111;padding-bottom:10px}' +
+      'h4{font-size:13pt}blockquote{margin:10px 24px;font-style:italic}.notes{page-break-inside:avoid;margin-top:30px;border-top:1px solid #111;height:160px;font-family:Arial,sans-serif;font-size:9pt;color:#555;padding-top:4px}' +
+      '</style></head><body><div class="cover"><h1>' + esc(r.title) + '</h1><p>' + fmt(days[0], 'MMMM d') + ' to ' + fmt(days[days.length - 1], 'MMMM d, yyyy') +
+      ' · one a day</p><table>' + contents + '</table>' + (filled > 0 ? '<p>' + filled + ' picked for you from the top of the list.</p>' : '') + '</div>' + pages + '</body></html>';
+  const name = r.title + ' ' + fmt(days[0], 'yyyy-MM-dd') + '.pdf';
+  const pdf = HtmlService.createHtmlOutput(html).getBlob().getAs(MimeType.PDF).setName(name);
+  st.print = chosen.map(function (e, i) { return { d: fmt(days[i], 'yyyy-MM-dd'), t: e.t, a: e.a, url: e.url }; });
+  saveReaderState(st);
+  const to = CONFIG.sendTo || Session.getEffectiveUser().getEmail();
+  GmailApp.sendEmail(to, r.title + ': this week\'s ' + chosen.length + ' to print',
+      'This week\'s essays, one a day from tomorrow, are in the PDF. Print double-sided.\n\n' +
+      chosen.map(function (e, i) { return fmt(days[i], 'EEE') + '  ' + e.t + ' (' + e.a + ')'; }).join('\n'),
+      { attachments: [pdf], name: r.title });
 }

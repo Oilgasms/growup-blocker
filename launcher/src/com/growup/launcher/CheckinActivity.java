@@ -50,6 +50,7 @@ public class CheckinActivity extends ToolActivity {
     private Boolean drew;                                                   // null: not answered
     private final java.util.Set<Integer> essays = new java.util.TreeSet<>();   // saved essays read that day
     private EditText essayT;
+    private final Map<Integer, EditText> essayNotes = new java.util.HashMap<>();   // a line on each essay read
     private String recFmt = "vinyl";
     private boolean saving;
     private boolean extras;                                                 // records and essays opened up
@@ -97,7 +98,7 @@ public class CheckinActivity extends ToolActivity {
         day = d;
         left = n;
         readNone = false; readTouched = false; reads.clear(); pages.clear(); fin.clear(); starsOf.clear(); slots.clear(); bible = null; sheetLoading = true;
-        recs.clear(); newRec = false; essays.clear(); newEssay = false; drew = null; extras = false;
+        recs.clear(); newRec = false; essays.clear(); essayNotes.clear(); newEssay = false; drew = null; extras = false;
         for (EditText e : new EditText[]{title, drinks, weight, essayT, extraWhat, bibleNote}) e.setText("");
         extraSlot = null;
         recFind.clear();
@@ -262,7 +263,9 @@ public class CheckinActivity extends ToolActivity {
 
         // records and essays: folded into one line, unless they're in use for this day
         JSONArray shelf = q.optJSONArray("shelf"), spun = q.optJSONArray("spun");
-        boolean showExtras = extras || (spun != null && spun.length() > 0) || !recs.isEmpty() || !moreRecs.isEmpty() || newRec || !essays.isEmpty() || newEssay;
+        JSONArray ewNow = q.optJSONArray("essays");
+        boolean readerDay = ewNow != null && ewNow.length() > 0 && day.equals(ewNow.optJSONObject(0).optString("day"));   // a Friday Reader essay for this day
+        boolean showExtras = extras || readerDay || (spun != null && spun.length() > 0) || !recs.isEmpty() || !moreRecs.isEmpty() || newRec || !essays.isEmpty() || newEssay;
         if (!showExtras) {
             label("ALSO");
             JSONArray wait = q.optJSONArray("essays");                     // the gentle essay nudge stays in sight
@@ -307,7 +310,17 @@ public class CheckinActivity extends ToolActivity {
         label("AN ESSAY?");
         for (int i = 0; ew != null && i < ew.length(); i++) {
             final int k = i;
-            choice(ew.optJSONObject(i).optString("t"), "read it", essays.contains(k), () -> { if (!essays.remove(k)) essays.add(k); render("es:" + k); }, "es:" + k);
+            JSONObject e = ew.optJSONObject(i);
+            String day = e.optString("day");
+            String right = day.equals(this.day) ? "today's" : !day.isEmpty() && day.compareTo(this.day) < 0 ? "from " + Checkin.label(day).toLowerCase(java.util.Locale.US).replaceFirst(" .*", "") : "read it";
+            choice(e.optString("t"), right, essays.contains(k), () -> { if (!essays.remove(k)) essays.add(k); render("es:" + k); }, "es:" + k);
+            if (essays.contains(k)) {                                          // what you thought: it goes in the diary with it
+                EditText n = essayNotes.get(k);
+                if (n == null) essayNotes.put(k, n = field("a line on it (optional)", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_TEXT_FLAG_MULTI_LINE, "esn:" + k));
+                n.setSingleLine(false);
+                n.setMaxLines(6);
+                add(n);
+            }
         }
         choice((ew != null && ew.length() > 0) ? "+ a different one" : "+ I read one", "", newEssay, () -> { newEssay = !newEssay; render("es:+"); }, "es:+");
         if (newEssay) add(essayT);
@@ -446,7 +459,8 @@ public class CheckinActivity extends ToolActivity {
             if (found != null) rs.put(found.put("f", recFmt));
             if (rs.length() > 0) a.put("records", rs);
             JSONArray es = new JSONArray(), ew = q.optJSONArray("essays");
-            for (int k : essays) es.put(new JSONObject().put("id", ew.optJSONObject(k).optString("id")));
+            for (int k : essays) es.put(new JSONObject().put("id", ew.optJSONObject(k).optString("id"))
+                    .put("c", essayNotes.containsKey(k) ? essayNotes.get(k).getText().toString().trim() : ""));
             if (newEssay && essayT.getText().toString().trim().length() > 0) es.put(new JSONObject().put("t", essayT.getText().toString().trim()));
             if (es.length() > 0) a.put("essays", es);
             JSONArray pc = new JSONArray(), pods = q.optJSONArray("pods");

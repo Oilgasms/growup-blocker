@@ -61,23 +61,90 @@ final class Essays {
         } catch (Exception e) { return Desk.err("Couldn't take that off."); }
     }
 
+    // ---- the Friday Reader (the Morning Paper script): the week's 7 essays, one for each day
+
+    /** Once a day: this week's printed essays from the paper's link (&v=essays) onto the list, each with its day. Network. */
+    static void syncReader(Context c, String paperUrl) {
+        if (paperUrl == null || paperUrl.trim().isEmpty()) return;
+        String today = iso(Calendar.getInstance());
+        if (today.equals(p(c).getString("readerDay", ""))) return;
+        try {
+            String url = paperUrl.trim();
+            String body = Brief.get(url + (url.contains("?") ? "&" : "?") + "v=essays");
+            if (body == null) return;
+            JSONArray week = new JSONObject(body).optJSONArray("week");
+            if (week != null) addWeek(c, week);
+            p(c).edit().putString("readerDay", today).apply();
+        } catch (Exception ignored) {}                                       // offline, or the script isn't updated yet
+    }
+
+    /** The week's essays onto the list (skips ones already there, and ones already read). */
+    static synchronized void addWeek(Context c, JSONArray week) throws Exception {
+        JSONArray q = queue(c);
+        JSONArray done = new JSONArray(p(c).getString("readerSeen", "[]"));
+        java.util.Set<String> had = new java.util.HashSet<>();
+        for (int i = 0; i < q.length(); i++) had.add(q.getJSONObject(i).optString("url") + "|" + q.getJSONObject(i).optString("t"));
+        for (int i = 0; i < done.length(); i++) had.add(done.optString(i));
+        for (int i = 0; i < week.length(); i++) {
+            JSONObject w = week.getJSONObject(i);
+            String k = w.optString("url") + "|" + w.optString("t");
+            if (had.contains(k) || w.optString("t").isEmpty()) continue;
+            q.put(new JSONObject().put("id", Long.toString(System.currentTimeMillis(), 36) + i).put("t", w.optString("t"))
+                    .put("url", w.optString("url")).put("a", w.optString("a")).put("day", w.optString("d"))
+                    .put("at", System.currentTimeMillis()));
+            done.put(k);
+            had.add(k);
+        }
+        while (done.length() > 60) done.remove(0);                           // remembered a while, so a read one doesn't come back
+        put(c, q);
+        p(c).edit().putString("readerSeen", done.toString()).apply();
+    }
+
+    /** The list for day d: that day's essay first (and any from earlier days not read yet), then the rest. */
+    static JSONArray forDay(Context c, String d) {
+        JSONArray q = queue(c), out = new JSONArray();
+        java.util.List<JSONObject> first = new java.util.ArrayList<>(), rest = new java.util.ArrayList<>();
+        for (int i = 0; i < q.length(); i++) {
+            JSONObject o = q.optJSONObject(i);
+            String day = o.optString("day");
+            if (!day.isEmpty() && day.compareTo(d) <= 0) first.add(o); else if (day.isEmpty()) rest.add(o);
+        }
+        java.util.Collections.sort(first, (x, y) -> y.optString("day").compareTo(x.optString("day")));   // the day's own on top
+        for (JSONObject o : first) out.put(o);
+        for (JSONObject o : rest) out.put(o);
+        return out;
+    }
+
+    /** Today's essay from the Friday Reader, or null. */
+    static JSONObject today(Context c) {
+        String d = iso(Calendar.getInstance());
+        JSONArray q = queue(c);
+        for (int i = 0; i < q.length(); i++) if (d.equals(q.optJSONObject(i).optString("day"))) return q.optJSONObject(i);
+        return null;
+    }
+
     /** Read it on day d: into the diary (an essay), off the list. Network (the page's picture): not the UI thread. */
-    static JSONObject read(Context c, String id, String d) {
+    static JSONObject read(Context c, String id, String d) { return read(c, id, d, ""); }
+
+    /** …with a few words on it, which go in the diary with it. */
+    static JSONObject read(Context c, String id, String d, String note) {
         JSONObject o = null;
         JSONArray q = queue(c);
         for (int i = 0; i < q.length(); i++) if (q.optJSONObject(i).optString("id").equals(id)) o = q.optJSONObject(i);
         if (o == null) return Desk.err("Couldn't find that one.");
-        JSONObject r = readNew(c, o.optString("t"), o.optString("url"), o.optString("a"), d);
+        JSONObject r = readNew(c, o.optString("t"), o.optString("url"), o.optString("a"), d, note);
         if (!r.has("error")) remove(c, id);
         return r;
     }
 
     /** An essay read on day d that wasn't on the list. */
-    static JSONObject readNew(Context c, String t, String url, String a, String d) {
+    static JSONObject readNew(Context c, String t, String url, String a, String d) { return readNew(c, t, url, a, d, ""); }
+
+    static JSONObject readNew(Context c, String t, String url, String a, String d, String note) {
         try {
             if (t != null && t.trim().matches("https?://\\S+") && (url == null || url.isEmpty())) { url = t.trim(); t = ""; }
             JSONObject in = new JSONObject().put("d", d).put("op", "add").put("k", "essay").put("t", t == null ? "" : t.trim())
-                    .put("url", url == null ? "" : url.trim()).put("a", a == null ? "" : a.trim()).put("text", "");
+                    .put("url", url == null ? "" : url.trim()).put("a", a == null ? "" : a.trim()).put("text", note == null ? "" : note.trim());
             if (in.optString("t").isEmpty() && in.optString("url").isEmpty()) return Desk.err("Which essay?");
             JSONObject r = Diary.entry(c, in);
             return r.has("error") ? r : Desk.ok();
@@ -99,8 +166,18 @@ final class Essays {
         catch (Exception e) { return new JSONObject(); }
     }
 
-    /** The weekend nudge, or null: {line, url}. Saturday and Sunday, something waiting, none read in a week. */
+    /** HOME's essay line, or null: {line, url}. Today's Friday Reader essay; else the weekend nudge. */
     static JSONObject nudge(Context c) {
+        JSONObject t = today(c);
+        if (t != null && Calendar.getInstance().get(Calendar.HOUR_OF_DAY) >= 6) {
+            try { return new JSONObject().put("line", "TODAY'S ESSAY · " + t.optString("t").toUpperCase(Locale.US) + " ▸").put("url", t.optString("url")); }
+            catch (Exception ignored) {}
+        }
+        return weekendNudge(c);
+    }
+
+    /** Saturday and Sunday, something waiting, none read in a week. */
+    private static JSONObject weekendNudge(Context c) {
         Calendar k = Calendar.getInstance();
         int dow = k.get(Calendar.DAY_OF_WEEK), h = k.get(Calendar.HOUR_OF_DAY);
         if (dow != Calendar.SATURDAY && dow != Calendar.SUNDAY || h < 8) return null;

@@ -120,7 +120,7 @@ final class Checkin {
             JSONArray shelf = Records.shelf(c), few = new JSONArray(), spun = Records.on(c, d);
             for (int i = 0; i < shelf.length() && few.length() < 4; i++) few.put(shelf.getJSONObject(i));
             out.put("shelf", few).put("spun", spun);
-            JSONArray q = Essays.queue(c), wait = new JSONArray();
+            JSONArray q = Essays.forDay(c, d), wait = new JSONArray();         // that day's Friday Reader essay first
             for (int i = 0; i < q.length() && wait.length() < 3; i++) wait.put(q.getJSONObject(i));
             out.put("essays", wait).put("essayWeek", Essays.readSince(c, 7));
             if (Sections.on(c, "drawing")) {
@@ -323,8 +323,8 @@ final class Checkin {
             for (int i = 0; es != null && i < es.length(); i++) {
                 JSONObject x = es.optJSONObject(i);
                 if (x == null) continue;
-                if (!x.optString("id").isEmpty()) Essays.read(c, x.optString("id"), d);
-                else Essays.readNew(c, x.optString("t"), x.optString("url"), "", d);
+                if (!x.optString("id").isEmpty()) Essays.read(c, x.optString("id"), d, x.optString("c"));
+                else Essays.readNew(c, x.optString("t"), x.optString("url"), "", d, x.optString("c"));
             }
             done(c, d, "yes");
             out.put("queued", r.optBoolean("queued")).put("pending", new JSONArray(pending(c)));

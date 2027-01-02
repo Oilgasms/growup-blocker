@@ -81,6 +81,7 @@ final class Brief {
                         // offline, or the script doesn't have &v=brief yet: no blurb
                     }
                 }
+                try { Essays.syncReader(c, links.getString("url_news", "")); } catch (Exception ignored) {}   // the Friday Reader's week
                 if (onDone != null) onDone.run();
             }
         }).start();
