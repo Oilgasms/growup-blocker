@@ -298,6 +298,9 @@
   .dycell .bar { height: 18px; color: #fff; font-size: 10.5px; display: flex; align-items: center; gap: 4px; overflow: hidden; white-space: nowrap; box-shadow: 0 1px 2px #0003; margin: 0 -1px; }
   .dycell .bar.first { margin-left: 4px; border-radius: 9px 0 0 9px; padding-left: 2px; }
   .dycell .bar.last { margin-right: 4px; border-radius: 0 9px 9px 0; }
+  .dycell .bars.thin { gap: 1px; }
+  .dycell .bars.thin .bar { height: 9px; font-size: 0; }
+  .dycell .bars.thin .bar img { display: none; }
   .dycell .bar img { width: 14px; height: 14px; object-fit: cover; border-radius: 3px; flex: none; }
   .dycell .bar span { overflow: hidden; text-overflow: ellipsis; padding-right: 4px; }
   .dycell .ks { bottom: auto; top: 0; right: 0; }
@@ -1481,7 +1484,8 @@ function dyDraw() {
       if (solo.length > 1) c.append(el("span", "ks", "×" + solo.length));
       if (reading.length) {                                           // books: a bar across the days you were reading them
         const bars = el("div", "bars"), col = (d - 1 + lead) % 7;
-        for (const x of reading.slice(0, 3)) {
+        if (reading.length > 3) bars.classList.add("thin");           // every book read that day: thinner when there are many
+        for (const x of reading) {
           const bar = el("div", "bar" + (x.first ? " first" : "") + (x.last ? " last" : ""));
           bar.style.background = dyHue(x.t);
           const prev = d > 1 ? (dyData.days[dyKey(d - 1)] || []) : [];
