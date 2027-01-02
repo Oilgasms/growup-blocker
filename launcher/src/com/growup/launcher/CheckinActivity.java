@@ -290,14 +290,15 @@ public class CheckinActivity extends ToolActivity {
         JSONArray shelf = q.optJSONArray("shelf"), spun = q.optJSONArray("spun");
         JSONArray ewNow = q.optJSONArray("essays");
         boolean readerDay = ewNow != null && ewNow.length() > 0 && day.equals(ewNow.optJSONObject(0).optString("day"));   // a Friday Reader essay for this day
-        boolean showExtras = extras || readerDay || (spun != null && spun.length() > 0) || !recs.isEmpty() || !moreRecs.isEmpty() || newRec || !essays.isEmpty() || newEssay;
+        boolean showExtras = extras || readerDay || (Records.LOG && spun != null && spun.length() > 0) || !recs.isEmpty() || !moreRecs.isEmpty() || newRec || !essays.isEmpty() || newEssay;
         if (!showExtras) {
             label("ALSO");
             JSONArray wait = q.optJSONArray("essays");                     // the gentle essay nudge stays in sight
             String hint = wait != null && wait.length() > 0 && q.optInt("essayWeek") == 0 ? wait.length() + (wait.length() > 1 ? " essays" : " essay") + " waiting" : "";
-            choice("+ a record, or an essay", hint, false, () -> { extras = true; render("rec:+"); }, "extras");
+            choice(Records.LOG ? "+ a record, or an essay" : "+ an essay", hint, false, () -> { extras = true; render("rec:+"); }, "extras");
         } else {
-        // RECORDS? vinyl, CDs, tapes: the music the phone can't hear
+        // RECORDS? vinyl, CDs, tapes: the music the phone can't hear (when logging them is on)
+        if (Records.LOG) {
         label("RECORDS?");
         for (int i = 0; spun != null && i < spun.length(); i++) {
             JSONObject x = spun.optJSONObject(i);
@@ -328,6 +329,7 @@ public class CheckinActivity extends ToolActivity {
                 recFind.clear();
                 render("rf:q");
             }, "rec:again");
+        }
         }
 
         // AN ESSAY? gently: what's waiting, or one that wasn't on the list

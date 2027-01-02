@@ -412,6 +412,73 @@
   .dycell.today .n { background: var(--ink); color: #fff; }
   .dycell.sel { outline: 3px solid var(--ink); outline-offset: -3px; }
   .dycell:hover:not(.off) .full { opacity: .85; }
+  /* one picture a day */
+  #dyBody .dygrid { border: 0; gap: 4px; }
+  #dyBody .dygrid .wd { border: 0; border-bottom: 2px solid var(--ink); font-weight: 700; }
+  #dyBody .dycell { border: 0; background: #f4f2ec; }
+  #dyBody .dycell.off { background: transparent; }
+  #dyBody .dycell .n { border: 0; background: transparent; color: #a8a49a; font-size: 13px; font-weight: 700; padding: 6px 8px; }
+  #dyBody .dycell.pic .n { background: #fff; color: var(--ink); padding: 3px 7px; }
+  #dyBody .dycell.today .n { background: var(--ink); color: #fff; }
+  #dyBody .dycell .full { transition: transform .25s ease; }
+  #dyBody .dycell:hover:not(.off) .full { opacity: 1; transform: scale(1.04); }
+  #dyBody .dycell .more { position: absolute; right: 7px; bottom: 7px; width: 8px; height: 8px; border-radius: 50%; background: #e0301e; box-shadow: 0 0 0 2px #fff; z-index: 1; }
+  #dyBody .dycell.blank .more { box-shadow: none; }
+  #dyBody .dycell.sel { outline: 4px solid #e0301e; outline-offset: -4px; }
+  /* the month's reading: one line per book */
+  .dyrd { margin-top: 28px; font-size: 12px; }
+  .dyrd .h, .dyrd .r { display: grid; grid-template-columns: 250px 1fr 56px; align-items: center; gap: 12px; }
+  .dyrd .h { border-bottom: 2px solid var(--ink); padding-bottom: 6px; }
+  .dyrd .ttl { font-weight: 700; letter-spacing: .2em; font-size: 11px; }
+  .dyrd .track { display: grid; grid-template-columns: repeat(var(--n), 1fr); gap: 3px; }
+  .dyrd .dn { text-align: center; font-size: 9.5px; color: #888; }
+  .dyrd .dn.we { color: var(--ink); font-weight: 700; }
+  .dyrd .r { padding: 8px 0; border-bottom: 1px dashed #ccc; }
+  .dyrd .who { display: flex; gap: 10px; align-items: center; min-width: 0; }
+  .dyrd .who img, .dyrd .cvx { width: 30px; height: 44px; object-fit: cover; flex: none; box-shadow: 0 1px 4px #0003; background: #ddd; }
+  .dyrd .nm { min-width: 0; display: flex; flex-direction: column; }
+  .dyrd .nm b, .dyrd .nm span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dyrd .nm span { color: #777; font-size: 11px; }
+  .dyrd .track span:not(.dn) { height: 22px; background: #efede7; cursor: pointer; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 12px; }
+  .dyrd .track span.on { box-shadow: inset 0 -3px 0 #0002; }
+  .dyrd .track span.done { background: var(--ink) !important; }
+  .dyrd .pg { text-align: right; font-variant-numeric: tabular-nums; }
+  .dyrd .h .pg { font-size: 9.5px; letter-spacing: .12em; color: #888; }
+  /* a day opened up under its week */
+  #dyBody .dycell.open { outline: 4px solid var(--ink); outline-offset: -4px; }
+  .dyopen { background: #fff; border: 2px solid var(--ink); margin: 6px 0 10px; padding: 18px 22px 20px; box-shadow: 0 10px 30px #0002; animation: dyIn .22s ease-out both; }
+  @keyframes dyIn { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+  .dyopen { display: flex; flex-wrap: wrap; column-gap: 44px; align-items: flex-start; }
+  .dyopen > .oh, .dyopen > .note { flex-basis: 100%; }
+  .dyopen .og .on { max-width: 340px; }
+  .dyopen .oh { display: flex; align-items: baseline; gap: 18px; flex-wrap: wrap; border-bottom: 2px solid var(--ink); padding-bottom: 10px; }
+  .dyopen .od { font-weight: 700; font-size: 18px; letter-spacing: .16em; }
+  .dyopen .ov { font-size: 11px; letter-spacing: .22em; color: #e0301e; font-weight: 700; }
+  .dyopen .onav { margin-left: auto; display: flex; gap: 6px; }
+  .dyopen .onav button { box-shadow: none !important; padding: 2px 10px; font-size: 12px; }
+  .dyopen .og { margin-top: 14px; }
+  .dyopen h4 { margin: 0 0 8px; font-size: 10.5px; letter-spacing: .28em; color: #777; font-weight: 700; }
+  .dyopen .ocs { display: flex; gap: 16px; flex-wrap: wrap; }
+  .dyopen .oc { width: 150px; }
+  .dyopen .oc img, .dyopen .oc .ph { width: 150px; height: 150px; object-fit: cover; display: flex; align-items: center; justify-content: center; box-shadow: 0 3px 12px #0003; background: #f4f2ec; font-size: 48px; color: #bbb; }
+  .dyopen .ow { font-size: 9.5px; letter-spacing: .2em; margin-top: 8px; color: #e0301e; font-weight: 700; }
+  .dyopen .ot { font-size: 13px; font-weight: 700; line-height: 1.25; margin-top: 2px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .dyopen .oa { font-size: 11px; color: #666; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .dyopen .on { font-size: 15px; line-height: 1.5; margin: 0; max-width: 70ch; white-space: pre-wrap; font-family: Georgia, serif; }
+  /* month / year toggle, the pages goal, and the year as a barcode */
+  #dyReads .rt { display: flex; align-items: center; gap: 14px; margin-top: 28px; }
+  #dyReads .rt .ttl { font-weight: 700; letter-spacing: .2em; font-size: 11px; }
+  #dyReads .rt + .dyrd, #dyReads .goal + .dyrd { margin-top: 10px; }
+  #dyReads .goal { display: grid; grid-template-columns: auto 1fr auto; gap: 14px; align-items: center; margin-top: 14px; font-size: 12px; letter-spacing: .08em; }
+  #dyReads .goal .gb { height: 12px; background: #efede7; }
+  #dyReads .goal .gb i { display: block; height: 100%; background: #e0301e; }
+  #dyReads .goal span { color: #777; }
+  .dyrd.yr .track { gap: 0; position: relative; background: #f4f2ec; height: 26px; }
+  .dyrd.yr .h .track { background: none; height: auto; }
+  .dyrd.yr .track span.mo { height: auto; background: none; color: #888; font-size: 9.5px; letter-spacing: .12em; justify-content: flex-start; cursor: default; border-left: 1px solid #ccc; padding-left: 4px; }
+  .dyrd.yr .track span.on { height: 26px; grid-row: 1; box-shadow: none; }
+  .dyrd.yr .track span.done { background: var(--ink) !important; }
+  .dyrd.yr .track span.sep { grid-row: 1; height: 26px; width: 1px; background: #fff; cursor: default; }
   .dyweek h3 { font: 700 12px/1 ui-monospace, Menlo, monospace; letter-spacing: .25em; margin: 18px 0 6px; }
   .dystrip { display: grid; grid-template-columns: repeat(7, minmax(96px, 1fr)); border-top: 2px dashed var(--ink); border-bottom: 2px dashed var(--ink); overflow-x: auto; }
   .dystrip > div { border-right: 1px dashed #999; padding: 6px; min-height: 140px; cursor: pointer; }
@@ -696,12 +763,13 @@
       <div class="rc-title">THE DIARY</div>
       <div class="rc-nav"><button id="dyPrev" type="button" title="the month before">◂</button><span id="dyMonth">…</span><button id="dyNext" type="button" title="the month after">▸</button></div>
       <div class="rc-opts">
-        <span class="seg" id="dyKinds"><button data-k="all" class="on">ALL</button><button data-k="film">FILMS</button><button data-k="book">BOOKS</button><button data-k="song">MUSIC</button><button data-k="pod">PODS</button><button data-k="words">WORDS</button></span>
+        <span class="seg" id="dyKinds"><button data-k="all" class="on">ALL</button><button data-k="book">BOOKS</button></span>
         <button type="button" id="dyYear" title="your year in records and albums">THE YEAR IN RECORDS ▸</button>
       </div>
     </div>
     <div class="msg" id="dyMsg"></div>
     <div id="dyBody"></div>
+    <div id="dyReads"></div>
     <p class="dyline" id="dyFoot"></p>
   </div>
   <div id="dyDay"></div>
@@ -1377,6 +1445,135 @@ function dyItems(d) {
   const a = all.filter(x => !g || g.includes(x.k)).filter(x => !(x.k === "read" && all.some(b => b.k === "book" && b.t === x.t)));
   return a.slice().sort((x, y) => DY_ORDER[x.k] - DY_ORDER[y.k]);
 }
+// The day's picture, best first: a film, a book finished, an essay, a book begun, an album heard whole, a podcast.
+// Music and records stay off the calendar (they're in the day's receipt and THE YEAR IN RECORDS).
+const DY_PIC = { film: 0, book: 1, essay: 2, start: 3, album: 4, pod: 5 };                 // the books you're reading: in THE MONTH'S READING
+function dyPicks(d) {
+  const it = dyItems(d).filter(x => x.img && x.k in DY_PIC);
+  for (const sg of dyItems(d).filter(x => x.k === "song")) for (const al of sg.albums || []) if (al.img) it.push({ k: "album", t: al.t, img: al.img });
+  return it.sort((a, b) => DY_PIC[a.k] - DY_PIC[b.k] || (b.r || 0) - (a.r || 0) || (b.fav ? 1 : 0) - (a.fav ? 1 : 0));
+}
+// Under the calendar: the month's reading, one line per book, a square for each day you read it.
+let dyReadYear = false, dyYearCache = null;
+const DY_INKS = ["#1d3fbb", "#e0301e", "#f2b705", "#0b8a5f", "#7b2cbf", "#f26b1d", "#d81b60", "#00a6c7"];   // a bright colour each
+function dyReadsToggle(title) {
+  const h = el("div", "rt"), seg = el("span", "seg");
+  for (const [k, t] of [[false, "THIS MONTH"], [true, "THE YEAR"]]) {
+    const b = el("button", k === dyReadYear ? "on" : null, t); b.type = "button";
+    b.onclick = () => { dyReadYear = k; const [y, m] = dyM.split("-").map(Number); dyReadsDraw(y, m, new Date(y, m, 0).getDate()); };
+    seg.append(b);
+  }
+  h.append(el("span", "ttl", title), seg);
+  return h;
+}
+// The books from a set of days: [{t, a, img, days: Map(key → pages), pages, done, first}], in the order begun.
+function dyBooksIn(days) {
+  const books = new Map();
+  for (const k of Object.keys(days).sort()) for (const x of days[k])
+    if (x.k === "read" || x.k === "book" || x.k === "start") {
+      const b = books.get(x.t) || { t: x.t, a: x.a, img: x.img, days: new Map(), pages: 0, done: "", first: "" };
+      if (!b.img && x.img) b.img = x.img;
+      if (x.k === "read" || !b.days.has(k)) b.days.set(k, (b.days.get(k) || 0) + (x.pages || 0));
+      b.pages += x.pages || 0;
+      if (x.k === "book" || x.done) b.done = k;
+      if (x.k === "start" || x.first) b.first = b.first || k;
+      books.set(x.t, b);
+    }
+  const list = [...books.values()].sort((a, b) => [...a.days.keys()][0].localeCompare([...b.days.keys()][0]));
+  list.forEach((b, i) => { b.hue = DY_INKS[i % DY_INKS.length]; });
+  return list;
+}
+function dyWho(b, sub) {
+  const who = el("div", "who"), cv = el("img"); cv.alt = "";
+  dyImg(cv, b.img, () => cv.replaceWith(el("span", "cvx")));
+  const nm = el("div", "nm"); nm.append(el("b", null, b.t), el("span", null, sub));
+  who.append(cv, nm);
+  return who;
+}
+// The whole year's reading: a line of days for each book, like a barcode, and the pages against 10,000.
+async function dyYearDraw(y) {
+  const box = $("dyReads"); box.textContent = "";
+  box.append(dyReadsToggle("THE YEAR'S READING · " + y));
+  if (!dyYearCache || dyYearCache.y !== y || Date.now() - dyYearCache.at > 5 * 60000) {
+    box.append(el("p", "note", "gathering the year…"));
+    const last = y < new Date().getFullYear() ? 12 : new Date().getMonth() + 1, days = {};
+    const months = Array.from({ length: last }, (_, i) => y + "-" + String(i + 1).padStart(2, "0"));
+    for (let i = 0; i < months.length; i += 3)                              // a few at a time: the phone answers
+      await Promise.all(months.slice(i, i + 3).map(mo => (mo === dyM && dyData ? Promise.resolve(dyData) : api("/api/diary?month=" + mo))
+        .then(r => { for (const [k, v] of Object.entries(r.days || {})) if (k.startsWith(mo)) days[k] = v; }).catch(() => {})));
+    dyYearCache = { y, days, at: Date.now() };
+    if (!dyReadYear) return;
+    box.textContent = ""; box.append(dyReadsToggle("THE YEAR'S READING · " + y));
+  }
+  const list = dyBooksIn(dyYearCache.days), total = list.reduce((a, b) => a + b.pages, 0);
+  const n = (new Date(y, 11, 31) - new Date(y, 0, 1)) / 864e5 + 1, idx = (k) => Math.round((new Date(k + "T12:00:00") - new Date(y, 0, 1, 12)) / 864e5);
+  const goal = el("div", "goal"), bar = el("div", "gb"), fill = el("i");
+  fill.style.width = Math.min(100, total / 100) + "%"; bar.append(fill);
+  goal.append(el("b", null, total.toLocaleString() + " / 10,000 PAGES"), bar, el("span", null, list.length + " books · " + list.filter(b => b.done).length + " finished"));
+  box.append(goal);
+  if (!list.length) { box.append(el("p", "note", "No reading logged this year yet.")); return; }
+  const t = el("div", "dyrd yr"); t.style.setProperty("--n", n);
+  const head = el("div", "h"); head.append(el("span", "ttl", ""));
+  const ms = el("div", "track");
+  for (let mo = 0; mo < 12; mo++) {
+    const a = idx(isoDay(new Date(y, mo, 1))), b = idx(isoDay(new Date(y, mo + 1, 0)));
+    const lab = el("span", "mo", new Date(y, mo, 1).toLocaleDateString([], { month: "short" }).toUpperCase());
+    lab.style.gridColumn = (a + 1) + " / " + (b + 2); ms.append(lab);
+  }
+  head.append(ms, el("span", "pg", "PAGES")); t.append(head);
+  for (const b of list) {
+    const row = el("div", "r"), tr = el("div", "track");
+    const when = (k) => new Date(k + "T12:00:00").toLocaleDateString([], { month: "short", day: "numeric" });
+    for (let mo = 1; mo < 12; mo++) { const sep = el("span", "sep"); sep.style.gridColumn = String(idx(isoDay(new Date(y, mo, 1))) + 1); tr.append(sep); }
+    for (const [k, pg] of b.days) {
+      const sq = el("span", "on" + (k === b.done ? " done" : ""));
+      sq.style.gridColumn = String(idx(k) + 1); sq.style.background = k === b.done ? "" : b.hue;
+      sq.title = b.t + " · " + when(k) + (pg ? " · " + pg + " pages" : "");
+      sq.onclick = async () => {                                         // that day, opened, in its month
+        dySel = dyOpen = k; await loadDiary(k.slice(0, 7));
+        const o = document.querySelector(".dyopen"); if (o) o.scrollIntoView({ behavior: "smooth", block: "center" });
+      };
+      tr.append(sq);
+    }
+    row.append(dyWho(b, b.days.size + " days" + (b.done ? " · finished " + when(b.done) : "")), tr, el("span", "pg", b.pages ? b.pages.toLocaleString() : "·"));
+    t.append(row);
+  }
+  box.append(t);
+}
+function dyReadsDraw(y, m, n) {
+  const box = $("dyReads"); box.textContent = "";
+  if (dyKind !== "all" && dyKind !== "book") return;
+  if (dyReadYear) { dyYearDraw(y); return; }
+  const mine = {};
+  for (let d = 1; d <= n; d++) if (dyData.days[dyKey(d)]) mine[dyKey(d)] = dyData.days[dyKey(d)];
+  const list = dyBooksIn(mine).map(b => Object.assign(b, { days: new Map([...b.days].map(([k, v]) => [Number(k.slice(8)), v])), done: b.done ? Number(b.done.slice(8)) : 0, first: b.first ? 1 : 0 }));
+  box.append(dyReadsToggle("THE MONTH'S READING"));
+  if (!list.length) { box.append(el("p", "note", "No reading logged this month.")); return; }
+  const t = el("div", "dyrd");
+  t.style.setProperty("--n", n);
+  const head = el("div", "h"); head.append(el("span", "ttl", ""));
+  const nums = el("div", "track");
+  for (let d = 1; d <= n; d++) nums.append(el("span", "dn" + ((d - 1 + (new Date(y, m - 1, 1).getDay() + 6) % 7) % 7 >= 5 ? " we" : ""), String(d)));
+  head.append(nums, el("span", "pg", "PAGES"));
+  t.append(head);
+  for (const b of list) {
+    const row = el("div", "r"), who = el("div", "who"), cv = el("img"); cv.alt = "";
+    dyImg(cv, b.img, () => cv.replaceWith(el("span", "cvx")));
+    const nm = el("div", "nm"); nm.append(el("b", null, b.t), el("span", null, (b.a || "") + (b.done ? " · finished" : b.first ? " · begun" : "")));
+    who.append(cv, nm);
+    const tr = el("div", "track"), hue = b.hue;
+    for (let d = 1; d <= n; d++) {
+      const on = b.days.has(d), sq = el("span", on ? "on" : "");
+      if (on) { sq.style.background = hue; sq.title = b.t + " · " + d + (b.days.get(d) ? " · " + b.days.get(d) + " pages" : ""); }
+      if (d === b.done) { sq.classList.add("done"); sq.textContent = "★"; }
+      sq.onclick = () => dyPick(dyKey(d));
+      tr.append(sq);
+    }
+    row.append(who, tr, el("span", "pg", b.pages ? String(b.pages) : "·"));
+    t.append(row);
+  }
+  box.append(t);
+}
 function dyHue(t) { let h = 0; for (const ch of t || "") h = (h * 31 + ch.charCodeAt(0)) >>> 0; return "hsl(" + (h % 360) + " 55% 42%)"; }
 function dyStars(r) { r = Number(r) || 0; return r ? "★".repeat(Math.floor(r)) + (r % 1 ? "½" : "") : ""; }
 // a picture as dots (the phone prints it) or in colour
@@ -1408,7 +1605,61 @@ function dyPic(x, cls) {
 }
 const dyKey = (d) => dyM + "-" + String(d).padStart(2, "0");
 const dyLong = (d) => new Date(d + "T12:00:00").toLocaleDateString([], { weekday: "long", day: "numeric", month: "short", year: "numeric" }).toUpperCase();
-function dyPick(k) { dySel = k; dyDraw(); setTimeout(() => { const r = document.querySelector("#dyDay .rcpt"); if (r) r.scrollIntoView({ behavior: "smooth", block: "start" }); }, 30); }
+let dyOpen = null;                                               // the day opened up in the calendar
+function dyPick(k, keep) {
+  dySel = k; dyOpen = keep || dyOpen !== k ? k : null;
+  dyDraw();
+  setTimeout(() => { const o = document.querySelector(".dyopen"); if (o) o.scrollIntoView({ behavior: "smooth", block: "nearest" }); }, 30);
+}
+function dyToReceipt() { const r = document.querySelector("#dyDay .rcpt"); if (r) r.scrollIntoView({ behavior: "smooth", block: "start" }); }
+
+// A day opened up, right under its week: everything in it, as pictures, in four groups.
+function dyPanel(k) {
+  const it = (dyData.days[k] || []).slice(), box = el("div", "dyopen"), of = (...ks) => it.filter(x => ks.includes(x.k));
+  const head = el("div", "oh");
+  head.append(el("div", "od", dyLong(k)), el("div", "ov", dyVerdict(it)));
+  const nav = el("div", "onav");
+  const go = (n) => { const d = new Date(k + "T12:00:00"); d.setDate(d.getDate() + n); const nk = isoDay(d); if (nk.startsWith(dyM)) dyPick(nk, true); };
+  const b = (t, f, tip) => { const x = el("button", null, t); x.type = "button"; x.title = tip; x.onclick = f; return x; };
+  nav.append(b("◂", () => go(-1), "the day before (←)"), b("▸", () => go(1), "the day after (→)"), b("notes & edits ▾", dyToReceipt, "this day's receipt: comments, moving and taking things off"), b("✕", () => dyPick(k), "close (Esc)"));
+  head.append(nav); box.append(head);
+  const card = (img, word, title, sub, ph) => {
+    const c = el("div", "oc"), pic = img ? dyPic({ img, t: title }) : el("div", "ph glyph", ph || "·");
+    c.append(pic, el("div", "ow", word), el("div", "ot", title || ""));
+    if (sub) c.append(el("div", "oa", sub));
+    return c;
+  };
+  const group = (name, cards) => { if (!cards.length) return; const g = el("div", "og"); g.append(el("h4", null, name)); const r = el("div", "ocs"); r.append(...cards); g.append(r); box.append(g); };
+  group("WATCHED", of("film").map(x => card(x.img, "FILM" + (x.r ? "  " + dyStars(x.r) : ""), x.t, x.y, "▶")));
+  group("READ", [
+    ...of("book").map(x => card(x.img, "FINISHED" + (x.r ? "  " + dyStars(x.r) : ""), x.t, x.a, "▤")),
+    ...of("start").map(x => card(x.img, "BEGUN", x.t, x.a, "▤")),
+    ...of("read").filter(x => !it.some(y => y.k === "book" && y.t === x.t)).map(x => card(x.img, "READING", x.t, [x.pages ? x.pages + " pages" : "", x.first ? "day 1" : x.n ? "day " + x.n + (x.of ? " of " + x.of : "") : ""].filter(Boolean).join(" · "), "▤")),
+    ...of("essay").map(x => card(x.img, "ESSAY" + (x.fav ? " ♥" : ""), x.t, x.a, "¶")),
+  ]);
+  const albums = [...of("album"), ...of("song").flatMap(x => (x.albums || []).map(al => ({ t: al.t, a: al.a, img: al.img, heard: al.songs })))];
+  const tracks = of("song").flatMap(x => x.tracks || [{ t: x.t, a: x.a, n: x.n, img: x.img }]).sort((a, b) => (b.n || 0) - (a.n || 0));
+  group("HEARD", [
+    ...albums.map(x => card(x.img, "WHOLE ALBUM", x.t, x.a, "◎")),
+    ...of("spin").map(x => card(x.img, "ON THE TURNTABLE", x.t, x.a, "◉")),
+    ...tracks.slice(0, 4).map(x => card(x.img, "ON REPEAT" + (x.n > 1 ? " · " + x.n + "×" : ""), x.t, x.a, "♪")),
+    ...of("pod").map(x => card(x.img, "PODCAST", x.t, x.a + (x.c ? " · “" + x.c.slice(0, 60) + (x.c.length > 60 ? "…" : "") + "”" : ""), "◉")),
+  ]);
+  const notes = of("note");
+  if (notes.length) { const g = el("div", "og"); g.append(el("h4", null, "WROTE")); for (const n of notes) g.append(el("p", "on", n.text || "")); box.append(g); }
+  if (tracks.length > 4) box.append(el("p", "note", "+" + (tracks.length - 4) + " more songs · in the receipt"));
+  if (!it.length) box.append(el("p", "note", "Nothing kept this day."));
+  return box;
+}
+document.addEventListener("keydown", (e) => {
+  if (view !== "diaryView" || !dyOpen || /input|textarea|select/i.test(e.target.tagName)) return;
+  const d = new Date(dyOpen + "T12:00:00");
+  if (e.key === "Escape") { dyPick(dyOpen); return; }
+  const n = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
+  if (!n) return;
+  d.setDate(d.getDate() + n);
+  if (isoDay(d).startsWith(dyM)) { e.preventDefault(); dyPick(isoDay(d), true); }
+});
 
 // hover a day: it bursts into that day's best things (album, film, book, essay, podcast, note)
 const DY_POPW = { spin: "ON THE TURNTABLE", read: "READING", film: "FILM", album: "WHOLE ALBUM", song: "SONG ON REPEAT", book: "BOOK FINISHED", start: "BOOK BEGUN", essay: "ESSAY", pod: "PODCAST", note: "NOTE" };
@@ -1473,42 +1724,33 @@ function dyDraw() {
     for (let d = 1; d <= n; d++) {
       const k = dyKey(d), it = dyItems(k), c = el("div", "dycell");
       c.append(el("span", "n", String(d)));
-      const solo = it.filter(x => x.k !== "read"), reading = ((dyData.days[k]) || []).filter(x => x.k === "read" && (dyKind === "all" || dyKind === "book"));
-      const pics = solo.filter(x => x.img), tryPic = (j) => {          // the first picture that loads; else the title
-        if (j >= pics.length) { if (solo.length) c.append(el("span", "tt", solo[0].t || solo[0].text)); return; }
+      const pics = dyPicks(k);                                         // one picture: the day's best thing that has one
+      const tryPic = (j) => {
+        if (j >= pics.length) { c.classList.add("blank"); return; }
         const im = el("img", "full"); im.alt = ""; im.referrerPolicy = "no-referrer";
-        c.prepend(im);
-        dyImg(im, dySrc(pics[j].img), () => { im.remove(); tryPic(j + 1); });
+        c.prepend(im); c.classList.add("pic");
+        dyImg(im, dySrc(pics[j].img), () => { im.remove(); c.classList.remove("pic"); tryPic(j + 1); });
       };
       tryPic(0);
-      if (solo.length > 1) c.append(el("span", "ks", "×" + solo.length));
-      if (reading.length) {                                           // books: a bar across the days you were reading them
-        const bars = el("div", "bars"), col = (d - 1 + lead) % 7;
-        if (reading.length > 3) bars.classList.add("thin");           // every book read that day: thinner when there are many
-        for (const x of reading) {
-          const bar = el("div", "bar" + (x.first ? " first" : "") + (x.last ? " last" : ""));
-          bar.style.background = dyHue(x.t);
-          const prev = d > 1 ? (dyData.days[dyKey(d - 1)] || []) : [];
-          const after = !prev.some(y => y.k === "read" && y.t === x.t);         // the first day of a run of reading days
-          bar.classList.toggle("first", after); bar.classList.toggle("last", !((dyData.days[dyKey(d + 1)] || []).some(y => y.k === "read" && y.t === x.t)));
-          if (after || col === 0 || d === 1) { const cv = el("img"); cv.alt = ""; dyImg(cv, x.img, () => cv.remove()); bar.append(cv, el("span", null, x.t)); }
-          bar.title = x.t + (x.first ? " · started" : "") + (x.done ? " · finished" : "") + (x.n ? " · day " + x.n + (x.of ? " of " + x.of : "") : "");
-          bars.append(bar);
-        }
-        c.append(bars);
-      }
+      const rest = it.filter(x => x.k !== "read").length;             // reading is in THE MONTH'S READING, not a dot
+      if (rest > 1 || (rest === 1 && !pics.length)) c.append(el("i", "more"));   // more inside: a dot
       if (it.length) c.title = it.map(x => x.t || x.text).join(" · ");
       c.classList.toggle("today", k === today); c.classList.toggle("sel", k === dySel);
-      c.onclick = () => { clearTimeout(dyPopT); dyPopGone(true); dyPick(k); };
-      if (matchMedia("(hover: hover)").matches) {
-        c.onmouseenter = () => { clearTimeout(dyPopT); dyPopT = setTimeout(() => dyPop(c, k), 160); };
-        c.onmouseleave = () => { clearTimeout(dyPopT); dyPopGone(); };
-      }
+      c.onclick = () => dyPick(k);
+      c.classList.toggle("open", k === dyOpen);
       g.append(c);
+      if (dyOpen && dyOpen.startsWith(dyM) && ((d - 1 + lead) % 7 === 6 || d === n) && Number(dyOpen.slice(8)) <= d && Number(dyOpen.slice(8)) > d - 7) {
+        const pn = dyPanel(dyOpen); pn.style.gridColumn = "1 / -1";           // under the week it's in
+        if (d === n) for (let i = 0; i < (7 - (lead + n) % 7) % 7; i++) g.append(el("div", "dycell off"));
+        g.append(pn);
+      }
     }
-    for (let i = 0; i < (7 - (lead + n) % 7) % 7; i++) g.append(el("div", "dycell off"));
+    if (!(dyOpen && dyOpen.startsWith(dyM) && Number(dyOpen.slice(8)) > n - ((lead + n - 1) % 7) - 1))
+      for (let i = 0; i < (7 - (lead + n) % 7) % 7; i++) g.append(el("div", "dycell off"));
     body.append(g);
+    dyReadsDraw(y, m, n);
   } else {
+    $("dyReads").textContent = "";
     const start = new Date(y, m - 1, 1 - lead);
     for (let w = new Date(start); w <= new Date(y, m - 1, n); w.setDate(w.getDate() + 7)) {
       const sec = el("div", "dyweek");
@@ -1532,7 +1774,7 @@ function dyDraw() {
   const plays = all.reduce((s, d) => s + dyData.days[d].filter(x => x.k === "song").reduce((a, x) => a + (x.all || 0), 0), 0);
   const pagesRead = all.reduce((s, d) => s + dyData.days[d].filter(x => x.k === "read").reduce((a, x) => a + (x.pages || 0), 0), 0);
   const onTheGo = new Set(all.flatMap(d => dyData.days[d].filter(x => x.k === "read").map(x => x.t))).size;
-  const bits = [[count("film"), "film", "films"], [count("book"), "book finished", "books finished"], [onTheGo, "book on the go", "books on the go"], [pagesRead, "page", "pages"], [count("essay"), "essay", "essays"], [count("pod"), "episode", "episodes"], [count("spin"), "record", "records"], [count("album"), "whole album", "whole albums"], [plays, "song", "songs"], [count("note"), "note", "notes"]].filter(b => b[0]);
+  const bits = [[count("film"), "film", "films"], [count("book"), "book finished", "books finished"], [onTheGo, "book on the go", "books on the go"], [pagesRead, "page", "pages"], [count("essay"), "essay", "essays"], [count("pod"), "episode", "episodes"], [count("note"), "note", "notes"]].filter(b => b[0]);
   $("dyFoot").textContent = bits.map(b => b[0] + " " + (b[0] === 1 ? b[1] : b[2])).join(" · ").toUpperCase() || "A QUIET MONTH";
   dyReceipt(); dyFavs();
 }
@@ -1619,7 +1861,7 @@ function dyReceipt() {
   const v = el("div", "rc-total big"); v.append(el("span", null, "TODAY WAS"), el("span", "lead"), el("span", null, dyVerdict(it))); r.append(v);
   r.append(el("div", "rc-c", "THANK YOU FOR PAYING ATTENTION"));
   box.append(r);
-  box.append(recordForm(dySel, () => loadDiary(dyM)));
+  if (REC_LOG) box.append(recordForm(dySel, () => loadDiary(dyM)));
 
 }
 // LOG ▸ ESSAY · NOTE: add one on any day (the LOG's day unless you pick another); it goes in the diary
@@ -2357,6 +2599,7 @@ function albumFinder() {
   return box;
 }
 
+const REC_LOG = false;                                           // logging vinyl, CDs, tapes by hand: off (Spotify keeps itself)
 function recordForm(d, done) {
   const f = el("form", "row recadd"), find = albumFinder(), seg = el("span", "seg"), go = el("button", null, "PUT IT ON ▸"), msg = el("span", "note");
   find.classList.add("grow1");
@@ -2607,13 +2850,14 @@ async function checkin(day, byHand) {
       slip.append(dro);
     }
     // records and essays: one line, unless they're in use for this day
-    if (!(a.extras || (q.spun || []).length || a.recs.size || a.more.length || a.newRec || a.ess.size || a.newEss)) {
+    if (!(a.extras || (REC_LOG && (q.spun || []).length) || a.recs.size || a.more.length || a.newRec || a.ess.size || a.newEss)) {
       slip.append(el("h3", "", "ALSO"));
       const xo = el("div", "opts"), w = (q.essays || []).length;
-      xo.append(opt("+ a record, or an essay", false, () => { a.extras = true; }));
+      xo.append(opt(REC_LOG ? "+ a record, or an essay" : "+ an essay", false, () => { a.extras = true; }));
       slip.append(xo);
       if (w && !q.essayWeek) slip.append(el("p", "note", w + (w > 1 ? " essays" : " essay") + " waiting · no rush"));
     } else {
+    if (REC_LOG) {
     slip.append(el("h3", "", "RECORDS?"));
     for (const x of q.spun || []) slip.append(el("p", "note", "✓ " + x.t + (x.a ? " · " + x.a : "") + " · " + (FMT[x.f] || "VINYL").toLowerCase()));
     const ro2 = el("div", "opts");
@@ -2629,6 +2873,7 @@ async function checkin(day, byHand) {
       const again = el("button", "aflink", "+ add it, and another"); again.type = "button";
       again.onclick = () => { const x = recFind.get(); if (!x) { recFind.focus(); return; } a.more.push({ ...x, f: a.fmt }); recFind.reset(); draw(); recFind.focus(); };
       slip.append(fo, again);
+    }
     }
     slip.append(el("h3", "", "AN ESSAY?"));
     const eo = el("div", "opts");

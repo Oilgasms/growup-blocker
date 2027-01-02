@@ -19,6 +19,9 @@ import java.util.Map;
  * songs, in the check-in, and on the phone's RECORDS page.
  */
 final class Records {
+    /** Logging vinyl, CDs and tapes by hand (check-in, diary). Off: Spotify's albums and songs are kept by themselves. */
+    static final boolean LOG = false;
+
     private Records() {}
 
     static final String[] FORMATS = {"vinyl", "cd", "tape"};
