@@ -100,6 +100,14 @@ const CONFIG = {
     minWords: 1200,      // shorter posts aren't essays
     maxWords: 12000,     // longer ones are books
     perWriter: 2,
+    // Writers who go to the top of the list when they post (matched against the email's sender name,
+    // which is the writer or the newsletter's name). Their paid-only posts are still left out.
+    favourites: ['Kingsnorth', 'Abbey of Misrule', 'Libresco', 'Other Feminisms', 'Dougald', 'Writing Home',
+      'Sacasas', 'Convivial Society', 'Karlsson', 'Escaping Flatland', 'After Babel', 'Haidt', 'Crawford', 'Archedelia',
+      'Gurwinder', 'The Prism', 'Sarris', 'Mostly Water', 'Arnade', 'Celine Nguyen', 'personal canon',
+      'Henry Oliver', 'Common Reader', 'Gioia', 'Honest Broker', 'Justin E. H. Smith', 'Hinternet', 'Ian Leslie', 'Ruffian',
+      'Erik Hoel', 'Intrinsic Perspective', 'Mastroianni', 'Experimental History', 'Sam Kriss', 'Numb at the Lodge',
+      'Anne Helen Petersen', 'Culture Study', 'Haley Nahman', 'Maybe Baby'],
     // Leave these out of the shortlist (roundups, podcasts, link posts...): words in the title.
     skipTitles: ['links', 'roundup', 'round-up', 'podcast', 'episode', 'open thread', 'giveaway', 'announcement', 'sale', 'discount'],
   },
@@ -885,8 +893,12 @@ function readerCandidates(days) {
     seen[key] = 1;
     found.push({ id: m.getId(), t: subject, a: from, url: url, words: words, lead: openingLine(html, subject) });
   });
-  // Longer reads first (up to about 25 minutes), then at most `perWriter` from each writer.
-  found.sort(function (x, y) { return Math.min(y.words, 6000) - Math.min(x.words, 6000); });
+  // Favourites first, then longer reads (up to about 25 minutes), then at most `perWriter` from each writer.
+  const fav = function (e) {
+    const who = e.a.toLowerCase();
+    return (r.favourites || []).some(function (f) { return who.indexOf(f.toLowerCase()) >= 0; }) ? 1 : 0;
+  };
+  found.sort(function (x, y) { return fav(y) - fav(x) || Math.min(y.words, 6000) - Math.min(x.words, 6000); });
   const per = {}, out = [];
   found.forEach(function (e) {
     if ((per[e.a] = (per[e.a] || 0) + 1) <= r.perWriter && out.length < r.shortlist) out.push(e);
